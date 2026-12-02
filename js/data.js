@@ -16,7 +16,7 @@ if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 const hhmm = t => (t ? String(t).slice(0, 5) : t);
 const normShift = r => ({ id: r.id, employee_id: r.employee_id, day: r.day, start: hhmm(r.start_time), end: hhmm(r.end_time), pause: r.break_minutes || 0, note: r.note || '' });
 const shiftRow = s => ({ employee_id: s.employee_id, day: s.day, start_time: s.start, end_time: s.end, break_minutes: Number(s.pause) || 0, note: s.note || '' });
-const EMP_FIELDS = ['first_name', 'last_name', 'role', 'contract', 'weekly_hours', 'is_minor', 'color', 'active', 'phone', 'login', 'conges_solde', 'salaire_brut', 'taux_horaire'];
+const EMP_FIELDS = ['first_name', 'last_name', 'role', 'contract', 'weekly_hours', 'is_minor', 'color', 'active', 'phone', 'login', 'conges_solde', 'salaire_brut', 'taux_horaire', 'date_entree', 'cp_reference'];
 const empRow = e => Object.fromEntries(EMP_FIELDS.map(k => [k, e[k] === '' && k === 'login' ? null : e[k]]));
 
 // Appel de la fonction serveur des comptes salariés
@@ -68,10 +68,10 @@ export const db = {
   },
 
   // ---- Gérant : équipe
-  async employees() { return check(await sb.from('employees').select('id,first_name,last_name,role,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires,salaire_brut,taux_horaire,pin_defini').order('active', { ascending: false }).order('role').order('first_name')); },
+  async employees() { return check(await sb.from('employees').select('id,first_name,last_name,role,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires,salaire_brut,taux_horaire,pin_defini,date_entree,cp_reference').order('active', { ascending: false }).order('role').order('first_name')); },
   async saveEmployee(e) {
     const q = e.id ? sb.from('employees').update(empRow(e)).eq('id', e.id) : sb.from('employees').insert(empRow(e));
-    return check(await q.select('id,first_name,last_name,role,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires,salaire_brut,taux_horaire,pin_defini').single());
+    return check(await q.select('id,first_name,last_name,role,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires,salaire_brut,taux_horaire,pin_defini,date_entree,cp_reference').single());
   },
   async deleteEmployee(id) {
     const { data: { session } } = await sb.auth.getSession();
@@ -84,7 +84,8 @@ export const db = {
     const r = check(await sb.from('reglages').select('*').maybeSingle());
     return r || { taux_charges: 30 };
   },
-  async saveReglages(r) { return check(await sb.from('reglages').upsert({ taux_charges: r.taux_charges, updated_at: new Date().toISOString() }).select().single()); },
+  async saveReglages(r) { return check(await sb.from('reglages').upsert({ ...r, updated_at: new Date().toISOString() }).select().single()); },
+  async compteursCp() { return check(await sb.rpc('compteurs_cp')) || {}; },
 
   // ---- Gérant : planning
   async shifts(from, to) { return check(await sb.from('shifts').select('*').gte('day', from).lte('day', to).limit(5000)).map(normShift); },
@@ -100,12 +101,13 @@ export const db = {
 
   // ---- Gérant : demandes
   async requests(from, to) { return check(await sb.from('requests').select('*').gte('date_to', from).lte('date_from', to).order('date_from')); },
-  async requestsEnAttente() { return check(await sb.from('requests').select('*').eq('status', 'attente').order('date_from')); },
+  // À traiter : demandes en attente + absences de droit déclarées mais pas encore vues
+  async requestsATraiter() { return check(await sb.from('requests').select('*').or('status.eq.attente,and(status.eq.acceptee,vu.eq.false)').order('date_from')); },
   async decider(id, status, reponse, jours) {
-    return check(await sb.from('requests').update({ status, reponse: reponse || '', decided_at: new Date().toISOString(), jours_decomptes: jours || 0 }).eq('id', id).select().single());
+    return check(await sb.from('requests').update({ status, reponse: reponse || '', decided_at: new Date().toISOString(), jours_decomptes: jours || 0, vu: true }).eq('id', id).select().single());
   },
-  async createRequestGerant(r) { return check(await sb.from('requests').insert({ ...r, status: 'acceptee', decided_at: new Date().toISOString() }).select().single()); },
-  async ajusterSolde(id, solde) { check(await sb.from('employees').update({ conges_solde: solde }).eq('id', id)); },
+  async majDemande(id, champs) { return check(await sb.from('requests').update(champs).eq('id', id).select().single()); },
+  async createRequestGerant(r) { return check(await sb.from('requests').insert({ ...r, status: 'acceptee', vu: true, decided_at: new Date().toISOString() }).select().single()); },
 
   // ---- Gérant : pointages
   async pointages(from, to) { return check(await sb.from('pointages').select('*').gte('day', from).lte('day', to).order('start_at')); },
@@ -128,7 +130,18 @@ export const db = {
     return d;
   },
   async mesDemandes() { return check(await sb.rpc('mes_demandes')); },
-  async creerDemande(type, from, to, motif) { return check(await sb.rpc('creer_demande', { p_type: type, p_from: from, p_to: to, p_motif: motif })); },
+  async creerDemande(type, from, to, motif, sousType = '') { return check(await sb.rpc('creer_demande', { p_type: type, p_from: from, p_to: to, p_motif: motif, p_sous_type: sousType })); },
+  async joindreJustificatif(id, chemin) { check(await sb.rpc('joindre_justificatif', { p_id: id, p_chemin: chemin })); },
+
+  // ---- Justificatifs (stockage privé : gérant + salarié concerné uniquement)
+  async envoyerJustificatif(requestId, fichier) {
+    if (fichier.size > 5 * 1024 * 1024) throw new Error('Fichier trop lourd (5 Mo maximum).');
+    const ext = (fichier.name.split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5);
+    const chemin = `${requestId}/${Date.now()}.${ext}`;
+    check(await sb.storage.from('justificatifs').upload(chemin, fichier, { contentType: fichier.type || undefined, upsert: false }));
+    return chemin;
+  },
+  async lienJustificatif(chemin) { return check(await sb.storage.from('justificatifs').createSignedUrl(chemin, 300)).signedUrl; },
   async annulerDemande(id) { check(await sb.rpc('annuler_demande', { p_id: id })); },
   async definirCodePointeuse(pin) { check(await sb.rpc('definir_code_pointeuse', { p_pin: pin })); },
   async mesPointages(from, to) { return check(await sb.rpc('mes_pointages', { p_from: from, p_to: to })); },

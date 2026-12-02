@@ -2,7 +2,7 @@
 import { CONFIG } from './config.js';
 import { db } from './data.js';
 import { onglets, badge, deconnexion, changerMdp } from './app.js';
-import { $, $$, esc, toast, modal, confirmer, POSTES, TYPES_DEMANDE, STATUTS } from './ui.js';
+import { $, $$, esc, toast, modal, confirmer, POSTES, TYPES_DEMANDE, STATUTS, EVENEMENTS_FAMILIAUX } from './ui.js';
 import { JOURS, addDays, mondayOf, today, weekDays, fmtDay, fmtDayLong, fmtWeek, fmtH, fmtHeure, shiftMinutes, shiftSpan, fromISO } from './dates.js';
 
 const S = { moi: null, week: mondayOf(today()), equipe: false, vue: 'planning' };
@@ -86,53 +86,108 @@ function exporterICS(shifts) {
 }
 
 // ================================================================ DEMANDES
+const TYPES_SALARIE = [
+  { groupe: 'Congés et repos', types: ['conges', 'repos', 'soiree', 'recuperation', 'sans_solde', 'indispo', 'formation'] },
+  { groupe: 'Santé', types: ['maladie', 'at', 'enfant_malade'] },
+  { groupe: 'Famille', types: ['familial', 'maternite', 'paternite', 'naissance', 'naissance_supp', 'parental'] },
+  { groupe: 'Autre', types: ['autre'] },
+];
+
 async function vueDemandes(v) {
   const liste = await db.mesDemandes();
   badge('demandes', 0);
+  const cp = S.moi.cp || {};
   v.innerHTML = `
     <div class="vue-head"><h2>Mes demandes</h2><button class="btn primary" id="btn-new">+ Nouvelle demande</button></div>
-    <p class="muted small">Solde de congés payés : <strong>${Number(S.moi.conges_solde)} jour(s)</strong></p>
-    <ul class="liste">${liste.length ? liste.map(r => `
-      <li class="demande ${r.status}">
-        <div class="info"><strong>${TYPES_DEMANDE[r.type].icone} ${TYPES_DEMANDE[r.type].label}</strong>
+    <p class="muted small">Congés payés : <strong>${Number(cp.solde ?? S.moi.conges_solde ?? 0)} jour(s)</strong> disponibles</p>
+    <ul class="liste">${liste.length ? liste.map(r => {
+      const t = TYPES_DEMANDE[r.type] || TYPES_DEMANDE.autre;
+      const evt = EVENEMENTS_FAMILIAUX.find(x => x.id === r.sous_type);
+      return `<li class="demande ${r.status}">
+        <div class="info"><strong>${t.icone} ${t.label}</strong>
+          ${evt ? `<span class="small">${esc(evt.label)}</span>` : ''}
           <span>${r.date_from === r.date_to ? fmtDayLong(r.date_from) : `Du ${fmtDayLong(r.date_from)} au ${fmtDayLong(r.date_to)}`}</span>
           ${r.motif ? `<span class="muted small">« ${esc(r.motif)} »</span>` : ''}
-          <span class="pill ${r.status === 'acceptee' ? 'ok' : r.status === 'attente' ? 'attente' : r.status === 'refusee' ? 'refus' : ''}">${STATUTS[r.status]}</span>
+          <span class="pill ${r.status === 'acceptee' ? 'ok' : r.status === 'attente' ? 'attente' : r.status === 'refusee' ? 'refus' : ''}">${t.droit && r.status === 'acceptee' ? 'Enregistrée' : STATUTS[r.status]}</span>
           ${r.reponse ? `<span class="small">Réponse : ${esc(r.reponse)}</span>` : ''}
+          <span class="small">${r.justificatif ? '📎 Justificatif envoyé' : t.justif && r.status !== 'annulee' && r.status !== 'refusee' ? '<span class="alerte-txt">Justificatif à envoyer</span>' : ''}</span>
         </div>
-        ${r.status === 'attente' ? `<div class="boutons"><button class="btn" data-annuler="${r.id}">Annuler</button></div>` : ''}
-      </li>`).join('') : '<li class="vide">Aucune demande pour l\'instant.</li>'}</ul>`;
+        <div class="boutons">
+          ${(t.justif || r.type === 'autre') && (r.status === 'attente' || r.status === 'acceptee') ? `<button class="btn" data-justif="${r.id}">${r.justificatif ? 'Remplacer le justificatif' : '📎 Envoyer un justificatif'}</button>` : ''}
+          ${r.status === 'attente' ? `<button class="btn" data-annuler="${r.id}">Annuler</button>` : ''}
+        </div>
+      </li>`;
+    }).join('') : '<li class="vide">Aucune demande pour l\'instant.</li>'}</ul>`;
   $('#btn-new', v).addEventListener('click', nouvelleDemande);
   $$('[data-annuler]', v).forEach(b => b.addEventListener('click', async () => {
     if (!await confirmer('Annuler la demande ?', 'Ta demande sera retirée.', 'Annuler la demande', true)) return;
     try { await db.annulerDemande(b.dataset.annuler); rendre(); } catch (e) { toast(e.message); }
   }));
+  $$('[data-justif]', v).forEach(b => b.addEventListener('click', () => envoyerJustif(b.dataset.justif)));
+}
+
+async function envoyerJustif(id) {
+  const { action, form } = await modal({
+    titre: 'Envoyer un justificatif',
+    corps: `<label>Fichier (PDF ou photo, 5 Mo maximum)<input type="file" name="fichier" accept="application/pdf,image/*" required></label>
+      <p class="muted small">Seuls ton responsable et toi pouvez le consulter. Pour un arrêt de travail, envoie uniquement le volet destiné à l'employeur : il ne contient pas le motif médical.</p>`,
+    actions: [{ label: 'Annuler', value: 'cancel', submit: false }, { spacer: true }, { label: 'Envoyer', value: 'ok', cls: 'primary' }],
+  });
+  if (action !== 'ok' || !form.fichier.files[0]) return;
+  try {
+    const chemin = await db.envoyerJustificatif(id, form.fichier.files[0]);
+    await db.joindreJustificatif(id, chemin);
+    toast('Justificatif envoyé.');
+    rendre();
+  } catch (e) { toast(e.message); }
 }
 
 async function nouvelleDemande() {
   const demain = addDays(today(), 1);
+  const aides = {
+    conges: 'Congés payés : indique le premier et le dernier jour d\'absence. Ton responsable doit les accepter.',
+    repos: 'Jour off : une journée sans travail.',
+    soiree: 'Soirée off : tu peux travailler en journée, mais pas après 18 h.',
+    recuperation: 'Récupération : repos pris en compensation d\'heures supplémentaires.',
+    sans_solde: 'Congé sans solde : absence non rémunérée, à accepter par ton responsable.',
+    indispo: 'Indisponibilité : un empêchement (rendez-vous, cours…) à prendre en compte dans le planning.',
+    formation: 'Formation : précise l\'organisme ou l\'intitulé dans le message.',
+    maladie: 'Arrêt maladie : préviens au plus vite et envoie le volet employeur de ton arrêt (sans motif médical) sous 48 h.',
+    at: 'Accident du travail ou maladie professionnelle : préviens ton responsable dans les 24 h.',
+    enfant_malade: 'Enfant malade : joins le certificat médical.',
+    familial: 'Événement familial : choisis l\'événement. Ces jours sont payés et ne sont pas pris sur tes congés payés.',
+    maternite: 'Congé maternité : 16 semaines pour un 1er ou 2e enfant (6 avant, 10 après la naissance), davantage dans certains cas.',
+    paternite: 'Congé paternité et d\'accueil de l\'enfant : 25 jours calendaires (32 pour des naissances multiples), dont 4 jours obligatoires juste après le congé de naissance.',
+    naissance: 'Congé de naissance : 3 jours, à prendre à partir de la naissance.',
+    naissance_supp: 'Congé supplémentaire de naissance : 1 ou 2 mois, après les congés maternité, paternité ou d\'adoption. Préviens ton responsable à l\'avance.',
+    parental: 'Congé parental d\'éducation : à demander par écrit au moins un mois avant le début.',
+    autre: 'Autre absence : précise le motif dans le message.',
+  };
   const { action, form } = await modal({
     titre: 'Nouvelle demande',
     corps: `
-      <div class="types">${['conges', 'repos', 'soiree', 'indispo', 'autre'].map((t, i) => `<label class="type-choix"><input type="radio" name="type" value="${t}" ${i === 0 ? 'checked' : ''}><span>${TYPES_DEMANDE[t].icone}<br>${TYPES_DEMANDE[t].label}</span></label>`).join('')}</div>
-      <div class="row"><label>Du<input type="date" name="from" required min="${today()}" value="${demain}"></label><label id="lbl-to">Au<input type="date" name="to" required min="${today()}" value="${demain}"></label></div>
+      <label>Type<select name="type">${TYPES_SALARIE.map(g => `<optgroup label="${g.groupe}">${g.types.map(t => `<option value="${t}">${TYPES_DEMANDE[t].icone} ${TYPES_DEMANDE[t].label}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <label id="lbl-evt" hidden>Événement<select name="sous_type">${EVENEMENTS_FAMILIAUX.map(x => `<option value="${x.id}">${x.label} (${x.jours} j minimum)</option>`).join('')}</select></label>
+      <div class="row"><label>Du<input type="date" name="from" required value="${demain}"></label><label id="lbl-to">Au<input type="date" name="to" required value="${demain}"></label></div>
       <p class="muted small" id="aide-type"></p>
+      <label id="lbl-fichier">Justificatif (PDF ou photo, facultatif maintenant)<input type="file" name="fichier" accept="application/pdf,image/*"></label>
       <label>Message pour ton responsable (facultatif)<input name="motif" maxlength="300"></label>`,
-    actions: [{ label: 'Annuler', value: 'cancel', submit: false }, { spacer: true }, { label: 'Envoyer la demande', value: 'ok', cls: 'primary' }],
+    actions: [{ label: 'Annuler', value: 'cancel', submit: false }, { spacer: true }, { label: 'Envoyer', value: 'ok', cls: 'primary' }],
     onOpen: f => {
-      const aides = {
-        conges: 'Congés payés : indique le premier et le dernier jour d\'absence.',
-        repos: 'Jour off : une journée sans travail.',
-        soiree: 'Soirée off : tu peux travailler en journée, mais pas après 18 h.',
-        indispo: 'Indisponibilité : un empêchement (rendez-vous, cours…) à prendre en compte dans le planning.',
-        autre: 'Autre absence : précise le motif dans le message.',
-      };
       const maj = () => {
         const t = f.type.value;
         const unJour = t === 'repos' || t === 'soiree';
         $('#lbl-to', f).hidden = unJour;
+        $('#lbl-evt', f).hidden = t !== 'familial';
+        $('#lbl-fichier', f).hidden = !TYPES_DEMANDE[t].justif;
+        const passe = ['maladie', 'at', 'familial', 'enfant_malade'].includes(t);
+        f.from.min = passe ? addDays(today(), -60) : today();
+        if (t === 'familial') {
+          const evt = EVENEMENTS_FAMILIAUX.find(x => x.id === f.sous_type.value);
+          if (evt && f.to.value === f.from.value) f.to.value = addDays(f.from.value, evt.jours - 1);
+        }
         if (unJour || f.to.value < f.from.value) f.to.value = f.from.value;
-        $('#aide-type', f).textContent = aides[t];
+        $('#aide-type', f).textContent = aides[t] || '';
       };
       f.addEventListener('change', maj); f.from.addEventListener('input', maj); maj();
       f.valider = () => (f.to.value < f.from.value ? 'La date de fin est avant la date de début.' : '');
@@ -140,8 +195,13 @@ async function nouvelleDemande() {
   });
   if (action !== 'ok') return;
   try {
-    await db.creerDemande(form.type.value, form.from.value, form.to.value, form.motif.value.trim());
-    toast('Demande envoyée à ton responsable.');
+    const t = form.type.value;
+    const r = await db.creerDemande(t, form.from.value, form.to.value, form.motif.value.trim(), t === 'familial' ? form.sous_type.value : '');
+    if (form.fichier.files[0] && TYPES_DEMANDE[t].justif) {
+      const chemin = await db.envoyerJustificatif(r.id, form.fichier.files[0]);
+      await db.joindreJustificatif(r.id, chemin);
+    }
+    toast(r.status === 'acceptee' ? 'Absence enregistrée : ton responsable est prévenu.' : 'Demande envoyée à ton responsable.');
     rendre();
   } catch (e) { toast(e.message); }
 }
@@ -156,7 +216,11 @@ async function vueCompte(v) {
   v.innerHTML = `
     <h2>Mon compte</h2>
     <div class="card"><p><strong>${esc(m.prenom)} ${esc(m.nom || '')}</strong><br><span class="muted">${POSTES[m.poste] || ''} · ${esc(m.contrat)}${m.contrat !== 'extra' ? ` · ${Number(m.heures)} h/semaine` : ''}</span></p>
-      <p class="small">Identifiant : <strong>${esc(m.login)}</strong><br>Solde de congés payés : <strong>${Number(m.conges_solde)} jour(s)</strong></p>
+      <p class="small">Identifiant : <strong>${esc(m.login)}</strong></p>
+      <div class="compteurs"><div class="compteur"><strong>${Number(m.cp?.solde ?? 0)} j</strong><span>Congés payés disponibles</span></div>
+        <div class="compteur"><strong>${Number(m.cp?.acquis ?? 0)} j</strong><span>Acquis depuis le ${m.cp?.reference ? new Date(m.cp.reference).toLocaleDateString('fr-FR') : '—'}</span></div>
+        <div class="compteur"><strong>${Number(m.cp?.pris ?? 0)} j</strong><span>Pris depuis cette date</span></div></div>
+      <p class="muted small">Tu acquiers 2,5 jours ouvrables de congés payés par mois travaillé.</p>
       <div class="boutons"><button class="btn" id="btn-mdp">Changer mon mot de passe</button><button class="btn" id="btn-logout">Se déconnecter</button></div></div>
     <div class="card"><h3>Mon code pointeuse</h3>
       <p class="small">Le pointage se fait uniquement sur la tablette de l'établissement, avec ton code personnel à 4 chiffres. Ne le donne à personne.</p>
@@ -166,7 +230,7 @@ async function vueCompte(v) {
       <ul class="pt-liste">${pts.length ? pts.map(p => `<li><span>${fmtDayLong(p.day)}</span><span>${heure(p.start_at)} – ${p.end_at ? heure(p.end_at) : 'en cours'}</span><strong>${p.end_at ? fmtH(duree(p)) : ''}</strong></li>`).join('') : '<li class="muted">Aucun pointage cette semaine.</li>'}</ul>
       <p class="muted small">Une erreur ? Signale-la à ton responsable, il peut corriger.</p></div>
     <div class="card"><h3>Installer l'appli</h3><p class="small">Sur iPhone : ouvre ${esc(CONFIG.appUrl)} dans Safari, puis Partager → « Sur l'écran d'accueil ». Sur Android : menu de Chrome → « Installer l'application ». Connecte-toi une fois dans l'appli installée : tu resteras connecté.</p></div>
-    <div class="card"><h3>Tes données</h3><p class="small">${esc(CONFIG.etablissement)} utilise Schedule pour organiser les plannings, suivre le temps de travail et préparer la paie. Sont enregistrés : ton identité, ton poste, ton contrat, tes horaires prévus et pointés, tes demandes d'absence. Le pointage se fait sur la tablette de l'établissement, sans géolocalisation ni photo. Ton code pointeuse est enregistré sous forme chiffrée. Données hébergées en France. Tu peux demander à ton employeur l'accès à tes données ou leur rectification.</p></div>`;
+    <div class="card"><h3>Tes données</h3><p class="small">${esc(CONFIG.etablissement)} utilise Schedule pour organiser les plannings, suivre le temps de travail et préparer la paie. Sont enregistrés : ton identité, ton poste, ton contrat, tes horaires prévus et pointés, tes demandes d'absence et leurs justificatifs (visibles uniquement par toi et ton responsable). Le pointage se fait sur la tablette de l'établissement, sans géolocalisation ni photo. Ton code pointeuse est enregistré sous forme chiffrée. Données hébergées en France. Tu peux demander à ton employeur l'accès à tes données ou leur rectification.</p></div>`;
   $('#btn-mdp', v).addEventListener('click', changerMdp);
   $('#btn-logout', v).addEventListener('click', deconnexion);
   $('#btn-pin', v).addEventListener('click', definirPin);

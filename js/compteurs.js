@@ -1,0 +1,98 @@
+// Compteurs légaux par salarié : heures sup et contingent, repas, jours fériés, heures de nuit, absences.
+import { addDays, mondayOf, fromISO, toISO, shiftSpan, shiftMinutes } from './dates.js';
+
+export const CONTINGENT_HCR = 360 * 60; // heures sup par an et par salarié (établissement permanent)
+
+// ---------------------------------------------------------------- Jours fériés (France métropolitaine)
+function paques(an) {
+  const a = an % 19, b = Math.floor(an / 100), c = an % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mois = Math.floor((h + l - 7 * m + 114) / 31), jour = ((h + l - 7 * m + 114) % 31) + 1;
+  return toISO(new Date(an, mois - 1, jour));
+}
+
+export function joursFeries(an) {
+  const p = paques(an);
+  return [
+    { d: `${an}-01-01`, nom: 'Jour de l\'an' }, { d: addDays(p, 1), nom: 'Lundi de Pâques' },
+    { d: `${an}-05-01`, nom: '1er mai' }, { d: `${an}-05-08`, nom: '8 mai' },
+    { d: addDays(p, 39), nom: 'Ascension' }, { d: addDays(p, 50), nom: 'Lundi de Pentecôte' },
+    { d: `${an}-07-14`, nom: '14 juillet' }, { d: `${an}-08-15`, nom: 'Assomption' },
+    { d: `${an}-11-01`, nom: 'Toussaint' }, { d: `${an}-11-11`, nom: '11 novembre' }, { d: `${an}-12-25`, nom: 'Noël' },
+  ].sort((a, b) => a.d.localeCompare(b.d));
+}
+
+// ---------------------------------------------------------------- Intervalles travaillés d'une journée
+// Pointages réels quand il y en a pour le jour, sinon les créneaux prévus (jours passés uniquement)
+export function intervallesJour(empId, day, shifts, pointages, jusquA) {
+  if (day > jusquA) return [];
+  const pts = pointages.filter(p => p.employee_id === empId && p.day === day && p.end_at);
+  if (pts.length) return pts.map(p => ({ start: new Date(p.start_at).getTime() / 60000, end: new Date(p.end_at).getTime() / 60000, pause: p.pause || 0 }));
+  return shifts.filter(s => s.employee_id === empId && s.day === day).map(s => ({ ...shiftSpan(s), pause: Number(s.pause) || 0 }));
+}
+
+const debutJour = iso => fromISO(iso).getTime() / 60000;
+const chevauche = (iv, a, b) => Math.max(0, Math.min(iv.end, b) - Math.max(iv.start, a));
+
+// ---------------------------------------------------------------- Calcul complet pour une période
+export function compteurs(e, { from, to, shifts, pointages, absences, valeurRepas = 4.25, aujourdhui }) {
+  const jusquA = aujourdhui < to ? aujourdhui : to;
+  const res = { minutes: 0, hs: 0, hs10: 0, hs20: 0, hs50: 0, compl: 0, nuit: 0, repasMidi: 0, repasSoir: 0, feries: [], absences: {} };
+
+  // Semaines entières (rattachées à la période par leur jeudi)
+  const contrat = Math.round((Number(e.weekly_hours) || 0) * 60);
+  for (let w = mondayOf(from); w <= to; w = addDays(w, 7)) {
+    const jeudi = addDays(w, 3);
+    if (jeudi < from || jeudi > to) continue;
+    let sem = 0;
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(w, i);
+      sem += intervallesJour(e.id, d, shifts, pointages, jusquA).reduce((t, iv) => t + Math.max(0, iv.end - iv.start - iv.pause), 0);
+    }
+    res.minutes += sem;
+    if (e.contract === 'extra' || !contrat) continue;
+    if (contrat >= 35 * 60) {
+      const h10 = Math.min(Math.max(sem - 35 * 60, 0), 240), h20 = Math.min(Math.max(sem - 39 * 60, 0), 240), h50 = Math.max(sem - 43 * 60, 0);
+      res.hs10 += h10; res.hs20 += h20; res.hs50 += h50; res.hs += h10 + h20 + h50;
+    } else res.compl += Math.max(sem - contrat, 0);
+  }
+
+  // Jour par jour : repas, nuit, fériés
+  const feries = new Map();
+  for (let an = Number(from.slice(0, 4)); an <= Number(to.slice(0, 4)); an++) joursFeries(an).forEach(f => feries.set(f.d, f.nom));
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const ivs = intervallesJour(e.id, d, shifts, pointages, jusquA);
+    const j0 = debutJour(d);
+    // Repas pris sur place (convention HCR : salarié présent au moment du repas) : midi 12h–13h, soir 19h–20h
+    if (ivs.some(iv => chevauche(iv, j0 + 12 * 60, j0 + 13 * 60) >= 30)) res.repasMidi++;
+    if (ivs.some(iv => chevauche(iv, j0 + 19 * 60, j0 + 20 * 60) >= 30)) res.repasSoir++;
+    // Heures entre 22 h et 7 h
+    res.nuit += ivs.reduce((t, iv) => t + chevauche(iv, j0 - 2 * 60, j0 + 7 * 60) + chevauche(iv, j0 + 22 * 60, j0 + 31 * 60), 0);
+    if (feries.has(d) && d <= jusquA) {
+      const abs = absences.find(a => d >= a.date_from && d <= a.date_to);
+      res.feries.push({ d, nom: feries.get(d), travaille: ivs.length > 0, absence: abs?.type || null });
+    }
+  }
+  const repas = res.repasMidi + res.repasSoir;
+  res.repas = repas;
+  res.valeurRepas = repas * valeurRepas * (e.contract === 'apprenti' ? 0.75 : 1);
+
+  // Jours d'absence par type sur la période
+  for (const a of absences) {
+    for (let d = a.date_from > from ? a.date_from : from; d <= a.date_to && d <= to; d = addDays(d, 1)) {
+      res.absences[a.type] = (res.absences[a.type] || 0) + 1;
+    }
+  }
+  res.injustifiees = absences.filter(a => a.justifiee === false || a.type === 'injustifiee')
+    .reduce((n, a) => n + Math.max(0, Math.round((fromISO(a.date_to < to ? a.date_to : to) - fromISO(a.date_from > from ? a.date_from : from)) / 86400000) + 1), 0);
+  return res;
+}
+
+export function ancienneteMois(e, aujourdhui) {
+  if (!e.date_entree) return null;
+  const a = fromISO(e.date_entree), b = fromISO(aujourdhui);
+  return (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth()) - (b.getDate() < a.getDate() ? 1 : 0);
+}
+
+export { shiftMinutes };

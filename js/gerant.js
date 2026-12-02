@@ -3,12 +3,13 @@ import { CONFIG } from './config.js';
 import { db } from './data.js';
 import { controlerSemaine, niveauMax, LIBELLE_ABS } from './rules.js';
 import { onglets, badge, deconnexion, changerMdp } from './app.js';
-import { $, $$, esc, toast, modal, confirmer, POSTES, CONTRATS, TYPES_DEMANDE, STATUTS } from './ui.js';
+import { $, $$, esc, toast, modal, confirmer, POSTES, CONTRATS, TYPES_DEMANDE, STATUTS, EVENEMENTS_FAMILIAUX } from './ui.js';
 import {
   JOURS, JOURS_COURTS, addDays, mondayOf, today, weekDays, fmtDay, fmtDayLong, fmtWeek,
   fmtH, fmtHeure, shiftMinutes, shiftSpan, fromISO, toISO,
 } from './dates.js';
 import { tauxHoraire, brutSemaine, brutVariableSemaine, coutEmployeur, euros } from './cout.js';
+import { compteurs, CONTINGENT_HCR, ancienneteMois } from './compteurs.js';
 
 const S = {
   user: null,
@@ -39,7 +40,7 @@ export async function lancer(user) {
 }
 
 async function rafraichirBadge() {
-  try { S.enAttente = await db.requestsEnAttente(); badge('demandes', S.enAttente.length); } catch { /* hors ligne */ }
+  try { S.enAttente = await db.requestsATraiter(); badge('demandes', S.enAttente.length); } catch { /* hors ligne */ }
 }
 
 async function rendre() {
@@ -274,46 +275,100 @@ async function ouvrirShift(s) {
 }
 
 // ---------------------------------------------------------------- Absences posées par le gérant
-async function poserAbsence(employeeId, jour) {
+const TYPES_GERANT = ['conges', 'sans_solde', 'repos', 'soiree', 'recuperation', 'indispo', 'maladie', 'at', 'maternite', 'paternite',
+  'naissance', 'naissance_supp', 'parental', 'familial', 'enfant_malade', 'formation', 'injustifiee', 'autre'];
+
+function optionsEvenements(sel) {
+  return EVENEMENTS_FAMILIAUX.map(x => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${x.label} (${x.jours} j minimum)</option>`).join('');
+}
+
+async function poserAbsence(employeeId, jour, typeDefaut = 'conges') {
   const emps = actifs();
   const { action, form } = await modal({
     titre: 'Poser une absence',
     corps: `
       <label>Salarié<select name="emp">${emps.map(e => `<option value="${e.id}" ${e.id === employeeId ? 'selected' : ''}>${esc(e.first_name)} ${esc(e.last_name || '')}</option>`).join('')}</select></label>
-      <label>Type<select name="type">${['conges', 'repos', 'soiree', 'indispo', 'autre'].map(t => `<option value="${t}">${TYPES_DEMANDE[t].label}</option>`).join('')}</select></label>
+      <label>Type<select name="type">${TYPES_GERANT.map(t => `<option value="${t}" ${t === typeDefaut ? 'selected' : ''}>${TYPES_DEMANDE[t].icone} ${TYPES_DEMANDE[t].label}</option>`).join('')}</select></label>
+      <label id="lbl-evt" hidden>Événement<select name="sous_type">${optionsEvenements()}</select></label>
       <div class="row"><label>Du<input type="date" name="from" required value="${jour || today()}"></label><label>Au<input type="date" name="to" required value="${jour || today()}"></label></div>
+      <div class="row">
+        <label>Absence<select name="justifiee"><option value="">Non concerné</option><option value="true">Justifiée</option><option value="false">Injustifiée</option></select></label>
+        <label id="lbl-jours">Jours de CP décomptés<input type="number" name="jours" min="0" max="62" step="0.5" value="0"></label>
+      </div>
+      <label>Justificatif (PDF ou photo, 5 Mo max., facultatif)<input type="file" name="fichier" accept="application/pdf,image/*"></label>
       <label>Commentaire<input name="motif" maxlength="300"></label>
-      <label class="check"><input type="checkbox" name="deduire" checked> Déduire les congés payés du solde (jours ouvrables)</label>`,
+      <p class="muted small" id="aide-abs"></p>`,
     actions: [{ label: 'Annuler', value: 'cancel', submit: false }, { spacer: true }, { label: 'Enregistrer', value: 'ok', cls: 'primary' }],
-    onOpen: f => { f.valider = () => (f.to.value < f.from.value ? 'La date de fin est avant la date de début.' : ''); },
+    onOpen: f => {
+      const maj = () => {
+        const t = f.type.value, def = TYPES_DEMANDE[t];
+        $('#lbl-evt', f).hidden = t !== 'familial';
+        $('#lbl-jours', f).hidden = t !== 'conges';
+        if (t === 'conges') f.jours.value = joursOuvrables(f.from.value, f.to.value);
+        if (t === 'injustifiee') f.justifiee.value = 'false';
+        else if (def.justif && f.justifiee.value === '') f.justifiee.value = 'true';
+        $('#aide-abs', f).textContent = t === 'familial' ? 'Durée minimale légale indiquée en jours ouvrables : ta convention collective peut prévoir davantage.'
+          : t === 'maladie' || t === 'at' ? 'Pour un arrêt de travail, ne garde que le volet destiné à l\'employeur (sans motif médical).' : '';
+      };
+      f.addEventListener('change', maj); maj();
+      f.valider = () => (f.to.value < f.from.value ? 'La date de fin est avant la date de début.' : '');
+    },
   });
   if (action !== 'ok') return;
   try {
-    const jours = form.type.value === 'conges' && form.deduire.checked ? joursOuvrables(form.from.value, form.to.value) : 0;
-    await db.createRequestGerant({ employee_id: form.emp.value, type: form.type.value, date_from: form.from.value, date_to: form.to.value, motif: form.motif.value, jours_decomptes: jours });
-    if (jours) {
-      const e = empById(form.emp.value);
-      await db.ajusterSolde(e.id, Number(e.conges_solde) - jours);
+    const r = await db.createRequestGerant({
+      employee_id: form.emp.value, type: form.type.value, date_from: form.from.value, date_to: form.to.value, motif: form.motif.value,
+      sous_type: form.type.value === 'familial' ? form.sous_type.value : '',
+      justifiee: form.justifiee.value === '' ? null : form.justifiee.value === 'true',
+      jours_decomptes: form.type.value === 'conges' ? Number(form.jours.value) || 0 : 0,
+    });
+    if (form.fichier.files[0]) {
+      const chemin = await db.envoyerJustificatif(r.id, form.fichier.files[0]);
+      await db.majDemande(r.id, { justificatif: chemin });
     }
     toast('Absence enregistrée.');
     rendre();
   } catch (e) { toast(e.message); }
 }
 
-async function ouvrirAbsenceExistante(id) {
-  const a = S.absences.find(x => x.id === id);
+// Détail d'une absence : justificatif, justifiée ou non, annulation
+async function ouvrirAbsenceExistante(id, liste = S.absences) {
+  const a = liste.find(x => x.id === id);
   if (!a) return;
   const e = empById(a.employee_id);
-  const ok = await confirmer(`${TYPES_DEMANDE[a.type].label} · ${e?.first_name || ''}`,
-    `Du ${fmtDayLong(a.date_from)} au ${fmtDayLong(a.date_to)}.${a.motif ? `<br>Motif : ${esc(a.motif)}` : ''}${a.jours_decomptes ? `<br>${a.jours_decomptes} jour(s) déduit(s) du solde.` : ''}<br><br>Annuler cette absence ?${a.jours_decomptes ? ' Les jours seront recrédités.' : ''}`,
-    'Annuler l\'absence', true);
-  if (!ok) return;
+  const evt = EVENEMENTS_FAMILIAUX.find(x => x.id === a.sous_type);
+  const { action, form } = await modal({
+    titre: `${TYPES_DEMANDE[a.type].icone} ${TYPES_DEMANDE[a.type].label}`,
+    sousTitre: `${esc(e?.first_name || '')} · ${a.date_from === a.date_to ? fmtDayLong(a.date_from) : `du ${fmtDayLong(a.date_from)} au ${fmtDayLong(a.date_to)}`}`,
+    corps: `${evt ? `<p class="small">${esc(evt.label)} · ${evt.jours} jour(s) ouvrable(s) minimum</p>` : ''}
+      ${a.motif ? `<p class="small">Motif : ${esc(a.motif)}</p>` : ''}
+      ${a.jours_decomptes ? `<p class="small">${a.jours_decomptes} jour(s) de congés payés décompté(s).</p>` : ''}
+      <label>Absence<select name="justifiee"><option value="" ${a.justifiee == null ? 'selected' : ''}>Non concerné</option><option value="true" ${a.justifiee === true ? 'selected' : ''}>Justifiée</option><option value="false" ${a.justifiee === false ? 'selected' : ''}>Injustifiée</option></select></label>
+      <p class="small">Justificatif : ${a.justificatif ? '<button type="button" class="btn" id="voir-justif">📎 Ouvrir</button>' : '<span class="muted">aucun</span>'}</p>
+      <label>${a.justificatif ? 'Remplacer le justificatif' : 'Ajouter un justificatif'}<input type="file" name="fichier" accept="application/pdf,image/*"></label>`,
+    actions: [{ label: 'Annuler l\'absence', value: 'delete', cls: 'danger', submit: false }, { spacer: true }, { label: 'Fermer', value: 'cancel', submit: false }, { label: 'Enregistrer', value: 'ok', cls: 'primary' }],
+    onOpen: f => $('#voir-justif', f)?.addEventListener('click', () => ouvrirJustificatif(a.justificatif)),
+  });
   try {
-    await db.decider(a.id, 'annulee', 'Annulée par le gérant', 0);
-    if (a.jours_decomptes && e) await db.ajusterSolde(e.id, Number(e.conges_solde) + Number(a.jours_decomptes));
-    toast('Absence annulée. Pense à prévenir le salarié.');
+    if (action === 'delete') {
+      if (!await confirmer('Annuler cette absence ?', `Elle disparaîtra du planning et des compteurs.${a.jours_decomptes ? ' Les jours de congés payés seront recrédités.' : ''} Pense à prévenir ${esc(e?.first_name || 'le salarié')}.`, 'Annuler l\'absence', true)) return;
+      await db.decider(a.id, 'annulee', 'Annulée par le gérant', 0);
+      toast('Absence annulée.');
+      return rendre();
+    }
+    if (action !== 'ok') return;
+    const champs = { justifiee: form.justifiee.value === '' ? null : form.justifiee.value === 'true', vu: true };
+    if (form.fichier.files[0]) champs.justificatif = await db.envoyerJustificatif(a.id, form.fichier.files[0]);
+    await db.majDemande(a.id, champs);
+    toast('Absence mise à jour.');
     rendre();
   } catch (err) { toast(err.message); }
+}
+
+export async function ouvrirJustificatif(chemin) {
+  const fen = window.open('', '_blank');
+  try { const url = await db.lienJustificatif(chemin); if (fen) fen.location = url; else location.href = url; }
+  catch (e) { fen?.close(); toast(e.message); }
 }
 
 // Jours ouvrables (lundi à samedi) entre deux dates, hors 1er mai
@@ -354,41 +409,60 @@ async function publier() {
 
 // ================================================================ DEMANDES
 async function vueDemandes(v) {
-  const [emps, attente, recentes] = await Promise.all([db.employees(), db.requestsEnAttente(), db.requests(addDays(today(), -60), addDays(today(), 365))]);
-  S.employees = emps; S.enAttente = attente; badge('demandes', attente.length);
-  const traitees = recentes.filter(r => r.status !== 'attente').sort((a, b) => (b.decided_at || '').localeCompare(a.decided_at || '')).slice(0, 30);
+  const [emps, aTraiter, recentes, cp] = await Promise.all([db.employees(), db.requestsATraiter(), db.requests(addDays(today(), -90), addDays(today(), 400)), db.compteursCp().catch(() => ({}))]);
+  S.employees = emps; S.enAttente = aTraiter; badge('demandes', aTraiter.length);
+  const attente = aTraiter.filter(r => r.status === 'attente');
+  const declarations = aTraiter.filter(r => r.status === 'acceptee');
+  const traitees = recentes.filter(r => r.status !== 'attente' && !declarations.some(d => d.id === r.id))
+    .sort((a, b) => (b.decided_at || '').localeCompare(a.decided_at || '')).slice(0, 40);
+  S.demandesListe = [...aTraiter, ...traitees];
   // Créneaux déjà prévus sur les périodes demandées (pour comparer avant de valider)
   let conflits = [];
-  if (attente.length) {
-    const from = attente.reduce((m, r) => (r.date_from < m ? r.date_from : m), attente[0].date_from);
-    const to = attente.reduce((m, r) => (r.date_to > m ? r.date_to : m), attente[0].date_to);
-    conflits = await db.shifts(from, to);
+  if (aTraiter.length) {
+    const from = aTraiter.reduce((m, r) => (r.date_from < m ? r.date_from : m), aTraiter[0].date_from);
+    const to = aTraiter.reduce((m, r) => (r.date_to > m ? r.date_to : m), aTraiter[0].date_to);
+    conflits = await db.shifts(from, to > addDays(from, 62) ? addDays(from, 62) : to);
   }
-  const carte = (r, actions) => {
+  const carte = (r, mode) => {
     const e = empById(r.employee_id);
-    const t = TYPES_DEMANDE[r.type];
+    const t = TYPES_DEMANDE[r.type] || TYPES_DEMANDE.autre;
     const nb = conflits.filter(s => s.employee_id === r.employee_id && s.day >= r.date_from && s.day <= r.date_to).length;
     const jo = joursOuvrables(r.date_from, r.date_to);
+    const evt = EVENEMENTS_FAMILIAUX.find(x => x.id === r.sous_type);
+    const soldeCp = cp[r.employee_id]?.solde;
     return `<li class="demande ${r.status}">
       <div class="info"><strong>${t.icone} ${esc(e ? `${e.first_name} ${e.last_name || ''}` : '?')} · ${t.label}</strong>
+        ${evt ? `<span class="small">${esc(evt.label)} (${evt.jours} j ouvrables minimum)</span>` : ''}
         <span>${r.date_from === r.date_to ? fmtDayLong(r.date_from) : `Du ${fmtDayLong(r.date_from)} au ${fmtDayLong(r.date_to)}`}${r.type === 'conges' ? ` · ${jo} jour(s) ouvrable(s)` : ''}</span>
         ${r.motif ? `<span class="muted">« ${esc(r.motif)} »</span>` : ''}
-        ${actions && r.type === 'conges' && e ? `<span class="muted small">Solde actuel : ${Number(e.conges_solde)} jour(s)</span>` : ''}
-        ${actions && nb ? `<span class="alerte-txt">⚠️ ${nb} créneau(x) déjà prévu(s) sur cette période</span>` : ''}
-        ${!actions ? `<span class="muted small">${STATUTS[r.status]}${r.reponse ? ` · ${esc(r.reponse)}` : ''}</span>` : ''}
+        ${mode !== 'hist' && r.type === 'conges' && soldeCp != null ? `<span class="muted small">Solde de CP : ${Number(soldeCp)} jour(s)</span>` : ''}
+        ${mode !== 'hist' && nb ? `<span class="alerte-txt">⚠️ ${nb} créneau(x) déjà prévu(s) sur cette période</span>` : ''}
+        <span class="small">${r.justificatif ? `<a href="#" data-justif="${esc(r.justificatif)}">📎 Justificatif</a>` : (t.justif ? '<span class="muted">Pas encore de justificatif</span>' : '')}
+          ${r.justifiee === true ? ' · <span class="pill ok">Justifiée</span>' : r.justifiee === false ? ' · <span class="pill refus">Injustifiée</span>' : ''}</span>
+        ${mode === 'hist' ? `<span class="muted small">${STATUTS[r.status]}${r.reponse ? ` · ${esc(r.reponse)}` : ''}</span>` : ''}
       </div>
-      ${actions ? `<div class="boutons"><button class="btn danger" data-refuser="${r.id}">Refuser</button><button class="btn primary" data-accepter="${r.id}">Accepter</button></div>` : ''}
+      <div class="boutons">
+        ${mode === 'attente' ? `<button class="btn danger" data-refuser="${r.id}">Refuser</button><button class="btn primary" data-accepter="${r.id}">Accepter</button>` : ''}
+        ${mode === 'declaration' ? `<button class="btn" data-detail="${r.id}">Détails</button><button class="btn primary" data-vu="${r.id}">Pris en compte</button>` : ''}
+        ${mode === 'hist' && r.status === 'acceptee' ? `<button class="btn" data-detail="${r.id}">Détails</button>` : ''}
+      </div>
     </li>`;
   };
   v.innerHTML = `
-    <div class="vue-head"><h2>Demandes</h2><button class="btn" id="btn-poser">+ Poser une absence</button></div>
-    <h3>À traiter</h3>
-    <ul class="liste">${attente.length ? attente.map(r => carte(r, true)).join('') : '<li class="vide">Aucune demande en attente.</li>'}</ul>
+    <div class="vue-head"><h2>Demandes et absences</h2><button class="btn" id="btn-poser">+ Poser une absence</button></div>
+    <h3>Demandes à valider</h3>
+    <ul class="liste">${attente.length ? attente.map(r => carte(r, 'attente')).join('') : '<li class="vide">Aucune demande en attente.</li>'}</ul>
+    ${declarations.length ? `<h3>Absences déclarées (droits du salarié)</h3>
+      <p class="muted small">Arrêts maladie, congés maternité, paternité, de naissance, événements familiaux, enfant malade : ce sont des droits, ils ne se refusent pas. Vérifie le justificatif et adapte le planning.</p>
+      <ul class="liste">${declarations.map(r => carte(r, 'declaration')).join('')}</ul>` : ''}
     <h3>Historique récent</h3>
-    <ul class="liste">${traitees.length ? traitees.map(r => carte(r, false)).join('') : '<li class="vide">Rien pour l\'instant.</li>'}</ul>`;
+    <ul class="liste">${traitees.length ? traitees.map(r => carte(r, 'hist')).join('') : '<li class="vide">Rien pour l\'instant.</li>'}</ul>`;
   $('#btn-poser', v).addEventListener('click', () => poserAbsence(actifs()[0]?.id, today()));
   $$('[data-accepter]', v).forEach(b => b.addEventListener('click', () => decider(attente.find(r => r.id === b.dataset.accepter), 'acceptee')));
   $$('[data-refuser]', v).forEach(b => b.addEventListener('click', () => decider(attente.find(r => r.id === b.dataset.refuser), 'refusee')));
+  $$('[data-vu]', v).forEach(b => b.addEventListener('click', async () => { try { await db.majDemande(b.dataset.vu, { vu: true }); rendre(); } catch (e) { toast(e.message); } }));
+  $$('[data-detail]', v).forEach(b => b.addEventListener('click', () => ouvrirAbsenceExistante(b.dataset.detail, S.demandesListe)));
+  $$('[data-justif]', v).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); ouvrirJustificatif(a.dataset.justif); }));
 }
 
 async function decider(r, status) {
@@ -399,15 +473,13 @@ async function decider(r, status) {
     titre: status === 'acceptee' ? 'Accepter la demande' : 'Refuser la demande',
     sousTitre: `${esc(e?.first_name || '')} · ${TYPES_DEMANDE[r.type].label}`,
     corps: `<label>Message pour ${esc(e?.first_name || 'le salarié')} (facultatif)<input name="reponse" maxlength="300" placeholder="${status === 'refusee' ? 'ex. trop de monde absent ce week-end' : 'ex. bon repos !'}"></label>
-      ${conges ? `<label>Jours à déduire du solde<input type="number" name="jours" min="0" max="62" step="0.5" value="${jo}"></label><p class="muted small">Calculé en jours ouvrables (lundi au samedi). Solde actuel : ${Number(e?.conges_solde || 0)} jour(s).</p>` : ''}
+      ${conges ? `<label>Jours de congés payés décomptés<input type="number" name="jours" min="0" max="62" step="0.5" value="${jo}"></label><p class="muted small">Calculé en jours ouvrables (lundi au samedi, hors 1er mai). Le compteur de CP se met à jour automatiquement.</p>` : ''}
       ${status === 'acceptee' ? '<p class="muted small">Les créneaux déjà prévus sur la période ne sont pas supprimés : le planning t\'alertera pour que tu les retires.</p>' : ''}`,
     actions: [{ label: 'Annuler', value: 'cancel', submit: false }, { spacer: true }, { label: status === 'acceptee' ? 'Accepter' : 'Refuser', value: 'ok', cls: status === 'acceptee' ? 'primary' : 'danger-plein' }],
   });
   if (action !== 'ok') return;
   try {
-    const jours = conges ? Number(form.jours.value) || 0 : 0;
-    await db.decider(r.id, status, form.reponse.value.trim(), jours);
-    if (jours && e) await db.ajusterSolde(e.id, Number(e.conges_solde) - jours);
+    await db.decider(r.id, status, form.reponse.value.trim(), conges ? Number(form.jours.value) || 0 : 0);
     toast(status === 'acceptee' ? 'Demande acceptée.' : 'Demande refusée.');
     rendre();
   } catch (err) { toast(err.message); }
@@ -427,11 +499,12 @@ function vueEquipe(v) {
       <li class="${e.active ? '' : 'inactif'}">
         <div class="info"><strong><span class="pastille" style="background:${esc(e.color)}"></span>${esc(e.first_name)} ${esc(e.last_name || '')}</strong>
           <span class="muted small">${POSTES[e.role]} · ${CONTRATS[e.contract] || e.contract}${e.contract !== 'extra' ? ` · ${Number(e.weekly_hours)} h/sem.` : ''}${e.is_minor ? ' · mineur' : ''}${e.active ? '' : ' · inactif'}</span>
-          <span class="muted small">Identifiant : <strong>${esc(e.login || '—')}</strong> · Congés : ${Number(e.conges_solde)} j · Code pointeuse : ${e.pin_defini ? 'oui' : 'non'}</span>
+          <span class="muted small">Identifiant : <strong>${esc(e.login || '—')}</strong> · Code pointeuse : ${e.pin_defini ? 'oui' : 'non'}${e.date_entree ? ` · Entré(e) le ${new Date(e.date_entree).toLocaleDateString('fr-FR')}` : ''}</span>
           ${statutCompte(e)}
         </div>
         <div class="boutons">
           ${e.active ? `<button class="btn" data-code="${e.id}">${e.user_id ? 'Réinitialiser le mot de passe' : 'Donner l\'accès'}</button>` : ''}
+          <button class="btn primary" data-cpt="${e.id}">📊 Compteurs</button>
           ${e.pin_defini ? `<button class="btn" data-pin="${e.id}">Effacer le code pointeuse</button>` : ''}
           <button class="btn" data-edit="${e.id}">Modifier</button>
         </div>
@@ -440,6 +513,7 @@ function vueEquipe(v) {
   $('#btn-add', v).addEventListener('click', () => ouvrirEmp(null));
   $$('[data-edit]', v).forEach(b => b.addEventListener('click', () => ouvrirEmp(empById(b.dataset.edit))));
   $$('[data-code]', v).forEach(b => b.addEventListener('click', () => donnerAcces(empById(b.dataset.code))));
+  $$('[data-cpt]', v).forEach(b => b.addEventListener('click', () => ouvrirCompteurs(empById(b.dataset.cpt))));
   $$('[data-pin]', v).forEach(b => b.addEventListener('click', async () => {
     const e = empById(b.dataset.pin);
     if (!await confirmer('Effacer le code pointeuse ?', `${esc(e.first_name)} devra en créer un nouveau dans son espace (onglet Compte) avant de pouvoir pointer.`, 'Effacer')) return;
@@ -481,7 +555,14 @@ async function ouvrirEmp(e) {
       </div>
       <p class="muted small" id="info-taux"></p>
       <div class="row">
-        <label>Solde de congés (jours)<input type="number" name="conges_solde" min="-30" max="99" step="0.5" value="${Number(v.conges_solde) || 0}"></label>
+        <label>Date d'entrée<input type="date" name="date_entree" value="${esc(v.date_entree || today())}"></label>
+      </div>
+      <div class="row">
+        <label>Solde de congés payés (jours ouvrables)<input type="number" name="conges_solde" min="-30" max="99" step="0.5" value="${Number(v.conges_solde) || 0}"></label>
+        <label>… à la date du<input type="date" name="cp_reference" value="${esc(v.cp_reference || today())}"></label>
+      </div>
+      <p class="muted small">Ensuite, le compteur ajoute 2,5 jours par mois (2 jours pour un mois entier d'arrêt maladie) et retire les congés accordés.</p>
+      <div class="row">
         <label>Téléphone (facultatif)<input type="tel" name="phone" maxlength="20" value="${esc(v.phone || '')}"></label>
       </div>
       <div class="row">
@@ -522,6 +603,7 @@ async function ouvrirEmp(e) {
       role: f.role.value, contract: f.contract.value, weekly_hours: Number(f.weekly_hours.value) || 0, conges_solde: Number(f.conges_solde.value) || 0,
       phone: f.phone.value.trim(), is_minor: f.is_minor.checked, active: f.active.checked, color: f.color.value,
       salaire_brut: Number(f.salaire_brut.value) || 0, taux_horaire: Number(f.taux_horaire.value) || 0,
+      date_entree: f.date_entree.value || null, cp_reference: f.cp_reference.value || today(),
     };
     let saved;
     try { saved = await db.saveEmployee(donnees); }
@@ -562,13 +644,76 @@ async function donnerAcces(e) {
   } catch (err) { toast(err.message); }
 }
 
+
+// ---------------------------------------------------------------- Compteurs d'un salarié
+async function ouvrirCompteurs(e) {
+  const auj = today(), an = auj.slice(0, 4);
+  const debut = `${an}-01-01`, fin = `${an}-12-31`, debutMois = `${auj.slice(0, 7)}-01`;
+  let html = '<p class="muted">Calcul…</p>';
+  try {
+    const [shs, pts, reqs, cp] = await Promise.all([db.shifts(debut, fin), db.pointages(debut, fin), db.requests(debut, fin), db.compteursCp()]);
+    const sh = shs.filter(s => s.employee_id === e.id), pt = pts.filter(p => p.employee_id === e.id);
+    const abs = reqs.filter(r => r.employee_id === e.id && r.status === 'acceptee');
+    const opt = { shifts: sh, pointages: pt, absences: abs, valeurRepas: Number(S.reglages.valeur_repas) || 4.25, aujourdhui: auj };
+    const a = compteurs(e, { ...opt, from: debut, to: fin });
+    const m = compteurs(e, { ...opt, from: debutMois, to: auj });
+    const c = cp[e.id] || {};
+    const anc = ancienneteMois(e, auj);
+    const pctHs = Math.min(100, Math.round(a.hs / CONTINGENT_HCR * 100));
+    const tuile = (val, label, extra = '', alerte = false) => `<div class="compteur ${alerte ? 'alerte' : ''}"><strong>${val}</strong><span>${label}</span>${extra}</div>`;
+    const feriesTrav = a.feries.filter(f => f.travaille), feriesChom = a.feries.filter(f => !f.travaille && !f.absence);
+    const absLignes = Object.entries(a.absences).filter(([t]) => t !== 'repos' && t !== 'soiree')
+      .map(([t, n]) => `<tr><td>${TYPES_DEMANDE[t]?.icone || ''} ${TYPES_DEMANDE[t]?.label || t}</td><td>${n} jour(s)</td></tr>`).join('');
+    html = `
+      <h4>Congés payés</h4>
+      <div class="compteurs">
+        ${tuile(`${Number(c.solde ?? 0)} j`, 'Solde disponible', '', Number(c.solde) < 0)}
+        ${tuile(`${Number(c.acquis ?? 0)} j`, `Acquis depuis le ${c.reference ? new Date(c.reference).toLocaleDateString('fr-FR') : '—'}`)}
+        ${tuile(`${Number(c.pris ?? 0)} j`, 'Pris depuis cette date')}
+        ${tuile(`${Number(c.initial ?? 0)} j`, 'Solde de départ saisi')}
+      </div>
+      <p class="muted small">2,5 jours ouvrables par mois (30 par an), 2 jours par mois entier d'arrêt maladie non professionnel. Congé principal à poser entre le 1er mai et le 31 octobre (HCR).</p>
+      <h4>Heures supplémentaires ${an}</h4>
+      <div class="compteurs">
+        ${e.contract !== 'extra' && Number(e.weekly_hours) >= 35
+          ? tuile(fmtH(a.hs), `sur ${fmtH(CONTINGENT_HCR)} de contingent annuel HCR`, `<div class="jauge"><i style="width:${pctHs}%"></i></div>`, a.hs > 300 * 60)
+          : tuile(fmtH(a.compl), e.contract === 'extra' ? 'Extra : pas de contingent' : 'Heures complémentaires (temps partiel)')}
+        ${tuile(a.hs10 ? fmtH(a.hs10) : '—', 'à +10 %')}${tuile(a.hs20 ? fmtH(a.hs20) : '—', 'à +20 %')}${tuile(a.hs50 ? fmtH(a.hs50) : '—', 'à +50 %')}
+        ${tuile(fmtH(m.hs || m.compl), 'ce mois-ci')}
+      </div>
+      ${a.hs > 300 * 60 ? '<p class="alerte-txt small">Le contingent de 360 h approche : au-delà, chaque heure sup ouvre droit à une contrepartie obligatoire en repos.</p>' : ''}
+      <h4>Repas et temps de travail</h4>
+      <div class="compteurs">
+        ${tuile(m.repas, 'repas pris ce mois-ci', `<span>${m.repasMidi} midi · ${m.repasSoir} soir</span>`)}
+        ${tuile(a.repas, `repas pris en ${an}`)}
+        ${tuile(euros(m.valeurRepas), 'avantage en nature du mois', `<span>${Number(S.reglages.valeur_repas || 4.25).toFixed(2).replace('.', ',')} € par repas${e.contract === 'apprenti' ? ' × 75 %' : ''}</span>`)}
+        ${tuile(fmtH(a.minutes), `travaillées en ${an}`)}
+        ${tuile(fmtH(a.nuit), 'entre 22 h et 7 h', '<span>en ' + an + '</span>')}
+      </div>
+      <p class="muted small">Repas comptés quand le salarié est présent de 12 h à 13 h (midi) ou de 19 h à 20 h (soir), d'après les pointages, sinon le planning. Corrige si besoin avant la paie.</p>
+      <h4>Jours fériés ${an}</h4>
+      <p class="small">${anc != null && anc < 12 ? `Ancienneté de ${anc} mois : les jours fériés HCR (10 par an dont 6 garantis, en plus du 1er mai) s'ouvrent après 1 an.` : 'Droit HCR : 10 jours fériés par an dont 6 garantis, en plus du 1er mai. Un férié garanti travaillé est compensé en repos ou payé ; le 1er mai travaillé est payé double.'}</p>
+      <table class="table-mini"><tbody>${a.feries.map(f => `<tr><td>${new Date(f.d).toLocaleDateString('fr-FR')} · ${f.nom}</td><td>${f.travaille ? `<strong>Travaillé</strong>${f.d.endsWith('05-01') ? ' · payé double' : ' · à compenser ou payer'}` : f.absence ? esc(TYPES_DEMANDE[f.absence]?.label || 'Absent') : 'Chômé'}</td></tr>`).join('') || '<tr><td class="muted">Aucun férié passé cette année.</td></tr>'}</tbody></table>
+      <p class="muted small">${feriesTrav.length} travaillé(s), ${feriesChom.length} chômé(s) à ce jour.</p>
+      <h4>Absences ${an}</h4>
+      <table class="table-mini"><tbody>${absLignes || '<tr><td class="muted">Aucune absence.</td></tr>'}</tbody></table>
+      ${a.injustifiees ? `<p class="alerte-txt small">${a.injustifiees} jour(s) d'absence injustifiée.</p>` : ''}
+      <p class="muted small">Compteurs indicatifs calculés à partir du planning, des pointages et des absences : à rapprocher de tes bulletins de paie.</p>`;
+  } catch (err) { html = `<p class="erreur">${esc(err.message)}</p>`; }
+  await modal({ titre: `Compteurs · ${esc(e.first_name)} ${esc(e.last_name || '')}`, corps: html, large: true, actions: [{ spacer: true }, { label: 'Fermer', value: 'ok', cls: 'primary' }] });
+}
+
 // ================================================================ HEURES (pointages + récap paie)
 async function vueHeures(v) {
   S.moisHeures = S.moisHeures || today().slice(0, 7);
   S.semHeures = S.semHeures || mondayOf(today());
   const jours = weekDays(S.semHeures);
-  const [emps, pts, shs] = await Promise.all([db.employees(), db.pointages(S.semHeures, jours[6]), db.shifts(S.semHeures, jours[6])]);
+  const [emps, pts, shs, reqs] = await Promise.all([db.employees(), db.pointages(S.semHeures, jours[6]), db.shifts(S.semHeures, jours[6]), db.requests(S.semHeures, jours[6])]);
   S.employees = emps;
+  const absSem = reqs.filter(r => r.status === 'acceptee');
+  S.absHeures = absSem;
+  const auj = today();
+  let nonPointes = 0;
   const empsVus = emps.filter(e => e.active || pts.some(p => p.employee_id === e.id));
   const heure = iso => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const duree = p => (p.end_at ? Math.max(0, (new Date(p.end_at) - new Date(p.start_at)) / 60000 - (p.pause || 0)) : 0);
@@ -582,8 +727,13 @@ async function vueHeures(v) {
       const mP = prevu.reduce((t, s) => t + shiftMinutes(s), 0), mR = reels.reduce((t, p) => t + duree(p), 0);
       totP += mP; totR += mR;
       const ecart = reels.length && mP ? mR - mP : 0;
-      lignes += `<td class="cell pt" data-emp="${e.id}" data-day="${d}">
+      const abs = absSem.filter(a => a.employee_id === e.id && d >= a.date_from && d <= a.date_to);
+      const manque = prevu.length && !reels.length && !abs.some(a => a.type !== 'soiree') && d < auj;
+      if (manque) nonPointes++;
+      lignes += `<td class="cell pt ${manque ? 'err non-pointe' : ''}" data-emp="${e.id}" data-day="${d}">
+        ${abs.map(a => `<span class="abs ${a.justifiee === false || a.type === 'injustifiee' ? 'injust' : ''}" data-abs="${a.id}">${TYPES_DEMANDE[a.type].icone} ${TYPES_DEMANDE[a.type].court}${a.justifiee === false ? ' · injustifiée' : ''}${a.justificatif ? ' 📎' : ''}</span>`).join('')}
         ${prevu.length ? `<div class="muted small">Prévu ${prevu.map(s => `${fmtHeure(s.start)}–${fmtHeure(s.end)}`).join(' / ')}</div>` : ''}
+        ${manque ? '<div class="small alerte-txt">⚠️ Non pointé</div>' : ''}
         ${reels.map(p => `<span class="chip pointe ${p.end_at ? '' : 'encours'}" data-pt="${p.id}">${heure(p.start_at)}–${p.end_at ? heure(p.end_at) : 'en cours'}${p.modifie_par_gerant ? ' ✎' : ''}</span>`).join('')}
         ${Math.abs(ecart) >= 15 ? `<div class="small ${ecart > 0 ? 'plus' : 'moins'}">${ecart > 0 ? '+' : ''}${fmtH(ecart)}</div>` : ''}
         <div class="add petit">+</div></td>`;
@@ -594,7 +744,8 @@ async function vueHeures(v) {
     <h2>Heures</h2>
     <div class="weekbar"><button class="icon-btn" data-sem="-7">‹</button><div class="weektitle"><strong>Pointages · semaine ${fmtWeek(S.semHeures)}</strong></div><button class="icon-btn" data-sem="7">›</button></div>
     <div class="grid-wrap"><table class="grid"><thead><tr><th class="emp">Équipe</th>${jours.map((d, i) => `<th>${JOURS_COURTS[i]}<br>${fmtDay(d)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${lignes || '<tr><td class="vide">Aucun salarié.</td></tr>'}</tbody></table></div>
-    <p class="muted small aide">Les salariés pointent sur la tablette pointeuse de l'établissement (à installer dans Réglages). Touche une case pour corriger ou ajouter un pointage : la modification est marquée ✎.</p>
+    ${nonPointes ? `<div class="note">⚠️ ${nonPointes} journée(s) prévue(s) sans pointage cette semaine : touche la case pour indiquer un oubli de pointage, une absence justifiée ou injustifiée.</div>` : ''}
+    <p class="muted small aide">Les salariés pointent sur la tablette pointeuse de l'établissement (à installer dans Réglages). Touche une case pour corriger un pointage (marqué ✎) ou déclarer une absence.</p>
     <div class="card">
       <div class="vue-head"><h3>Récap du mois pour la paie</h3><input type="month" id="mois" value="${S.moisHeures}"></div>
       <div id="recap" class="muted">Calcul…</div>
@@ -602,10 +753,37 @@ async function vueHeures(v) {
   $$('[data-sem]', v).forEach(b => b.addEventListener('click', () => { S.semHeures = addDays(S.semHeures, Number(b.dataset.sem)); rendre(); }));
   $$('td.pt', v).forEach(td => td.addEventListener('click', ev => {
     const c = ev.target.closest('[data-pt]');
-    ouvrirPointage(c ? pts.find(p => p.id === c.dataset.pt) : { employee_id: td.dataset.emp, day: td.dataset.day });
+    if (c) return ouvrirPointage(pts.find(p => p.id === c.dataset.pt));
+    const ab = ev.target.closest('[data-abs]');
+    if (ab) return ouvrirAbsenceExistante(ab.dataset.abs, S.absHeures);
+    if (td.classList.contains('non-pointe')) return controlerJour(td.dataset.emp, td.dataset.day);
+    ouvrirPointage({ employee_id: td.dataset.emp, day: td.dataset.day });
   }));
   $('#mois', v).addEventListener('change', ev => { S.moisHeures = ev.target.value; recapMois(); });
   recapMois();
+}
+
+// Journée prévue sans pointage : oubli, absence justifiée ou injustifiée
+async function controlerJour(empId, day) {
+  const e = empById(empId);
+  const { action } = await modal({
+    titre: 'Journée sans pointage',
+    sousTitre: `${esc(e?.first_name || '')} · ${fmtDayLong(day)}`,
+    corps: '<p>Que s\'est-il passé ?</p>',
+    actions: [
+      { label: 'Oubli de pointage : saisir les heures', value: 'oubli', cls: 'primary', submit: false },
+      { label: 'Absence justifiée…', value: 'justifiee', submit: false },
+      { label: 'Absence injustifiée', value: 'injustifiee', cls: 'danger', submit: false },
+      { label: 'Annuler', value: 'cancel', submit: false },
+    ],
+    onOpen: f => $('.dlg-actions', f).classList.add('colonne'),
+  });
+  if (action === 'oubli') return ouvrirPointage({ employee_id: empId, day });
+  if (action === 'justifiee') return poserAbsence(empId, day, 'maladie');
+  if (action === 'injustifiee') {
+    try { await db.createRequestGerant({ employee_id: empId, type: 'injustifiee', date_from: day, date_to: day, justifiee: false, motif: '' }); toast('Absence injustifiée enregistrée.'); rendre(); }
+    catch (err) { toast(err.message); }
+  }
 }
 
 async function ouvrirPointage(p) {
@@ -669,13 +847,16 @@ async function recapMois() {
         brut += brutVariableSemaine(e, pw.length ? pw.reduce((t, p) => t + duree(p), 0) : sw.reduce((t, s) => t + shiftMinutes(s), 0));
       }
       const renseigne = !!tauxHoraire(e);
-      return { e, prevu, reel, h10, h20, h50, compl, cp: compte('conges'), off: compte('repos'), autres: compte('indispo') + compte('autre'),
+      return { e, prevu, reel, h10, h20, h50, compl, cp: compte('conges'), maladie: compte('maladie') + compte('at'), sansSolde: compte('sans_solde'),
+        injust: abs.filter(a => a.type === 'injustifiee' || a.justifiee === false).reduce((n, a) => { let k = 0; for (let d = a.date_from; d <= a.date_to; d = addDays(d, 1)) if (d >= debutMois && d <= finMois) k++; return n + k; }, 0),
+        autres: ['maternite', 'paternite', 'naissance', 'naissance_supp', 'parental', 'familial', 'enfant_malade', 'formation', 'recuperation', 'autre'].reduce((n, t) => n + compte(t), 0),
+        repas: compteurs(e, { from: debutMois, to: finMois, shifts: shs, pointages: pts, absences: abs, valeurRepas: Number(S.reglages.valeur_repas) || 4.25, aujourdhui: today() }),
         brut: renseigne ? brut : 0, cout: renseigne ? coutEmployeur(brut, S.reglages.taux_charges) : 0, renseigne };
     });
     S.recap = { lignes, mois: S.moisHeures };
-    zone.innerHTML = `<div class="grid-wrap"><table class="grid recap"><thead><tr><th class="emp">Salarié</th><th>Prévu</th><th>Réel pointé</th><th>HS 10 %</th><th>HS 20 %</th><th>HS 50 %</th><th>H. compl.</th><th>Congés (j)</th><th>Off (j)</th><th>Autres abs. (j)</th><th>Brut estimé</th><th>Coût employeur</th></tr></thead><tbody>
-      ${lignes.map(l => `<tr><th class="emp">${esc(l.e.first_name)} ${esc(l.e.last_name || '')}</th><td>${fmtH(l.prevu)}</td><td>${l.reel ? fmtH(l.reel) : '—'}</td><td>${l.h10 ? fmtH(l.h10) : '—'}</td><td>${l.h20 ? fmtH(l.h20) : '—'}</td><td>${l.h50 ? fmtH(l.h50) : '—'}</td><td>${l.compl ? fmtH(l.compl) : '—'}</td><td>${l.cp || '—'}</td><td>${l.off || '—'}</td><td>${l.autres || '—'}</td><td>${l.renseigne ? euros(l.brut) : '<span class="muted">salaire ?</span>'}</td><td>${l.renseigne ? `<strong>${euros(l.cout)}</strong>` : '—'}</td></tr>`).join('')}
-      </tbody><tfoot><tr><th class="emp">Masse salariale</th><td colspan="9"></td><td><strong>${euros(lignes.reduce((t, l) => t + l.brut, 0))}</strong></td><td><strong>${euros(lignes.reduce((t, l) => t + l.cout, 0))}</strong></td></tr></tfoot></table></div>
+    zone.innerHTML = `<div class="grid-wrap"><table class="grid recap"><thead><tr><th class="emp">Salarié</th><th>Prévu</th><th>Réel pointé</th><th>HS 10 %</th><th>HS 20 %</th><th>HS 50 %</th><th>H. compl.</th><th>CP (j)</th><th>Maladie / AT (j)</th><th>Sans solde (j)</th><th>Injustifiées (j)</th><th>Autres abs. (j)</th><th>Repas</th><th>Brut estimé</th><th>Coût employeur</th></tr></thead><tbody>
+      ${lignes.map(l => `<tr><th class="emp">${esc(l.e.first_name)} ${esc(l.e.last_name || '')}</th><td>${fmtH(l.prevu)}</td><td>${l.reel ? fmtH(l.reel) : '—'}</td><td>${l.h10 ? fmtH(l.h10) : '—'}</td><td>${l.h20 ? fmtH(l.h20) : '—'}</td><td>${l.h50 ? fmtH(l.h50) : '—'}</td><td>${l.compl ? fmtH(l.compl) : '—'}</td><td>${l.cp || '—'}</td><td>${l.maladie || '—'}</td><td>${l.sansSolde || '—'}</td><td>${l.injust ? `<span class="alerte-txt">${l.injust}</span>` : '—'}</td><td>${l.autres || '—'}</td><td>${l.repas.repas || '—'}</td><td>${l.renseigne ? euros(l.brut) : '<span class="muted">salaire ?</span>'}</td><td>${l.renseigne ? `<strong>${euros(l.cout)}</strong>` : '—'}</td></tr>`).join('')}
+      </tbody><tfoot><tr><th class="emp">Masse salariale</th><td colspan="12"></td><td><strong>${euros(lignes.reduce((t, l) => t + l.brut, 0))}</strong></td><td><strong>${euros(lignes.reduce((t, l) => t + l.cout, 0))}</strong></td></tr></tfoot></table></div>
       <p class="muted small">Masse salariale estimée : salaire brut mensuel + heures sup ou complémentaires majorées (+ heures des extras avec 10 % d'indemnité de congés payés), charges patronales estimées à ${Number(S.reglages.taux_charges)} % (modifiable dans Réglages). Hors primes, avantages en nature repas et aides : à faire valider par ton cabinet de paie.</p>
       <p class="muted small">Heures sup calculées semaine par semaine (une semaine compte dans le mois où tombe son jeudi), sur les heures pointées quand il y en a, sinon sur le prévu. À faire valider par ton cabinet de paie.</p>
       <button class="btn" id="btn-csv">Télécharger pour le comptable (CSV)</button>`;
@@ -685,8 +866,8 @@ async function recapMois() {
 
 function exporterCSV() {
   const h = m => (m / 60).toFixed(2).replace('.', ',');
-  const lignes = [['Salarié', 'Contrat', 'Heures contrat/sem', 'Prévu (h)', 'Réel pointé (h)', 'HS 10% (h)', 'HS 20% (h)', 'HS 50% (h)', 'Heures compl. (h)', 'Congés payés (j)', 'Jours off (j)', 'Autres absences (j)', 'Brut estimé (€)', 'Coût employeur estimé (€)']];
-  for (const l of S.recap.lignes) lignes.push([`${l.e.first_name} ${l.e.last_name || ''}`.trim(), l.e.contract, String(l.e.weekly_hours).replace('.', ','), h(l.prevu), h(l.reel), h(l.h10), h(l.h20), h(l.h50), h(l.compl), l.cp, l.off, l.autres, l.brut.toFixed(2).replace('.', ','), l.cout.toFixed(2).replace('.', ',')]);
+  const lignes = [['Salarié', 'Contrat', 'Heures contrat/sem', 'Prévu (h)', 'Réel pointé (h)', 'HS 10% (h)', 'HS 20% (h)', 'HS 50% (h)', 'Heures compl. (h)', 'Congés payés (j)', 'Maladie / AT (j)', 'Sans solde (j)', 'Absences injustifiées (j)', 'Autres absences (j)', 'Repas pris', 'Avantage nourriture (€)', 'Brut estimé (€)', 'Coût employeur estimé (€)']];
+  for (const l of S.recap.lignes) lignes.push([`${l.e.first_name} ${l.e.last_name || ''}`.trim(), l.e.contract, String(l.e.weekly_hours).replace('.', ','), h(l.prevu), h(l.reel), h(l.h10), h(l.h20), h(l.h50), h(l.compl), l.cp, l.maladie, l.sansSolde, l.injust, l.autres, l.repas.repas, l.repas.valeurRepas.toFixed(2).replace('.', ','), l.brut.toFixed(2).replace('.', ','), l.cout.toFixed(2).replace('.', ',')]);
   const csv = '﻿' + lignes.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -704,6 +885,8 @@ function vueReglages(v) {
     <div class="card"><h3>Masse salariale</h3>
       <label>Taux de charges patronales estimé (%)<input type="number" id="taux-charges" min="0" max="80" step="0.5" value="${Number(S.reglages.taux_charges)}"></label>
       <p class="muted small">Sert à estimer le coût employeur (salaire brut + charges). Avec la réduction générale de cotisations, il est plus faible près du SMIC et plus élevé au-dessus : demande le taux réel moyen à ton cabinet de paie. Les salaires ne sont visibles que par toi, jamais par l'équipe.</p>
+      <label>Valeur d'un repas (avantage en nature HCR, €)<input type="number" id="valeur-repas" min="0" max="20" step="0.01" value="${Number(S.reglages.valeur_repas || 4.25)}"></label>
+      <p class="muted small">En HCR, un repas fourni est évalué à 1 minimum garanti (4,25 € au 1er janvier 2026, revalorisé en cours d'année : vérifie la valeur en vigueur). Apprentis : 75 %.</p>
       <button class="btn" id="btn-taux">Enregistrer</button></div>
     <div class="card"><h3>Pointeuse (tablette de l'établissement)</h3>
       <p class="small">Les salariés pointent uniquement sur une tablette fixe, dans l'établissement, avec leur code personnel à 4 chiffres. Pour installer la pointeuse : sur la tablette, ouvre Schedule, connecte-toi avec ton compte gérant, puis touche le bouton ci-dessous. La tablette se déconnecte de ton compte et reste en mode pointeuse.</p>
@@ -732,7 +915,7 @@ function vueReglages(v) {
   $('#btn-retour-pointeuse', v)?.addEventListener('click', async () => { await db.signOut(); location.href = 'pointeuse.html'; });
   $('#btn-stop-pointeuse', v)?.addEventListener('click', () => { localStorage.removeItem('schedule-pointeuse'); toast('Cet appareil n\'est plus une pointeuse. Pense à la retirer de la liste.'); rendre(); });
   $('#btn-taux', v).addEventListener('click', async () => {
-    try { S.reglages = await db.saveReglages({ taux_charges: Number($('#taux-charges', v).value) || 0 }); toast('Taux enregistré.'); } catch (e) { toast(e.message); }
+    try { S.reglages = await db.saveReglages({ taux_charges: Number($('#taux-charges', v).value) || 0, valeur_repas: Number($('#valeur-repas', v).value) || 0 }); toast('Réglages enregistrés.'); } catch (e) { toast(e.message); }
   });
 }
 

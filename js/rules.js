@@ -15,7 +15,13 @@ export const REGLES = {
 };
 
 const DAY = 24 * 60;
-export const LIBELLE_ABS = { conges: 'congé payé', repos: 'jour off', soiree: 'soirée off', indispo: 'indisponibilité', autre: 'absence' };
+export const LIBELLE_ABS = {
+  conges: 'congé payé', sans_solde: 'congé sans solde', repos: 'jour off', soiree: 'soirée off', recuperation: 'récupération',
+  indispo: 'indisponibilité', maladie: 'arrêt maladie', at: 'accident du travail', maternite: 'congé maternité',
+  paternite: 'congé paternité', naissance: 'congé de naissance', naissance_supp: 'congé supplémentaire de naissance',
+  parental: 'congé parental', familial: 'événement familial', enfant_malade: 'absence enfant malade', formation: 'formation',
+  injustifiee: 'absence injustifiée', autre: 'absence',
+};
 
 function dayStartAbs(iso) {
   return Math.round(fromISO(iso).getTime() / 60000);
@@ -48,9 +54,11 @@ export function controlerSemaine(emp, shiftsEmp, monday, absences = []) {
   }
 
   // --- Absences validées
+  const aujourdhui = new Date().toISOString().slice(0, 10);
   for (const a of absences) {
+    if (a.type === 'injustifiee') continue;
     for (const s of semaine) {
-      if (s.day < a.date_from || s.day > a.date_to) continue;
+      if (s.day < a.date_from || s.day > a.date_to || s.day < aujourdhui) continue;
       if (a.type === 'soiree') {
         const { end } = shiftSpan(s);
         if (end > dayStartAbs(s.day) + 18 * 60) add('error', `${fmtDayLong(s.day)} : soirée off accordée, le créneau finit après 18 h.`, s.day);

@@ -6,14 +6,40 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 
 export const POSTES = { cuisine: 'Cuisine', salle: 'Salle', direction: 'Direction', autre: 'Autre' };
 export const CONTRATS = { CDI: 'CDI', CDD: 'CDD', extra: 'Extra', apprenti: 'Apprenti' };
+// Types d'absence. droit = droit du salarié (déclaré, pas soumis à accord) ; justif = justificatif attendu ; cp = décompté des congés payés
 export const TYPES_DEMANDE = {
-  conges: { label: 'Congés payés', court: 'Congé', icone: '🌴' },
+  conges: { label: 'Congés payés', court: 'CP', icone: '🌴', cp: true },
+  sans_solde: { label: 'Congé sans solde', court: 'Sans solde', icone: '💤' },
   repos: { label: 'Jour off', court: 'Off', icone: '🛌' },
   soiree: { label: 'Soirée off', court: 'Soir off', icone: '🌙' },
+  recuperation: { label: 'Récupération (heures sup)', court: 'Récup', icone: '⏪' },
   indispo: { label: 'Indisponibilité', court: 'Indispo', icone: '⛔' },
+  maladie: { label: 'Arrêt maladie', court: 'Maladie', icone: '🤒', droit: true, justif: true },
+  at: { label: 'Accident du travail / maladie pro', court: 'AT', icone: '🩹', droit: true, justif: true },
+  maternite: { label: 'Congé maternité', court: 'Maternité', icone: '🤰', droit: true, justif: true },
+  paternite: { label: 'Congé paternité et d\'accueil de l\'enfant', court: 'Paternité', icone: '👶', droit: true, justif: true },
+  naissance: { label: 'Congé de naissance (3 jours)', court: 'Naissance', icone: '🍼', droit: true, justif: true },
+  naissance_supp: { label: 'Congé supplémentaire de naissance', court: 'Cgé naissance', icone: '🍼', droit: true, justif: true },
+  parental: { label: 'Congé parental d\'éducation', court: 'Parental', icone: '🧸', justif: true },
+  familial: { label: 'Événement familial', court: 'Évén. familial', icone: '💍', droit: true, justif: true },
+  enfant_malade: { label: 'Enfant malade', court: 'Enfant malade', icone: '🧒', droit: true, justif: true },
+  formation: { label: 'Formation', court: 'Formation', icone: '🎓' },
+  injustifiee: { label: 'Absence injustifiée', court: 'Injustifiée', icone: '❗', gerant: true },
   autre: { label: 'Autre absence', court: 'Absent', icone: '📝' },
   absent: { label: 'Absent', court: 'Absent', icone: '•' },
 };
+
+// Événements familiaux : durées minimales du Code du travail (jours ouvrables, art. L3142-4).
+// La convention collective ou un accord peut prévoir mieux : à vérifier.
+export const EVENEMENTS_FAMILIAUX = [
+  { id: 'mariage', label: 'Mariage ou PACS du salarié', jours: 4 },
+  { id: 'mariage_enfant', label: 'Mariage d\'un enfant', jours: 1 },
+  { id: 'naissance_adoption', label: 'Naissance ou adoption', jours: 3 },
+  { id: 'deces_enfant', label: 'Décès d\'un enfant', jours: 12 },
+  { id: 'deces_conjoint', label: 'Décès du conjoint, partenaire de PACS ou concubin', jours: 3 },
+  { id: 'deces_parent', label: 'Décès du père, de la mère, d\'un beau-parent, d\'un frère ou d\'une sœur', jours: 3 },
+  { id: 'handicap_enfant', label: 'Annonce d\'un handicap, d\'une pathologie chronique ou d\'un cancer chez un enfant', jours: 5 },
+];
 export const STATUTS = { attente: 'En attente', acceptee: 'Acceptée', refusee: 'Refusée', annulee: 'Annulée' };
 
 export function toast(msg) {
@@ -25,9 +51,10 @@ export function toast(msg) {
 }
 
 // Fenêtre modale générique. Renvoie une promesse { action, form } quand on clique sur un bouton.
-export function modal({ titre, sousTitre = '', corps = '', actions = [{ label: 'OK', value: 'ok', cls: 'primary' }], onOpen }) {
+export function modal({ titre, sousTitre = '', corps = '', actions = [{ label: 'OK', value: 'ok', cls: 'primary' }], onOpen, large = false }) {
   return new Promise(resolve => {
     const d = document.createElement('dialog');
+    if (large) d.classList.add('large');
     d.innerHTML = `<form method="dialog" novalidate>
       <h3>${esc(titre)}</h3>${sousTitre ? `<p class="muted">${sousTitre}</p>` : ''}
       <div class="dlg-corps">${corps}</div>
