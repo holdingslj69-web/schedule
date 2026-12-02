@@ -371,3 +371,27 @@ textarea.apercu { width: 100%; font: inherit; font-size: .82rem; border: 1px sol
 .registre-table tr.sorti td { color: var(--gris); }
 .vue-head .boutons { display: flex; gap: .4rem; flex-wrap: wrap; }
 @media (max-width: 560px) { .copie-ligne { grid-template-columns: 1fr auto; } .copie-ligne > span { grid-column: 1 / -1; } }
+
+/* ---------------------------------------------------------------- Toujours à la taille de l'écran
+   - pas de débordement horizontal (rien ne dépasse à droite, l'appli reste centrée)
+   - pas de zoom automatique de l'iPhone quand on touche un champ (il zoome si le texte fait moins de 16 px)
+   - pas de zoom au double appui sur les boutons ; le zoom à deux doigts reste possible (accessibilité) */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html, body { max-width: 100%; overflow-x: clip; }
+input, select, textarea { font-size: 16px; min-width: 0; max-width: 100%; }
+label { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.row > * { min-width: 0; }
+button, .btn, a, label, select, input, summary { touch-action: manipulation; }
+img, svg, video, canvas { max-width: 100%; }
+.login { min-height: 100vh; min-height: 100dvh; grid-template-columns: minmax(0, 1fr); padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
+.login-card { justify-self: center; min-width: 0; }
+dialog { max-width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); overflow-y: auto; overscroll-behavior: contain; }
+dialog form { min-width: 0; }
+@media (max-width: 420px) {
+  dialog, dialog.large { width: calc(100vw - 1rem); }
+  dialog form { padding: 1rem .9rem; }
+  .login-card { padding: 1.6rem 1.1rem; }
+}
+@media (max-width: 820px) { textarea.apercu { font-size: 16px; } }
+.login-card form, dialog form, .dlg-corps { grid-template-columns: minmax(0, 1fr); }
+.login-card .btn, .boutons-col .btn { white-space: normal; }
