@@ -3,6 +3,7 @@ import { CONFIG } from './config.js';
 import { db } from './data.js';
 import { onglets, badge, deconnexion, changerMdp, menuLogo, ouvrirEspace, aideInstallation } from './app.js';
 import { $, $$, esc, toast, modal, confirmer, POSTES, TYPES_DEMANDE, STATUTS, EVENEMENTS_FAMILIAUX } from './ui.js';
+import { joursFeries } from './compteurs.js';
 import { JOURS, addDays, mondayOf, today, weekDays, fmtDay, fmtDayLong, fmtWeek, fmtH, fmtHeure, shiftMinutes, shiftSpan, fromISO } from './dates.js';
 
 const S = { moi: null, week: mondayOf(today()), equipe: false, vue: 'planning' };
@@ -42,6 +43,12 @@ async function rendre() {
 async function vuePlanning(v) {
   const jours = weekDays(S.week), auj = today();
   const d = await db.planningEquipe(S.week, jours[6]);
+  const chomes = {};
+  for (const an of new Set([S.week.slice(0, 4), jours[6].slice(0, 4)])) {
+    const f = await db.feriesPublies(Number(an)).catch(() => null);
+    const noms = Object.fromEntries(joursFeries(Number(an)).map(x => [x.d, x.nom]));
+    for (const j of f?.chomes || []) chomes[j] = noms[j] || 'Férié';
+  }
   S.dernier = d;
   const publiee = d.semaines.some(w => w.week_start === S.week);
   const miens = d.shifts.filter(s => s.moi);
@@ -65,6 +72,7 @@ async function vuePlanning(v) {
       return `<div class="jour ${day === auj ? 'auj' : ''}">
         <div class="date">${JOURS[i].slice(0, 3)}.<small>${fmtDay(day)}</small></div>
         <div class="creneaux">
+          ${chomes[day] ? `<div class="abs-ligne">🎉 ${esc(chomes[day])} · établissement fermé</div>` : ''}
           ${mesAbs.map(a => `<div class="abs-ligne">${TYPES_DEMANDE[a.type].icone} ${TYPES_DEMANDE[a.type].label}</div>`).join('')}
           ${mes.length ? mes.map(s => `<div class="moi">${fmtHeure(s.start)} – ${fmtHeure(s.end)}${s.pause ? ` <span class="muted small">(pause ${s.pause} min)</span>` : ''}${s.note ? ` <span class="muted small">· ${esc(s.note)}</span>` : ''}</div>`).join('') + (mes.length > 1 ? '<span class="coupure-tag">coupure</span>' : '') : (mesAbs.length ? '' : `<div class="repos">${publiee ? 'Repos' : '—'}</div>`)}
           ${S.equipe && (autres.length || absAutres.length) ? `<div class="equipe">${autres.map(s => `<span><i class="pastille" style="background:${esc(s.couleur)}"></i>${esc(s.prenom)} ${fmtHeure(s.start)}–${fmtHeure(s.end)}</span>`).join('')}${absAutres.map(a => `<span class="muted">${esc(a.prenom)} absent(e)</span>`).join('')}</div>` : ''}
@@ -219,6 +227,22 @@ async function nouvelleDemande() {
 }
 
 // ================================================================ COMPTE
+async function carteFeries() {
+  const an = Number(today().slice(0, 4));
+  let html = '';
+  for (const a of [an, an + 1]) {
+    const f = await db.feriesPublies(a).catch(() => null);
+    if (!f) continue;
+    const liste = joursFeries(a).filter(x => x.d >= today());
+    if (!liste.length) continue;
+    const jour = d => new Date(d).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long' });
+    html += `<div class="card"><h3>🎉 Jours fériés ${a}</h3>
+      <table class="table-mini"><tbody>${liste.map(x => `<tr><td>${esc(x.nom)} · ${jour(x.d)}</td><td>${(f.chomes || []).includes(x.d) ? '<strong>Fermé</strong>' : 'Ouvert'}</td></tr>`).join('')}</tbody></table>
+      <p class="muted small">Si tu travailles un jour férié, tu as droit à une compensation selon la convention collective HCR.</p></div>`;
+  }
+  return html;
+}
+
 async function vueCompte(v) {
   const m = S.moi;
   const lundi = mondayOf(today());
@@ -234,6 +258,7 @@ async function vueCompte(v) {
         <div class="compteur"><strong>${Number(m.cp?.pris ?? 0)} j</strong><span>Pris depuis cette date</span></div></div>
       <p class="muted small">Tu acquiers 2,5 jours ouvrables de congés payés par mois travaillé.</p>
       <div class="boutons"><button class="btn" id="btn-mdp">Changer mon mot de passe</button><button class="btn" id="btn-logout">Se déconnecter</button></div></div>
+    ${await carteFeries()}
     <div class="card"><h3>Mon code pointeuse</h3>
       <p class="small">Le pointage se fait uniquement sur la tablette de l'établissement, avec ton code personnel à 4 chiffres. Ne le donne à personne.</p>
       <p>${m.code_pointeuse ? '<span class="pill ok">Code défini</span>' : '<span class="pill attente">Pas encore de code : crée-le pour pouvoir pointer</span>'}</p>

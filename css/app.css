@@ -272,3 +272,8 @@ textarea.apercu { width: 100%; font: inherit; font-size: .82rem; border: 1px sol
 .palette span { display: block; aspect-ratio: 1; border-radius: 50%; border: 3px solid transparent; box-shadow: 0 0 0 1px var(--ligne); }
 .palette input:checked + span { border-color: var(--papier); box-shadow: 0 0 0 2px var(--encre); }
 .palette input:focus-visible + span { outline: 2px solid var(--vert-2); outline-offset: 2px; }
+.grid thead th.ferie { background: #fde9dc; color: #8a3b12; }
+.ferie-tag { font-size: .68rem; font-weight: 600; }
+.feries-liste { display: grid; gap: .45rem; }
+.feries-liste label.check { align-items: flex-start; background: #fbf8f1; border: 1px solid var(--ligne); border-radius: 10px; padding: .5rem .7rem; }
+.feries-liste input { margin-top: .2rem; }

@@ -98,6 +98,11 @@ export const db = {
   },
   async saveReglages(r) { return check(await sb.from('reglages').upsert({ ...r, updated_at: new Date().toISOString() }).select().single()); },
   async compteursCp() { return check(await sb.rpc('compteurs_cp')) || {}; },
+  async feries(annee) { return check(await sb.from('feries_annee').select('*').eq('annee', annee).maybeSingle()); },
+  async saveFeries(annee, chomes, champs = {}) {
+    return check(await sb.from('feries_annee').upsert({ annee, chomes, updated_at: new Date().toISOString(), ...champs }).select().single());
+  },
+  async feriesPublies(annee) { return check(await sb.rpc('feries_publies', { p_annee: annee })); },
 
   // ---- Gérant : planning
   async shifts(from, to) { return check(await sb.from('shifts').select('*').gte('day', from).lte('day', to).limit(5000)).map(normShift); },
