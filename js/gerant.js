@@ -1126,6 +1126,11 @@ function vueReglages(v) {
       </div>
       <p class="muted small">Point mort = (masse salariale chargée + charges fixes hors personnel) ÷ (1 − coût matière − frais variables). Les charges fixes comprennent tout ce qui ne dépend pas du CA : loyer, énergie, assurances, abonnements, comptable, remboursements d'emprunt, etc. Les charges salariales sont déjà dans le brut ; on y ajoute les charges patronales. Affiché en bas du planning, par jour et pour la semaine.</p>
       <button class="btn" id="btn-taux">Enregistrer</button></div>
+    <div class="card"><h3>Demandes possibles pour les salariés</h3>
+      <p class="small">Choisis ce que tes salariés peuvent demander depuis leur espace. Le reste, c'est toi qui le poses (bouton « Poser une absence »).</p>
+      <div class="feries-liste" id="types-salaries">${['conges', 'repos', 'soiree', 'recuperation', 'indispo', 'sans_solde', 'formation', 'autre'].map(t => `<label class="check"><input type="checkbox" value="${t}" ${(S.reglages.types_salaries || []).includes(t) ? 'checked' : ''}> <span>${TYPES_DEMANDE[t].icone} ${TYPES_DEMANDE[t].label}</span></label>`).join('')}</div>
+      <p class="muted small">Toujours possibles, car ce sont des droits : arrêt maladie, accident du travail, maternité, paternité, naissance, événement familial, enfant malade, congé parental. Le salarié les déclare et tu en prends acte.</p>
+      <button class="btn" id="btn-types">Enregistrer</button></div>
     <div class="card"><h3>Jours fériés chômés</h3>
       <p class="small">Choisis chaque année les jours fériés où l'établissement est fermé, puis préviens l'équipe. Un rappel s'affiche à partir du 15 novembre pour l'année suivante.</p>
       <div class="boutons"><button class="btn" data-feries="${Number(today().slice(0, 4))}">${Number(today().slice(0, 4))}</button><button class="btn primary" data-feries="${Number(today().slice(0, 4)) + 1}">${Number(today().slice(0, 4)) + 1}</button></div></div>
@@ -1152,6 +1157,9 @@ function vueReglages(v) {
   $('#btn-export', v).addEventListener('click', exporter);
   $('#btn-mdp', v).addEventListener('click', changerMdp);
   chargerPointeuses();
+  $('#btn-types', v).addEventListener('click', async () => {
+    try { S.reglages = await db.saveReglages({ types_salaries: $$('#types-salaries input:checked', v).map(i => i.value) }); toast('Demandes possibles enregistrées.'); } catch (e) { toast(e.message); }
+  });
   $$('[data-feries]', v).forEach(b => b.addEventListener('click', () => ouvrirFeries(Number(b.dataset.feries))));
   $('#btn-pointeuse', v)?.addEventListener('click', installerPointeuse);
   $('#btn-retour-pointeuse', v)?.addEventListener('click', async () => { await db.signOut(); location.href = 'pointeuse.html'; });

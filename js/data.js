@@ -94,7 +94,7 @@ export const db = {
 
   async reglages() {
     const r = check(await sb.from('reglages').select('*').maybeSingle());
-    const defauts = { taux_charges: 30, valeur_repas: 4.25, charges_fixes: 0, taux_matiere: 30, taux_variables: 5, tva_moyenne: 10 };
+    const defauts = { taux_charges: 30, valeur_repas: 4.25, charges_fixes: 0, taux_matiere: 30, taux_variables: 5, tva_moyenne: 10, types_salaries: ['conges', 'repos', 'soiree', 'sans_solde', 'formation', 'autre'] };
     return { ...defauts, ...(r || {}) };
   },
   async saveReglages(r) { return check(await sb.from('reglages').upsert({ ...r, updated_at: new Date().toISOString() }).select().single()); },
@@ -147,6 +147,7 @@ export const db = {
     d.shifts = (d.shifts || []).map(s => ({ ...s, start: hhmm(s.start), end: hhmm(s.end) }));
     return d;
   },
+  async typesAutorises() { const d = (await sb.rpc('types_demande_autorises')).data; return Array.isArray(d) ? d : null; },
   async mesDemandes() { return check(await sb.rpc('mes_demandes')); },
   async creerDemande(type, from, to, motif, sousType = '') { return check(await sb.rpc('creer_demande', { p_type: type, p_from: from, p_to: to, p_motif: motif, p_sous_type: sousType })); },
   async joindreJustificatif(id, chemin) { check(await sb.rpc('joindre_justificatif', { p_id: id, p_chemin: chemin })); },

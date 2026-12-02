@@ -165,6 +165,8 @@ async function envoyerJustif(id) {
 
 async function nouvelleDemande() {
   const demain = addDays(today(), 1);
+  const autorises = await db.typesAutorises().catch(() => null);
+  const ouvert = t => TYPES_DEMANDE[t].droit || t === 'parental' || !autorises || autorises.includes(t);
   const aides = {
     conges: 'Congés payés : indique le premier et le dernier jour d\'absence. Ton responsable doit les accepter.',
     repos: 'Jour off : une journée sans travail.',
@@ -187,7 +189,7 @@ async function nouvelleDemande() {
   const { action, form } = await modal({
     titre: 'Nouvelle demande',
     corps: `
-      <label>Type<select name="type">${TYPES_SALARIE.map(g => `<optgroup label="${g.groupe}">${g.types.map(t => `<option value="${t}">${TYPES_DEMANDE[t].icone} ${TYPES_DEMANDE[t].label}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <label>Type<select name="type">${TYPES_SALARIE.map(g => ({ ...g, types: g.types.filter(ouvert) })).filter(g => g.types.length).map(g => `<optgroup label="${g.groupe}">${g.types.map(t => `<option value="${t}">${TYPES_DEMANDE[t].icone} ${TYPES_DEMANDE[t].label}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <label id="lbl-evt" hidden>Événement<select name="sous_type">${EVENEMENTS_FAMILIAUX.map(x => `<option value="${x.id}">${x.label} (${x.jours} j minimum)</option>`).join('')}</select></label>
       <div class="row"><label>Du<input type="date" name="from" required value="${demain}"></label><label id="lbl-to">Au<input type="date" name="to" required value="${demain}"></label></div>
       <p class="muted small" id="aide-type"></p>
