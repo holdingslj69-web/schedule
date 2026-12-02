@@ -60,6 +60,8 @@ $('#form-activation').addEventListener('submit', async ev => {
 
 async function demarrer() {
   const session = await db.session().catch(() => null);
+  // Tablette installée comme pointeuse : on affiche directement la pointeuse
+  if (!session && localStorage.getItem('schedule-pointeuse') && !params.has('admin')) { location.replace('pointeuse.html'); return; }
   if (!session) return afficher(false);
   let profil;
   try { profil = await db.profil(); }

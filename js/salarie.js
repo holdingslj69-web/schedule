@@ -12,7 +12,6 @@ export function lancer(employe) {
   $('#titre-app').textContent = `Bonjour ${employe.prenom}`;
   onglets([
     { id: 'planning', icone: '📅', label: 'Planning' },
-    { id: 'pointer', icone: '⏱️', label: 'Pointer' },
     { id: 'demandes', icone: '📨', label: 'Demandes' },
     { id: 'compte', icone: '👤', label: 'Compte' },
   ], vue => { S.vue = vue; rendre(); });
@@ -22,9 +21,8 @@ async function rendre() {
   const v = $('#vue');
   try {
     if (S.vue === 'planning') await vuePlanning(v);
-    if (S.vue === 'pointer') await vuePointer(v);
     if (S.vue === 'demandes') await vueDemandes(v);
-    if (S.vue === 'compte') vueCompte(v);
+    if (S.vue === 'compte') await vueCompte(v);
   } catch (e) { v.innerHTML = `<p class="erreur">${esc(e.message)}</p>`; }
 }
 
@@ -85,35 +83,6 @@ function exporterICS(shifts) {
   a.download = `horaires-${S.week}.ics`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-
-// ================================================================ POINTER
-async function vuePointer(v) {
-  const auj = today(), lundi = mondayOf(auj);
-  const [pts, plan] = await Promise.all([db.mesPointages(addDays(lundi, -1), addDays(lundi, 6)), db.planningEquipe(auj, auj)]);
-  const enCours = pts.find(p => !p.end_at && (Date.now() - new Date(p.start_at)) < 16 * 3600000);
-  const prevu = plan.shifts.filter(s => s.moi && s.day === auj);
-  const heure = iso => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const duree = p => (p.end_at ? Math.max(0, (new Date(p.end_at) - new Date(p.start_at)) / 60000 - (p.pause || 0)) : 0);
-  const semaine = pts.filter(p => p.day >= lundi);
-  v.innerHTML = `
-    <div class="pointeuse">
-      <div class="horloge" id="horloge"></div>
-      <p class="muted">${fmtDayLong(auj)}</p>
-      <p>${prevu.length ? `Prévu aujourd'hui : <strong>${prevu.map(s => `${fmtHeure(s.start)} – ${fmtHeure(s.end)}`).join(' puis ')}</strong>` : 'Pas de créneau publié aujourd\'hui.'}</p>
-      ${enCours ? `<p class="encours-txt">Arrivée pointée à ${heure(enCours.start_at)}</p><button class="btn-pointer depart" id="btn-pt" data-a="depart">Je termine</button>`
-        : '<button class="btn-pointer" id="btn-pt" data-a="arrivee">J\'arrive</button>'}
-      <p class="muted small">En cas d'oubli ou d'erreur, demande à ton responsable de corriger.</p>
-    </div>
-    <div class="card"><h3>Mes pointages de la semaine · ${fmtH(semaine.reduce((t, p) => t + duree(p), 0))}</h3>
-      <ul class="pt-liste">${semaine.length ? semaine.map(p => `<li><span>${fmtDayLong(p.day)}</span><span>${heure(p.start_at)} – ${p.end_at ? heure(p.end_at) : 'en cours'}</span><strong>${p.end_at ? fmtH(duree(p)) : ''}</strong></li>`).join('') : '<li class="muted">Aucun pointage cette semaine.</li>'}</ul></div>`;
-  const maj = () => { const h = $('#horloge'); if (h) h.textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
-  maj(); clearInterval(S.timer); S.timer = setInterval(maj, 10000);
-  $('#btn-pt', v).addEventListener('click', async ev => {
-    const b = ev.currentTarget; b.disabled = true;
-    try { await db.pointer(b.dataset.a); toast(b.dataset.a === 'arrivee' ? 'Arrivée enregistrée. Bon service !' : 'Départ enregistré. À bientôt !'); vuePointer(v); }
-    catch (e) { toast(e.message); b.disabled = false; }
-  });
 }
 
 // ================================================================ DEMANDES
@@ -178,15 +147,41 @@ async function nouvelleDemande() {
 }
 
 // ================================================================ COMPTE
-function vueCompte(v) {
+async function vueCompte(v) {
   const m = S.moi;
+  const lundi = mondayOf(today());
+  const pts = await db.mesPointages(lundi, addDays(lundi, 6)).catch(() => []);
+  const heure = iso => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const duree = p => (p.end_at ? Math.max(0, (new Date(p.end_at) - new Date(p.start_at)) / 60000 - (p.pause || 0)) : 0);
   v.innerHTML = `
     <h2>Mon compte</h2>
     <div class="card"><p><strong>${esc(m.prenom)} ${esc(m.nom || '')}</strong><br><span class="muted">${POSTES[m.poste] || ''} · ${esc(m.contrat)}${m.contrat !== 'extra' ? ` · ${Number(m.heures)} h/semaine` : ''}</span></p>
       <p class="small">Identifiant : <strong>${esc(m.login)}</strong><br>Solde de congés payés : <strong>${Number(m.conges_solde)} jour(s)</strong></p>
       <div class="boutons"><button class="btn" id="btn-mdp">Changer mon mot de passe</button><button class="btn" id="btn-logout">Se déconnecter</button></div></div>
+    <div class="card"><h3>Mon code pointeuse</h3>
+      <p class="small">Le pointage se fait uniquement sur la tablette de l'établissement, avec ton code personnel à 4 chiffres. Ne le donne à personne.</p>
+      <p>${m.code_pointeuse ? '<span class="pill ok">Code défini</span>' : '<span class="pill attente">Pas encore de code : crée-le pour pouvoir pointer</span>'}</p>
+      <button class="btn ${m.code_pointeuse ? '' : 'primary'}" id="btn-pin">${m.code_pointeuse ? 'Changer mon code' : 'Créer mon code'}</button></div>
+    <div class="card"><h3>Mes heures pointées cette semaine · ${fmtH(pts.reduce((t, p) => t + duree(p), 0))}</h3>
+      <ul class="pt-liste">${pts.length ? pts.map(p => `<li><span>${fmtDayLong(p.day)}</span><span>${heure(p.start_at)} – ${p.end_at ? heure(p.end_at) : 'en cours'}</span><strong>${p.end_at ? fmtH(duree(p)) : ''}</strong></li>`).join('') : '<li class="muted">Aucun pointage cette semaine.</li>'}</ul>
+      <p class="muted small">Une erreur ? Signale-la à ton responsable, il peut corriger.</p></div>
     <div class="card"><h3>Installer l'appli</h3><p class="small">Sur iPhone : ouvre ${esc(CONFIG.appUrl)} dans Safari, puis Partager → « Sur l'écran d'accueil ». Sur Android : menu de Chrome → « Installer l'application ». Connecte-toi une fois dans l'appli installée : tu resteras connecté.</p></div>
-    <div class="card"><h3>Tes données</h3><p class="small">${esc(CONFIG.etablissement)} utilise Schedule pour organiser les plannings, suivre le temps de travail et préparer la paie. Sont enregistrés : ton identité, ton poste, ton contrat, tes horaires prévus et pointés, tes demandes d'absence. Le pointage n'utilise ni géolocalisation ni photo. Données hébergées en France. Tu peux demander à ton employeur l'accès à tes données ou leur rectification.</p></div>`;
+    <div class="card"><h3>Tes données</h3><p class="small">${esc(CONFIG.etablissement)} utilise Schedule pour organiser les plannings, suivre le temps de travail et préparer la paie. Sont enregistrés : ton identité, ton poste, ton contrat, tes horaires prévus et pointés, tes demandes d'absence. Le pointage se fait sur la tablette de l'établissement, sans géolocalisation ni photo. Ton code pointeuse est enregistré sous forme chiffrée. Données hébergées en France. Tu peux demander à ton employeur l'accès à tes données ou leur rectification.</p></div>`;
   $('#btn-mdp', v).addEventListener('click', changerMdp);
   $('#btn-logout', v).addEventListener('click', deconnexion);
+  $('#btn-pin', v).addEventListener('click', definirPin);
+}
+
+async function definirPin() {
+  const { action, form } = await modal({
+    titre: 'Mon code pointeuse',
+    corps: `<p class="small">4 chiffres, que toi seul connais. Évite les codes trop simples (1234, 0000…) et ta date de naissance.</p>
+      <label>Code<input type="password" name="p1" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off"></label>
+      <label>Confirme le code<input type="password" name="p2" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off"></label>`,
+    actions: [{ label: 'Annuler', value: 'cancel', submit: false }, { spacer: true }, { label: 'Enregistrer', value: 'ok', cls: 'primary' }],
+    onOpen: f => { f.valider = () => (!/^\d{4}$/.test(f.p1.value) ? 'Le code doit faire 4 chiffres.' : f.p1.value !== f.p2.value ? 'Les deux codes sont différents.' : ''); },
+  });
+  if (action !== 'ok') return;
+  try { await db.definirCodePointeuse(form.p1.value); S.moi.code_pointeuse = true; toast('Code pointeuse enregistré.'); rendre(); }
+  catch (e) { toast(e.message); }
 }

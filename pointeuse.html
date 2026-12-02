@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Pointeuse · Schedule</title>
+  <meta name="theme-color" content="#1f3d2f">
+  <meta name="robots" content="noindex">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Pointeuse">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/pointeuse.css">
+</head>
+<body class="kiosque">
+  <header class="k-haut">
+    <div class="brand"><span class="logo sm">S</span><div><strong id="k-etab"></strong><small id="k-nom">Pointeuse</small></div></div>
+    <div class="k-heure"><strong id="k-horloge"></strong><small id="k-date"></small></div>
+  </header>
+
+  <main class="k-main">
+    <p class="k-consigne">Touche ton prénom pour pointer ton arrivée ou ton départ</p>
+    <div id="k-equipe" class="k-grille"></div>
+    <p id="k-message" class="k-info" hidden></p>
+  </main>
+
+  <!-- Saisie du code -->
+  <div id="k-pin" class="k-voile" hidden>
+    <div class="k-carte">
+      <p class="k-qui" id="k-qui"></p>
+      <p class="muted" id="k-action"></p>
+      <div class="k-points" id="k-points"><i></i><i></i><i></i><i></i></div>
+      <p class="erreur" id="k-erreur"></p>
+      <div class="k-pave">
+        <button data-c="1">1</button><button data-c="2">2</button><button data-c="3">3</button>
+        <button data-c="4">4</button><button data-c="5">5</button><button data-c="6">6</button>
+        <button data-c="7">7</button><button data-c="8">8</button><button data-c="9">9</button>
+        <button data-c="annuler" class="k-sec">Annuler</button><button data-c="0">0</button><button data-c="effacer" class="k-sec">⌫</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation -->
+  <div id="k-ok" class="k-voile" hidden>
+    <div class="k-carte k-confirm">
+      <div class="k-icone" id="k-ok-icone">✓</div>
+      <p class="k-ok-titre" id="k-ok-titre"></p>
+      <p id="k-ok-texte"></p>
+    </div>
+  </div>
+
+  <footer class="k-bas"><a href="index.html?admin=1">Accès gérant</a> · Pointage sans géolocalisation ni photo · Données hébergées en France</footer>
+
+  <script type="module" src="js/pointeuse.js"></script>
+</body>
+</html>

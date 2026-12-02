@@ -427,11 +427,12 @@ function vueEquipe(v) {
       <li class="${e.active ? '' : 'inactif'}">
         <div class="info"><strong><span class="pastille" style="background:${esc(e.color)}"></span>${esc(e.first_name)} ${esc(e.last_name || '')}</strong>
           <span class="muted small">${POSTES[e.role]} · ${CONTRATS[e.contract] || e.contract}${e.contract !== 'extra' ? ` · ${Number(e.weekly_hours)} h/sem.` : ''}${e.is_minor ? ' · mineur' : ''}${e.active ? '' : ' · inactif'}</span>
-          <span class="muted small">Identifiant : <strong>${esc(e.login || '—')}</strong> · Congés : ${Number(e.conges_solde)} j</span>
+          <span class="muted small">Identifiant : <strong>${esc(e.login || '—')}</strong> · Congés : ${Number(e.conges_solde)} j · Code pointeuse : ${e.pin_defini ? 'oui' : 'non'}</span>
           ${statutCompte(e)}
         </div>
         <div class="boutons">
           ${e.active ? `<button class="btn" data-code="${e.id}">${e.user_id ? 'Réinitialiser le mot de passe' : 'Donner l\'accès'}</button>` : ''}
+          ${e.pin_defini ? `<button class="btn" data-pin="${e.id}">Effacer le code pointeuse</button>` : ''}
           <button class="btn" data-edit="${e.id}">Modifier</button>
         </div>
       </li>`).join('') : '<li class="vide">Aucun salarié pour l\'instant.</li>'}</ul>
@@ -439,6 +440,11 @@ function vueEquipe(v) {
   $('#btn-add', v).addEventListener('click', () => ouvrirEmp(null));
   $$('[data-edit]', v).forEach(b => b.addEventListener('click', () => ouvrirEmp(empById(b.dataset.edit))));
   $$('[data-code]', v).forEach(b => b.addEventListener('click', () => donnerAcces(empById(b.dataset.code))));
+  $$('[data-pin]', v).forEach(b => b.addEventListener('click', async () => {
+    const e = empById(b.dataset.pin);
+    if (!await confirmer('Effacer le code pointeuse ?', `${esc(e.first_name)} devra en créer un nouveau dans son espace (onglet Compte) avant de pouvoir pointer.`, 'Effacer')) return;
+    try { await db.effacerCodePointeuse(e.id); toast('Code effacé.'); rendre(); } catch (err) { toast(err.message); }
+  }));
 }
 
 const slug = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -588,7 +594,7 @@ async function vueHeures(v) {
     <h2>Heures</h2>
     <div class="weekbar"><button class="icon-btn" data-sem="-7">‹</button><div class="weektitle"><strong>Pointages · semaine ${fmtWeek(S.semHeures)}</strong></div><button class="icon-btn" data-sem="7">›</button></div>
     <div class="grid-wrap"><table class="grid"><thead><tr><th class="emp">Équipe</th>${jours.map((d, i) => `<th>${JOURS_COURTS[i]}<br>${fmtDay(d)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${lignes || '<tr><td class="vide">Aucun salarié.</td></tr>'}</tbody></table></div>
-    <p class="muted small aide">Les salariés pointent depuis leur téléphone (onglet « Pointer »). Touche une case pour corriger ou ajouter un pointage : la modification est marquée ✎.</p>
+    <p class="muted small aide">Les salariés pointent sur la tablette pointeuse de l'établissement (à installer dans Réglages). Touche une case pour corriger ou ajouter un pointage : la modification est marquée ✎.</p>
     <div class="card">
       <div class="vue-head"><h3>Récap du mois pour la paie</h3><input type="month" id="mois" value="${S.moisHeures}"></div>
       <div id="recap" class="muted">Calcul…</div>
@@ -699,6 +705,12 @@ function vueReglages(v) {
       <label>Taux de charges patronales estimé (%)<input type="number" id="taux-charges" min="0" max="80" step="0.5" value="${Number(S.reglages.taux_charges)}"></label>
       <p class="muted small">Sert à estimer le coût employeur (salaire brut + charges). Avec la réduction générale de cotisations, il est plus faible près du SMIC et plus élevé au-dessus : demande le taux réel moyen à ton cabinet de paie. Les salaires ne sont visibles que par toi, jamais par l'équipe.</p>
       <button class="btn" id="btn-taux">Enregistrer</button></div>
+    <div class="card"><h3>Pointeuse (tablette de l'établissement)</h3>
+      <p class="small">Les salariés pointent uniquement sur une tablette fixe, dans l'établissement, avec leur code personnel à 4 chiffres. Pour installer la pointeuse : sur la tablette, ouvre Schedule, connecte-toi avec ton compte gérant, puis touche le bouton ci-dessous. La tablette se déconnecte de ton compte et reste en mode pointeuse.</p>
+      <ul class="liste" id="liste-pointeuses"><li class="muted">Chargement…</li></ul>
+      ${localStorage.getItem('schedule-pointeuse')
+        ? '<p class="small"><strong>Cet appareil est une pointeuse.</strong></p><div class="boutons"><button class="btn primary" id="btn-retour-pointeuse">Revenir à la pointeuse</button><button class="btn" id="btn-stop-pointeuse">Arrêter le mode pointeuse ici</button></div>'
+        : '<button class="btn primary" id="btn-pointeuse">Faire de cet appareil la pointeuse</button>'}</div>
     <div class="card"><h3>Installer l'appli</h3><p class="small">Sur iPhone : ouvre ${esc(CONFIG.appUrl)} dans Safari, puis Partager → « Sur l'écran d'accueil ». Sur Android : menu de Chrome → « Installer l'application ». Une fois connecté dans l'appli installée, tu restes connecté.</p></div>
     <div class="card"><h3>Sauvegarde</h3><p class="muted small">Télécharge toutes tes données (équipe, plannings, demandes, pointages).</p><button class="btn" id="btn-export">Exporter mes données</button></div>
     <div class="card"><h3>Règles contrôlées</h3><ul class="small regles">
@@ -715,6 +727,10 @@ function vueReglages(v) {
   $('#btn-logout', v).addEventListener('click', deconnexion);
   $('#btn-export', v).addEventListener('click', exporter);
   $('#btn-mdp', v).addEventListener('click', changerMdp);
+  chargerPointeuses();
+  $('#btn-pointeuse', v)?.addEventListener('click', installerPointeuse);
+  $('#btn-retour-pointeuse', v)?.addEventListener('click', async () => { await db.signOut(); location.href = 'pointeuse.html'; });
+  $('#btn-stop-pointeuse', v)?.addEventListener('click', () => { localStorage.removeItem('schedule-pointeuse'); toast('Cet appareil n\'est plus une pointeuse. Pense à la retirer de la liste.'); rendre(); });
   $('#btn-taux', v).addEventListener('click', async () => {
     try { S.reglages = await db.saveReglages({ taux_charges: Number($('#taux-charges', v).value) || 0 }); toast('Taux enregistré.'); } catch (e) { toast(e.message); }
   });
@@ -728,6 +744,35 @@ async function exporter() {
     a.download = `schedule-sauvegarde-${today()}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  } catch (e) { toast(e.message); }
+}
+
+// ---------------------------------------------------------------- Pointeuses
+async function chargerPointeuses() {
+  const ul = $('#liste-pointeuses');
+  try {
+    const liste = await db.pointeuses();
+    ul.innerHTML = liste.length ? liste.map(p => `<li><div class="info"><strong>📟 ${esc(p.nom)}</strong><span class="muted small">Installée le ${new Date(p.created_at).toLocaleDateString('fr-FR')}${p.derniere_utilisation ? ` · dernier pointage le ${new Date(p.derniere_utilisation).toLocaleDateString('fr-FR')}` : ''}</span></div><div class="boutons"><button class="btn danger" data-retirer="${p.id}">Retirer</button></div></li>`).join('') : '<li class="muted">Aucune pointeuse installée.</li>';
+    $$('[data-retirer]', ul).forEach(b => b.addEventListener('click', async () => {
+      if (!await confirmer('Retirer cette pointeuse ?', 'La tablette ne pourra plus enregistrer de pointage. Les pointages déjà faits sont conservés.', 'Retirer', true)) return;
+      try { await db.retirerPointeuse(b.dataset.retirer); chargerPointeuses(); } catch (e) { toast(e.message); }
+    }));
+  } catch (e) { ul.innerHTML = `<li class="erreur">${esc(e.message)}</li>`; }
+}
+
+async function installerPointeuse() {
+  const { action, form } = await modal({
+    titre: 'Faire de cet appareil la pointeuse',
+    corps: `<p class="small">À faire uniquement sur la tablette qui restera dans l'établissement. Ton compte gérant sera déconnecté de cet appareil : il n'affichera plus que la pointeuse.</p>
+      <label>Nom de la tablette<input name="nom" maxlength="40" value="Tablette comptoir" required></label>`,
+    actions: [{ label: 'Annuler', value: 'cancel', submit: false }, { spacer: true }, { label: 'Installer la pointeuse', value: 'ok', cls: 'primary' }],
+  });
+  if (action !== 'ok') return;
+  try {
+    const jeton = await db.creerPointeuse(form.nom.value.trim());
+    localStorage.setItem('schedule-pointeuse', jeton);
+    await db.signOut();
+    location.href = 'pointeuse.html';
   } catch (e) { toast(e.message); }
 }
 

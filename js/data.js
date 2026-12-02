@@ -68,10 +68,10 @@ export const db = {
   },
 
   // ---- Gérant : équipe
-  async employees() { return check(await sb.from('employees').select('id,first_name,last_name,role,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires,salaire_brut,taux_horaire').order('active', { ascending: false }).order('role').order('first_name')); },
+  async employees() { return check(await sb.from('employees').select('id,first_name,last_name,role,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires,salaire_brut,taux_horaire,pin_defini').order('active', { ascending: false }).order('role').order('first_name')); },
   async saveEmployee(e) {
     const q = e.id ? sb.from('employees').update(empRow(e)).eq('id', e.id) : sb.from('employees').insert(empRow(e));
-    return check(await q.select('id,first_name,last_name,role,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires,salaire_brut,taux_horaire').single());
+    return check(await q.select('id,first_name,last_name,role,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires,salaire_brut,taux_horaire,pin_defini').single());
   },
   async deleteEmployee(id) {
     const { data: { session } } = await sb.auth.getSession();
@@ -114,6 +114,12 @@ export const db = {
     return check(await (p.id ? sb.from('pointages').update(row).eq('id', p.id) : sb.from('pointages').insert(row)).select().single());
   },
   async deletePointage(id) { check(await sb.from('pointages').delete().eq('id', id)); },
+  async effacerCodePointeuse(id) { check(await sb.rpc('effacer_code_pointeuse', { p_employee: id })); },
+
+  // ---- Gérant : tablettes pointeuses
+  async pointeuses() { return check(await sb.from('pointeuses').select('id,nom,active,created_at,derniere_utilisation').eq('active', true).order('created_at')); },
+  async creerPointeuse(nom) { return check(await sb.rpc('creer_pointeuse', { p_nom: nom })); },
+  async retirerPointeuse(id) { check(await sb.from('pointeuses').update({ active: false }).eq('id', id)); },
 
   // ---- Salarié
   async planningEquipe(from, to) {
@@ -124,6 +130,6 @@ export const db = {
   async mesDemandes() { return check(await sb.rpc('mes_demandes')); },
   async creerDemande(type, from, to, motif) { return check(await sb.rpc('creer_demande', { p_type: type, p_from: from, p_to: to, p_motif: motif })); },
   async annulerDemande(id) { check(await sb.rpc('annuler_demande', { p_id: id })); },
-  async pointer(action) { return check(await sb.rpc('pointer', { p_action: action })); },
+  async definirCodePointeuse(pin) { check(await sb.rpc('definir_code_pointeuse', { p_pin: pin })); },
   async mesPointages(from, to) { return check(await sb.rpc('mes_pointages', { p_from: from, p_to: to })); },
 };
