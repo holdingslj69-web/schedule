@@ -26,21 +26,23 @@ function copier(f) {
   }));
 }
 
-// Toutes les fiches d'un salarié dans une archive .zip, puis partage (mail, WhatsApp…) ou téléchargement
-async function toutesLesFiches(fiches, nom) {
-  if (!fiches.length) { toast('Aucune fiche de paie à remettre.'); return false; }
+// Fiches dans une archive .zip (un dossier par salarié si plusieurs), puis partage (mail, WhatsApp…) ou téléchargement.
+// partager = false : simple téléchargement (sauvegarde) ; true : propose le partage au salarié sur téléphone.
+async function archiver(fiches, nomZip, { partager = true, nomDe = f => f.salarie_nom } = {}) {
+  if (!fiches.length) { toast('Aucune fiche de paie.'); return false; }
   toast('Préparation de l\'archive…');
-  const vus = {};
-  const fichiers = [];
-  for (const f of [...fiches].sort((a, b) => a.periode.localeCompare(b.periode))) {
-    vus[f.periode] = (vus[f.periode] || 0) + 1;
-    const n = nomFiche(nom, f.periode).replace('.pdf', vus[f.periode] > 1 ? `_v${vus[f.periode]}.pdf` : '.pdf');
-    fichiers.push({ nom: n, blob: await db.fichierBulletin(f.chemin) });
+  const plusieurs = new Set(fiches.map(nomDe)).size > 1;
+  const vus = {}, fichiers = [];
+  for (const f of [...fiches].sort((a, b) => nomDe(a).localeCompare(nomDe(b)) || a.periode.localeCompare(b.periode))) {
+    const nom = nomDe(f), cle = `${nom}|${f.periode}`;
+    vus[cle] = (vus[cle] || 0) + 1;
+    const n = nomFiche(nom, f.periode).replace('.pdf', vus[cle] > 1 ? `_v${vus[cle]}.pdf` : '.pdf');
+    fichiers.push({ nom: plusieurs ? `${propre(nom)}/${n}` : n, blob: await db.fichierBulletin(f.chemin) });
   }
   const zip = await creerZip(fichiers);
-  const nomZip = propre(`Fiches-de-paie_${nom}.zip`);
+  nomZip = propre(nomZip);
   const fichier = new File([zip], nomZip, { type: 'application/zip' });
-  if (navigator.canShare?.({ files: [fichier] })) {
+  if (partager && navigator.canShare?.({ files: [fichier] })) {
     try { await navigator.share({ files: [fichier], title: `Fiches de paie · ${nom}` }); return true; }
     catch (e) { if (e.name === 'AbortError') return false; }
   }
@@ -69,20 +71,23 @@ export async function coffreEmploye(e, { periode } = {}) {
       <div class="row"><label>Mois<input type="month" name="periode" value="${esc(periode || moisPrecedent())}" required></label>
         <label>Fiche de paie (PDF)<input type="file" name="fichier" accept="application/pdf"></label></div>
       <p class="muted small">${esc(e.first_name)} la retrouve aussitôt dans son espace (onglet « Fiches de paie »). Une fiche déposée par erreur ne peut pas être effacée : dépose simplement la bonne, elle s'affichera en premier.</p>` : ''}
-      <h4 class="sous-titre">Fiches déposées (${fiches.length})</h4>
+      <div class="vue-head"><h4 class="sous-titre">Fiches déposées (${fiches.length})</h4>${fiches.length ? '<button type="button" class="btn petit" id="btn-dl-tout">⬇️ Tout télécharger</button>' : ''}</div>
       ${fiches.length ? `<div class="grid-wrap"><table class="grid recap"><thead><tr><th>Mois</th><th>Déposée le</th><th>Consultée</th><th></th></tr></thead><tbody>
         ${fiches.map(f => `<tr><td>${esc(moisFr(f.periode))}</td><td>${dateFr(f.depose_le)}</td><td>${f.vu_le ? `✓ ${dateFr(f.vu_le)}` : '<span class="muted">pas encore</span>'}</td>
           <td><button type="button" class="btn petit" data-dl="${f.id}">Télécharger</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Aucune fiche pour l\'instant.</p>'}
       <h4 class="sous-titre">Départ du salarié</h4>
       <p class="small">Au départ, remets-lui toutes ses fiches d'un coup (archive .zip à envoyer par mail ou messagerie), puis passe sa fiche en <strong>inactif</strong> : son compte est fermé. Les copies restent ici, dans ton coffre, et ne sont jamais effacées : tu dois pouvoir les lui renvoyer s'il les redemande, jusqu'à 50 ans après leur émission (ou ses 75 ans).</p>
       ${suivi.bulletins_remis_le ? `<p class="ok-msg small">✓ Toutes les fiches remises le ${dateFr(suivi.bulletins_remis_le)}</p>` : ''}
-      <button type="button" class="btn" id="btn-zip" ${fiches.length ? '' : 'disabled'}>📦 Remettre toutes ses fiches (zip)</button>`,
+      <button type="button" class="btn" id="btn-zip" ${fiches.length ? '' : 'disabled'}>📦 Remettre toutes ses fiches au départ (zip)</button>`,
     actions: [{ spacer: true }, { label: 'Fermer', value: 'cancel', submit: false }, ...(e.id ? [{ label: 'Déposer la fiche', value: 'ok', cls: 'primary' }] : [])],
     onOpen: f => {
       $$('[data-dl]', f).forEach(b => b.addEventListener('click', () => { const x = fiches.find(y => y.id === b.dataset.dl); ouvrirLien(db.lienBulletin(x.chemin, nomFiche(nom, x.periode))); }));
+      $('#btn-dl-tout', f)?.addEventListener('click', async () => {
+        try { await archiver(fiches, `Fiches-de-paie_${nom}.zip`, { partager: false, nomDe: () => nom }); } catch (err) { toast(err.message); }
+      });
       $('#btn-zip', f)?.addEventListener('click', async () => {
         try {
-          if (await toutesLesFiches(fiches, nom) && e.id) { await db.marquerBulletinsRemis(e.id); toast('Fiches remises : date enregistrée.'); }
+          if (await archiver(fiches, `Fiches-de-paie_${nom}.zip`, { nomDe: () => nom }) && e.id) { await db.marquerBulletinsRemis(e.id); toast('Fiches remises : date enregistrée.'); }
         } catch (err) { toast(err.message); }
       });
     },
@@ -114,9 +119,15 @@ export async function coffreAdmin(employes) {
       ${employes.map(e => ligne(e.id, `${e.first_name} ${e.last_name || ''}`.trim(), e.active, fiches.filter(b => b.employee_id === e.id), suivi.find(s => s.id === e.id))).join('')}
       ${anciens.map(n => ligne(null, n, false, fiches.filter(b => !b.employee_id && b.salarie_nom === n))).join('')}
       </tbody></table></div>
-      <p class="muted small">Conservation : jamais d'effacement. La loi impose de garder un double 5 ans et, pour les fiches remises en version électronique, de pouvoir les remettre au salarié pendant 50 ans ou jusqu'à ses 75 ans. Pense à télécharger une copie du coffre de temps en temps (bouton « Remettre toutes ses fiches » de chaque salarié) et à la confier à ton expert-comptable.</p>`,
+      <button type="button" class="btn" id="btn-sauvegarde" ${fiches.length ? '' : 'disabled'}>⬇️ Télécharger tout le coffre (${fiches.length} fiche${fiches.length > 1 ? 's' : ''}, un dossier par salarié)</button>
+      <p class="muted small">Conservation : jamais d'effacement. La loi impose de garder un double 5 ans et, pour les fiches remises en version électronique, de pouvoir les remettre au salarié pendant 50 ans ou jusqu'à ses 75 ans. Télécharge tout le coffre une fois par an et confie la copie à ton expert-comptable.</p>`,
     actions: [{ spacer: true }, { label: 'Fermer', value: 'cancel', submit: false }],
-    onOpen: (f, d) => $$('[data-ouvrir]', f).forEach(b => b.addEventListener('click', () => { f.dataset.choix = b.dataset.ouvrir; d.dispatchEvent(new Event('cancel')); })),
+    onOpen: (f, d) => {
+      $$('[data-ouvrir]', f).forEach(b => b.addEventListener('click', () => { f.dataset.choix = b.dataset.ouvrir; d.dispatchEvent(new Event('cancel')); }));
+      $('#btn-sauvegarde', f)?.addEventListener('click', async () => {
+        try { await archiver(fiches, `Coffre-fiches-de-paie_${new Date().toISOString().slice(0, 10)}.zip`, { partager: false }); } catch (err) { toast(err.message); }
+      });
+    },
   });
   const choix = form?.dataset.choix;
   if (!choix) return action;
@@ -176,7 +187,7 @@ export async function vueCoffreSalarie(v, prenom) {
     if (!f.vu_le) db.bulletinVu(f.id).catch(() => {});
   }));
   $('#btn-tout', v)?.addEventListener('click', async () => {
-    try { await toutesLesFiches(fiches, prenom); for (const f of fiches.filter(x => !x.vu_le)) db.bulletinVu(f.id).catch(() => {}); }
+    try { await archiver(fiches, `Mes-fiches-de-paie_${prenom}.zip`, { nomDe: () => prenom }); for (const f of fiches.filter(x => !x.vu_le)) db.bulletinVu(f.id).catch(() => {}); }
     catch (err) { toast(err.message); }
   });
   $('#papier', v).addEventListener('change', async ev => {
