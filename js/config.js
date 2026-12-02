@@ -11,6 +11,6 @@ export const CONFIG = {
     { label: 'Midi', start: '10:30', end: '15:30', pause: 0 },
     { label: 'Journée', start: '09:00', end: '17:30', pause: 30 },
     { label: 'Soir', start: '17:00', end: '00:30', pause: 30 },
-    { label: 'Coupure', start: '10:30', end: '15:00', pause: 0, start2: '18:30', end2: '23:30' },
+    { label: 'Coupure', start: '10:00', end: '15:00', pause: 0, start2: '18:00', end2: '23:00' },
   ],
 };

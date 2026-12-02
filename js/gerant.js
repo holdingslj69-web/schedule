@@ -253,7 +253,13 @@ function controles(emps, analyse) {
 }
 
 // ---------------------------------------------------------------- Créneau (avec coupure)
-async function ouvrirShift(s) {
+async function ouvrirShift(clic) {
+  // Une journée en coupure s'édite en entier : service 1 = premier créneau, service 2 = le suivant
+  let s = clic, autre = null;
+  if (clic.id) {
+    const duJour = S.shifts.filter(x => x.employee_id === clic.employee_id && x.day === clic.day).sort((a, b) => shiftSpan(a).start - shiftSpan(b).start);
+    if (duJour.length >= 2) { s = duJour[0]; autre = duJour.find(x => x.id !== s.id && (x.id === clic.id || duJour.indexOf(x) === 1)); }
+  }
   const e = empById(s.employee_id);
   const abs = absencesDu(s.employee_id, s.day);
   const dernier = JSON.parse(sessionStorage.getItem('dernier-creneau') || 'null');
@@ -265,21 +271,21 @@ async function ouvrirShift(s) {
     corps: `
       ${abs.length ? `<div class="note">${abs.map(a => `${TYPES_DEMANDE[a.type].icone} ${TYPES_DEMANDE[a.type].label} accordé(e) ce jour-là.`).join('<br>')}</div>` : ''}
       <div class="presets">${CONFIG.creneaux.map((c, i) => `<button type="button" class="preset" data-i="${i}">${esc(c.label)}</button>`).join('')}</div>
-      <fieldset class="seg"><legend>${s.id ? 'Horaires' : 'Service 1'}</legend>
+      <fieldset class="seg"><legend>Horaires${autre ? ' · service 1' : ''}</legend>
         <div class="row">
           <label>Début<input type="time" name="start" required step="300" value="${base.start}"></label>
           <label>Fin<input type="time" name="end" required step="300" value="${base.end}"></label>
           <label>Pause (min)<input type="number" name="pause" min="0" max="240" step="5" value="${base.pause || 0}"></label>
         </div>
       </fieldset>
-      ${s.id ? '' : `<label class="check"><input type="checkbox" name="coupure"> Horaire en coupure (2 services dans la journée)</label>
-      <fieldset class="seg" id="seg2" hidden><legend>Service 2</legend>
+      <label class="check"><input type="checkbox" name="coupure" ${autre ? 'checked' : ''}> Horaire en coupure (2 services dans la journée)</label>
+      <fieldset class="seg" id="seg2" ${autre ? '' : 'hidden'}><legend>Horaires · service 2</legend>
         <div class="row">
-          <label>Début<input type="time" name="start2" step="300" value="18:30"></label>
-          <label>Fin<input type="time" name="end2" step="300" value="23:30"></label>
-          <label>Pause (min)<input type="number" name="pause2" min="0" max="240" step="5" value="0"></label>
+          <label>Début<input type="time" name="start2" step="300" value="${autre ? autre.start : '18:00'}"></label>
+          <label>Fin<input type="time" name="end2" step="300" value="${autre ? autre.end : '23:00'}"></label>
+          <label>Pause (min)<input type="number" name="pause2" min="0" max="240" step="5" value="${autre ? autre.pause || 0 : 0}"></label>
         </div>
-      </fieldset>`}
+      </fieldset>
       <label>Note<input type="text" name="note" maxlength="80" placeholder="ex. livraison, inventaire…" value="${esc(s.note || '')}"></label>
       <p class="muted small" id="duree"></p>
       ${s.id ? '' : `<label class="check"><input type="checkbox" name="repeter"> Répéter les autres jours de la semaine</label><div class="jours-repeat" id="jours-rep" hidden>${autresJours}</div>`}`,
@@ -326,8 +332,8 @@ async function ouvrirShift(s) {
   try {
     if (action === 'absence') return poserAbsence(s.employee_id, s.day);
     if (action === 'delete') {
-      await db.deleteShift(s.id);
-      S.shifts = S.shifts.filter(x => x.id !== s.id);
+      for (const x of [s, autre].filter(Boolean)) await db.deleteShift(x.id);
+      S.shifts = S.shifts.filter(x => x.id !== s.id && x.id !== autre?.id);
       return vuePlanning($('#vue'));
     }
     if (action !== 'ok') return;
@@ -339,7 +345,11 @@ async function ouvrirShift(s) {
     if (i >= 0) S.shifts[i] = saved; else S.shifts.push(saved);
     const nouveaux = [];
     const seg2 = f.coupure?.checked ? { start: f.start2.value, end: f.end2.value, pause: Number(f.pause2.value) || 0, note: '' } : null;
-    if (seg2) nouveaux.push({ employee_id: s.employee_id, day: s.day, ...seg2 });
+    if (seg2 && autre) {
+      const maj = await db.saveShift({ ...autre, ...seg2, note: autre.note || '' });
+      S.shifts[S.shifts.findIndex(x => x.id === maj.id)] = maj;
+    } else if (seg2) nouveaux.push({ employee_id: s.employee_id, day: s.day, ...seg2 });
+    else if (autre) { await db.deleteShift(autre.id); S.shifts = S.shifts.filter(x => x.id !== autre.id); }
     if (f.repeter?.checked) {
       for (const day of $$('input[name=rep]:checked', f).map(x => x.value)) {
         nouveaux.push({ employee_id: s.employee_id, day, ...seg1 });
