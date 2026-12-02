@@ -7,7 +7,11 @@ import { joursFeries } from './compteurs.js';
 import { textePauses } from './pauses.js';
 import { JOURS, addDays, mondayOf, today, weekDays, fmtDay, fmtDayLong, fmtWeek, fmtH, fmtHeure, shiftMinutes, shiftSpan, fromISO } from './dates.js';
 
-const S = { moi: null, week: mondayOf(today()), equipe: false, vue: 'planning' };
+const S = { moi: null, week: mondayOf(today()), equipe: false, vue: 'planning', affichage: lireAffichage() };
+
+// Affichage du planning choisi par le salarié : 'liste' (par jour) ou 'tableau' (noms à gauche, jours en haut)
+function lireAffichage() { try { return localStorage.getItem('schedule-affichage') === 'tableau' ? 'tableau' : 'liste'; } catch { return 'liste'; } }
+function garderAffichage(a) { try { localStorage.setItem('schedule-affichage', a); } catch { /* sans stockage : choix gardé pour la session */ } }
 
 export function lancer(employe, niveau = 'employe') {
   S.moi = employe;
@@ -62,10 +66,11 @@ async function vuePlanning(v) {
       <button class="icon-btn" data-nav="7" aria-label="Semaine suivante">›</button>
     </div>
     <div class="toggle-row">
-      <div class="seg-ctrl"><button class="${S.equipe ? '' : 'on'}" data-eq="0">Mes horaires</button><button class="${S.equipe ? 'on' : ''}" data-eq="1">Toute l'équipe</button></div>
+      <div class="seg-ctrl" aria-label="Affichage"><button class="${S.affichage === 'liste' ? 'on' : ''}" data-aff="liste">☰ Liste</button><button class="${S.affichage === 'tableau' ? 'on' : ''}" data-aff="tableau">▦ Tableau</button></div>
+      ${S.affichage === 'liste' ? `<div class="seg-ctrl"><button class="${S.equipe ? '' : 'on'}" data-eq="0">Mes horaires</button><button class="${S.equipe ? 'on' : ''}" data-eq="1">Toute l'équipe</button></div>` : ''}
       ${miens.length ? '<button class="btn" id="btn-ics">📆 Ajouter à mon agenda</button>' : ''}
     </div>
-    <div class="jours">${jours.map((day, i) => {
+    ${S.affichage === 'tableau' ? tableauEquipe(d, jours, chomes, auj, publiee) : `<div class="jours">${jours.map((day, i) => {
       const mes = miens.filter(s => s.day === day).sort((a, b) => shiftSpan(a).start - shiftSpan(b).start);
       const mesAbs = absDu(day, true);
       const autres = d.shifts.filter(s => !s.moi && s.day === day).sort((a, b) => shiftSpan(a).start - shiftSpan(b).start);
@@ -78,11 +83,56 @@ async function vuePlanning(v) {
           ${mes.length ? mes.map(s => `<div class="moi">${fmtHeure(s.start)} – ${fmtHeure(s.end)}${s.pause ? ` <span class="muted small">(☕ pause ${textePauses(s)})</span>` : ''}${s.note ? ` <span class="muted small">· ${esc(s.note)}</span>` : ''}</div>`).join('') + (mes.length > 1 ? '<span class="coupure-tag">coupure</span>' : '') : (mesAbs.length ? '' : `<div class="repos">${publiee ? 'Repos' : '—'}</div>`)}
           ${S.equipe && (autres.length || absAutres.length) ? `<div class="equipe">${autres.map(s => `<span><i class="pastille" style="background:${esc(s.couleur)}"></i>${esc(s.prenom)} ${fmtHeure(s.start)}–${fmtHeure(s.end)}</span>`).join('')}${absAutres.map(a => `<span class="muted">${esc(a.prenom)} absent(e)</span>`).join('')}</div>` : ''}
         </div></div>`;
-    }).join('')}</div>
+    }).join('')}</div>`}
     <p class="muted small">Seules les semaines publiées par ton responsable apparaissent. En cas de changement, il te préviendra.</p>`;
   $$('[data-nav]', v).forEach(b => b.addEventListener('click', () => { S.week = addDays(S.week, Number(b.dataset.nav)); rendre(); }));
   $$('[data-eq]', v).forEach(b => b.addEventListener('click', () => { S.equipe = b.dataset.eq === '1'; vuePlanning(v); }));
+  $$('[data-aff]', v).forEach(b => b.addEventListener('click', () => { S.affichage = b.dataset.aff; garderAffichage(S.affichage); vuePlanning(v); }));
   $('#btn-ics', v)?.addEventListener('click', () => exporterICS(miens));
+}
+
+// Planning de l'équipe façon tableur : une ligne par personne, une colonne par jour, groupé salle / cuisine
+const GROUPES = { direction: { label: 'Direction', icone: '🧭', ordre: 0 }, salle: { label: 'Salle', icone: '🍽️', ordre: 1 }, cuisine: { label: 'Cuisine', icone: '👨‍🍳', ordre: 2 }, autre: { label: 'Autres', icone: '•', ordre: 3 } };
+function tableauEquipe(d, jours, chomes, auj, publiee) {
+  if (!publiee) return '<div class="vide">Le planning de cette semaine n\'est pas encore publié.</div>';
+  const cle = x => x.eid || x.prenom;
+  // Liste de l'équipe (nouvelle base) ou reconstituée à partir des horaires (ancienne)
+  let equipe = (d.equipe || []).map(e => ({ ...e }));
+  if (!equipe.length) {
+    const vus = new Map();
+    for (const s of d.shifts) if (!vus.has(cle(s))) vus.set(cle(s), { eid: s.eid, prenom: s.prenom, poste: s.poste, couleur: s.couleur, moi: s.moi });
+    equipe = [...vus.values()];
+  }
+  const nb = {};
+  for (const e of equipe) nb[e.prenom] = (nb[e.prenom] || 0) + 1;
+  const nom = e => `${e.prenom}${nb[e.prenom] > 1 && e.initiale ? ` ${e.initiale}.` : ''}`;
+  const ordre = (a, b) => (GROUPES[a.poste]?.ordre ?? 9) - (GROUPES[b.poste]?.ordre ?? 9) || a.prenom.localeCompare(b.prenom);
+  // Moi en premier, puis l'équipe groupée par poste ; on masque ceux qui ne travaillent pas de la semaine
+  const actifs = equipe.filter(e => e.moi || d.shifts.some(s => cle(s) === cle(e)) || d.absences.some(a => cle(a) === cle(e)));
+  const moi = actifs.filter(e => e.moi), autres = actifs.filter(e => !e.moi).sort(ordre);
+  const ligne = e => {
+    let total = 0;
+    const cellules = jours.map(day => {
+      const sh = d.shifts.filter(s => cle(s) === cle(e) && s.day === day).sort((a, b) => shiftSpan(a).start - shiftSpan(b).start);
+      total += sh.reduce((t, s) => t + shiftMinutes(s), 0);
+      const abs = d.absences.find(a => cle(a) === cle(e) && day >= a.date_from && day <= a.date_to);
+      const contenu = sh.map(s => `<span class="chip" style="background:${esc(s.couleur || e.couleur)}">${fmtHeure(s.start)}–${fmtHeure(s.end)}${s.pause ? `<small>☕ ${textePauses(s)}</small>` : ''}</span>`).join('')
+        + (abs ? `<span class="abs-mini">${abs.type === 'absent' ? 'Absent(e)' : esc(TYPES_DEMANDE[abs.type]?.label || 'Absent(e)')}</span>` : '')
+        + (!sh.length && !abs ? `<span class="repos-mini">${chomes[day] ? 'Fermé' : 'Repos'}</span>` : '');
+      return `<td class="cell lecture ${day === auj ? 'auj' : ''}">${contenu}</td>`;
+    }).join('');
+    return `<tr class="g-${esc(e.poste || 'autre')} ${e.moi ? 'moi-ligne' : ''}"><th class="emp"><div class="emp-nom"><i class="pastille" style="background:${esc(e.couleur)}"></i>${esc(nom(e))}${e.moi ? ' <span class="moi-tag">moi</span>' : ''}</div></th>${cellules}<td class="total"><strong>${fmtH(total)}</strong></td></tr>`;
+  };
+  let corps = moi.map(ligne).join(''), groupe = null;
+  for (const e of autres) {
+    const g = GROUPES[e.poste] ? e.poste : 'autre';
+    if (g !== groupe) { groupe = g; corps += `<tr class="groupe g-${g}"><th colspan="9">${GROUPES[g].icone} ${GROUPES[g].label}</th></tr>`; }
+    corps += ligne(e);
+  }
+  return `<div class="grid-wrap"><table class="grid grid-salarie">
+    <thead><tr><th class="emp">Équipe</th>${jours.map((day, i) => `<th class="${day === auj ? 'today' : ''} ${chomes[day] ? 'ferie' : ''}">${JOURS[i].slice(0, 3)}.<br><span>${fmtDay(day)}</span>${chomes[day] ? '<br><em>fermé</em>' : ''}</th>`).join('')}<th>Total</th></tr></thead>
+    <tbody>${corps || '<tr><td colspan="9" class="vide">Personne au planning cette semaine.</td></tr>'}</tbody>
+  </table></div>`;
 }
 
 function exporterICS(shifts) {
