@@ -94,7 +94,8 @@ export const db = {
 
   async reglages() {
     const r = check(await sb.from('reglages').select('*').maybeSingle());
-    return r || { taux_charges: 30 };
+    const defauts = { taux_charges: 30, valeur_repas: 4.25, charges_fixes: 0, taux_matiere: 30, taux_variables: 5, tva_moyenne: 10 };
+    return { ...defauts, ...(r || {}) };
   },
   async saveReglages(r) { return check(await sb.from('reglages').upsert({ ...r, updated_at: new Date().toISOString() }).select().single()); },
   async compteursCp() { return check(await sb.rpc('compteurs_cp')) || {}; },
