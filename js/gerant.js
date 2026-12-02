@@ -2,8 +2,8 @@
 import { CONFIG } from './config.js';
 import { db } from './data.js';
 import { controlerSemaine, niveauMax, LIBELLE_ABS } from './rules.js';
-import { onglets, badge, deconnexion, changerMdp } from './app.js';
-import { $, $$, esc, toast, modal, confirmer, POSTES, CONTRATS, TYPES_DEMANDE, STATUTS, EVENEMENTS_FAMILIAUX } from './ui.js';
+import { onglets, badge, deconnexion, changerMdp, menuLogo, ouvrirEspace, aideInstallation } from './app.js';
+import { $, $$, esc, toast, modal, confirmer, POSTES, CONTRATS, TYPES_DEMANDE, STATUTS, EVENEMENTS_FAMILIAUX, INTITULES, libellePoste, NIVEAUX } from './ui.js';
 import {
   JOURS, JOURS_COURTS, addDays, mondayOf, today, weekDays, fmtDay, fmtDayLong, fmtWeek,
   fmtH, fmtHeure, shiftMinutes, shiftSpan, fromISO, toISO,
@@ -23,16 +23,36 @@ const S = {
   reglages: { taux_charges: 30 },
 };
 
-export async function lancer(user) {
+export async function lancer(user, profil) {
   S.user = user;
-  $('#titre-app').textContent = 'Schedule';
-  onglets([
+  S.niveau = profil?.niveau || 'proprietaire';
+  S.admin = S.niveau === 'proprietaire' || S.niveau === 'admin';
+  S.moiId = profil?.employe?.id || null;
+  $('#titre-app').textContent = S.admin ? 'Schedule' : 'Schedule · Manager';
+  const tabs = [
     { id: 'planning', icone: '📅', label: 'Planning' },
     { id: 'demandes', icone: '📨', label: 'Demandes' },
     { id: 'equipe', icone: '👥', label: 'Équipe' },
     { id: 'heures', icone: '⏱️', label: 'Heures' },
-    { id: 'reglages', icone: '⚙️', label: 'Réglages' },
-  ], vue => { S.vue = vue; rendre(); });
+    ...(S.admin ? [{ id: 'reglages', icone: '⚙️', label: 'Réglages' }] : []),
+  ];
+  const aller = onglets(tabs, vue => { S.vue = vue; rendre(); });
+  menuLogo([
+    { icone: '📅', label: 'Planning de cette semaine', action: () => { S.week = mondayOf(today()); aller('planning'); } },
+    { icone: '📤', label: 'Envoyer le planning à l\'équipe', action: async () => { if (S.vue !== 'planning') { aller('planning'); await new Promise(r => setTimeout(r, 400)); } envoyerPlanning(); } },
+    { icone: '🖨️', label: 'Imprimer le planning (affichage)', action: async () => { if (S.vue !== 'planning') { aller('planning'); await new Promise(r => setTimeout(r, 400)); } imprimer(); } },
+    { icone: '✍️', label: 'Imprimer la feuille de décompte à signer', action: async () => { if (S.vue !== 'planning') { aller('planning'); await new Promise(r => setTimeout(r, 400)); } imprimer(true); } },
+    { separateur: true },
+    { icone: '📨', label: 'Demandes à traiter', action: () => aller('demandes') },
+    { icone: '⏱️', label: 'Pointages et heures', action: () => aller('heures') },
+    { icone: '👥', label: 'Équipe', action: () => aller('equipe') },
+    ...(S.admin ? [{ icone: '⚙️', label: 'Réglages', action: () => aller('reglages') }] : []),
+    { separateur: true },
+    ...(profil?.employe ? [{ icone: '👤', label: 'Mon espace salarié', action: () => ouvrirEspace('perso') }] : []),
+    { icone: '🔑', label: 'Changer mon mot de passe', action: changerMdp },
+    { icone: '📲', label: 'Installer l\'appli sur mon téléphone', action: aideInstallation },
+    { icone: '🚪', label: 'Se déconnecter', action: deconnexion, danger: true },
+  ]);
   rafraichirBadge();
   db.reglages().then(r => { S.reglages = r; }).catch(() => {});
   // Mise à jour des demandes quand on revient sur l'appli
@@ -93,6 +113,7 @@ function vuePlanning(v) {
       <button class="btn" data-act="auj">Cette semaine</button>
       <button class="btn" data-act="copier">Copier la semaine précédente</button>
       <button class="btn" data-act="imprimer">Imprimer / affichage</button>
+      <button class="btn" data-act="envoyer">Envoyer à l'équipe</button>
       <button class="btn primary" data-act="publier">${pub ? 'Republier' : 'Publier'}</button>
     </div>
     ${pub ? '<div class="note">Semaine publiée : tes modifications sont visibles tout de suite par l\'équipe. Préviens les salariés concernés de tout changement et respecte les délais de prévenance (7 jours ouvrés pour un temps partiel, sauf accord prévoyant moins).</div>' : ''}
@@ -104,7 +125,8 @@ function vuePlanning(v) {
   $$('[data-nav]', v).forEach(b => b.addEventListener('click', () => { S.week = addDays(S.week, Number(b.dataset.nav)); rendre(); }));
   $('[data-act=auj]', v).addEventListener('click', () => { S.week = mondayOf(today()); rendre(); });
   $('[data-act=copier]', v).addEventListener('click', copierSemaine);
-  $('[data-act=imprimer]', v).addEventListener('click', imprimer);
+  $('[data-act=imprimer]', v).addEventListener('click', () => imprimer());
+  $('[data-act=envoyer]', v).addEventListener('click', envoyerPlanning);
   $('[data-act=publier]', v).addEventListener('click', publier);
   $('[data-act=voir-demandes]', v)?.addEventListener('click', ev => { ev.preventDefault(); $('#tabs button[data-vue=demandes]').click(); });
   $$('td.cell', v).forEach(td => td.addEventListener('click', ev => {
@@ -126,7 +148,7 @@ function grille(emps, jours, analyse, auj) {
   h += '<th>Total</th></tr></thead><tbody>';
   for (const e of emps) {
     const a = analyse[e.id];
-    h += `<tr><th class="emp"><div class="emp-nom"><span class="pastille" style="background:${esc(e.color)}"></span>${esc(nomCourt(e))}</div><div class="emp-meta">${POSTES[e.role] || ''} · ${CONTRATS[e.contract] || e.contract}${e.contract !== 'extra' && e.weekly_hours ? ` ${Number(e.weekly_hours)}h` : ''}${e.is_minor ? ' · mineur' : ''}</div></th>`;
+    h += `<tr><th class="emp"><div class="emp-nom"><span class="pastille" style="background:${esc(e.color)}"></span>${esc(nomCourt(e))}</div><div class="emp-meta">${esc(libellePoste(e))} · ${CONTRATS[e.contract] || e.contract}${e.contract !== 'extra' && e.weekly_hours ? ` ${Number(e.weekly_hours)}h` : ''}${e.is_minor ? ' · mineur' : ''}</div></th>`;
     for (const d of jours) {
       const sh = S.shifts.filter(s => s.employee_id === e.id && s.day === d).sort((x, y) => shiftSpan(x).start - shiftSpan(y).start);
       const abs = absencesDu(e.id, d);
@@ -494,23 +516,23 @@ function statutCompte(e) {
 
 function vueEquipe(v) {
   v.innerHTML = `
-    <div class="vue-head"><h2>Équipe</h2><button class="btn primary" id="btn-add">+ Ajouter</button></div>
+    <div class="vue-head"><h2>Équipe</h2>${S.admin ? '<button class="btn primary" id="btn-add">+ Ajouter</button>' : ''}</div>
     <ul class="liste">${S.employees.length ? S.employees.map(e => `
       <li class="${e.active ? '' : 'inactif'}">
         <div class="info"><strong><span class="pastille" style="background:${esc(e.color)}"></span>${esc(e.first_name)} ${esc(e.last_name || '')}</strong>
-          <span class="muted small">${POSTES[e.role]} · ${CONTRATS[e.contract] || e.contract}${e.contract !== 'extra' ? ` · ${Number(e.weekly_hours)} h/sem.` : ''}${e.is_minor ? ' · mineur' : ''}${e.active ? '' : ' · inactif'}</span>
+          <span class="muted small">${esc(libellePoste(e))} · ${CONTRATS[e.contract] || e.contract}${e.contract !== 'extra' ? ` · ${Number(e.weekly_hours)} h/sem.` : ''}${e.is_minor ? ' · mineur' : ''}${e.active ? '' : ' · inactif'}</span>
           <span class="muted small">Identifiant : <strong>${esc(e.login || '—')}</strong> · Code pointeuse : ${e.pin_defini ? 'oui' : 'non'}${e.date_entree ? ` · Entré(e) le ${new Date(e.date_entree).toLocaleDateString('fr-FR')}` : ''}</span>
-          ${statutCompte(e)}
+          <span>${statutCompte(e)} ${e.access_level && e.access_level !== 'employe' ? `<span class="pill niveau">${NIVEAUX[e.access_level]}</span>` : ''}</span>
         </div>
         <div class="boutons">
-          ${e.active ? `<button class="btn" data-code="${e.id}">${e.user_id ? 'Réinitialiser le mot de passe' : 'Donner l\'accès'}</button>` : ''}
+          ${S.admin && e.active ? `<button class="btn" data-code="${e.id}">${e.user_id ? 'Réinitialiser le mot de passe' : 'Donner l\'accès'}</button>` : ''}
           <button class="btn primary" data-cpt="${e.id}">📊 Compteurs</button>
           ${e.pin_defini ? `<button class="btn" data-pin="${e.id}">Effacer le code pointeuse</button>` : ''}
-          <button class="btn" data-edit="${e.id}">Modifier</button>
+          ${S.admin ? `<button class="btn" data-edit="${e.id}">Modifier</button>` : ''}
         </div>
       </li>`).join('') : '<li class="vide">Aucun salarié pour l\'instant.</li>'}</ul>
     <p class="muted small">L'identifiant de chaque salarié est créé automatiquement (prénom.nom). Tu lui donnes ensuite un code (valable 7 jours). À sa première connexion, il choisit lui-même son mot de passe : tu ne le connais jamais. Si un salarié oublie son mot de passe, donne-lui un nouveau code.</p>`;
-  $('#btn-add', v).addEventListener('click', () => ouvrirEmp(null));
+  $('#btn-add', v)?.addEventListener('click', () => ouvrirEmp(null));
   $$('[data-edit]', v).forEach(b => b.addEventListener('click', () => ouvrirEmp(empById(b.dataset.edit))));
   $$('[data-code]', v).forEach(b => b.addEventListener('click', () => donnerAcces(empById(b.dataset.code))));
   $$('[data-cpt]', v).forEach(b => b.addEventListener('click', () => ouvrirCompteurs(empById(b.dataset.cpt))));
@@ -531,9 +553,17 @@ function loginPropose(prenom, nom, id) {
   return l;
 }
 
+// Palette prédéfinie : couleurs bien lisibles avec un texte blanc
+const PALETTE = [
+  { hex: '#2f6f4f', nom: 'Vert sapin' }, { hex: '#c4622d', nom: 'Terracotta' }, { hex: '#3b6ea8', nom: 'Bleu' },
+  { hex: '#8a4f9e', nom: 'Violet' }, { hex: '#b7791f', nom: 'Moutarde' }, { hex: '#2a8a8a', nom: 'Turquoise' },
+  { hex: '#a33b5c', nom: 'Framboise' }, { hex: '#5a6b2f', nom: 'Olive' }, { hex: '#1f4e79', nom: 'Bleu nuit' },
+  { hex: '#c0392b', nom: 'Rouge' }, { hex: '#6d4c41', nom: 'Chocolat' }, { hex: '#546e7a', nom: 'Ardoise' },
+];
+
 function couleurLibre() {
-  const pal = ['#2f6f4f', '#c4622d', '#3b6ea8', '#8a4f9e', '#b7791f', '#2a8a8a', '#a33b5c', '#5a6b2f'];
-  return pal.find(c => !S.employees.some(e => e.color === c)) || pal[S.employees.length % pal.length];
+  const libre = PALETTE.find(c => !S.employees.some(e => (e.color || '').toLowerCase() === c.hex));
+  return (libre || PALETTE[S.employees.length % PALETTE.length]).hex;
 }
 
 async function ouvrirEmp(e) {
@@ -545,7 +575,16 @@ async function ouvrirEmp(e) {
         <label>Nom<input name="last_name" maxlength="60" value="${esc(v.last_name || '')}"></label></div>
       <label>Identifiant de connexion (créé automatiquement)<input name="login" readonly tabindex="-1" class="lecture" value="${esc(v.login || '')}" placeholder="prenom.nom"></label>
       <div class="row">
-        <label>Poste<select name="role">${Object.entries(POSTES).map(([k, l]) => `<option value="${k}" ${v.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>Poste<select name="intitule">
+          ${INTITULES.map(g => `<optgroup label="${POSTES[g.cat]}">${g.postes.map(p => `<option value="${esc(p)}" data-cat="${g.cat}" ${v.poste === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</optgroup>`).join('')}
+          <option value="__autre" ${v.poste && !INTITULES.some(g => g.postes.includes(v.poste)) ? 'selected' : ''}>Autre (je précise)…</option>
+        </select></label>
+      </div>
+      <div class="row" id="bloc-autre" hidden>
+        <label>Intitulé du poste<input name="poste_libre" maxlength="40" value="${esc(v.poste && !INTITULES.some(g => g.postes.includes(v.poste)) ? v.poste : '')}" placeholder="ex. Hôte d'accueil"></label>
+        <label>Catégorie (règles HCR)<select name="role">${Object.entries(POSTES).map(([k, l]) => `<option value="${k}" ${v.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      </div>
+      <div class="row">
         <label>Contrat<select name="contract">${Object.entries(CONTRATS).map(([k, l]) => `<option value="${k}" ${v.contract === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label>Heures / sem.<input type="number" name="weekly_hours" min="0" max="48" step="0.5" value="${Number(v.weekly_hours) || 0}"></label>
       </div>
@@ -568,14 +607,25 @@ async function ouvrirEmp(e) {
       <div class="row">
         <label class="check"><input type="checkbox" name="is_minor" ${v.is_minor ? 'checked' : ''}> Moins de 18 ans</label>
         <label class="check"><input type="checkbox" name="active" ${v.active !== false ? 'checked' : ''}> Actif</label>
-        <label class="couleur">Couleur<input type="color" name="color" value="${esc(v.color)}"></label>
       </div>
+      <div class="palette-bloc"><span class="lbl">Couleur sur le planning</span>
+        <div class="palette">${[...PALETTE, ...(v.color && !PALETTE.some(c => c.hex === v.color.toLowerCase()) ? [{ hex: v.color.toLowerCase(), nom: 'Couleur actuelle' }] : [])].map(c => `<label title="${c.nom}"><input type="radio" name="color" value="${c.hex}" ${(v.color || '').toLowerCase() === c.hex ? 'checked' : ''}><span style="background:${c.hex}"></span></label>`).join('')}</div>
+      </div>
+      ${e?.id && e.id === S.moiId ? '' : `<label>Niveau d'accès<select name="access_level">${Object.entries(NIVEAUX).map(([k, l]) => `<option value="${k}" ${(v.access_level || 'employe') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <p class="muted small"><strong>Employé</strong> : son planning, ses demandes, son compte. <strong>Manager</strong> : en plus, fait et publie les plannings, valide les demandes et corrige les pointages (sans voir les salaires). <strong>Administrateur</strong> : tous les droits, salaires et réglages compris.</p>`}
       <p class="muted small">Un salarié inactif ne peut plus se connecter mais son historique est conservé (les décomptes d'heures sont à garder 1 an).</p>`,
     actions: [
       ...(e ? [{ label: 'Supprimer', value: 'delete', cls: 'danger', submit: false }] : []),
       { spacer: true }, { label: 'Annuler', value: 'cancel', submit: false }, { label: 'Enregistrer', value: 'ok', cls: 'primary' },
     ],
     onOpen: f => {
+      const majPoste = () => {
+        const autre = f.intitule.value === '__autre';
+        $('#bloc-autre', f).hidden = !autre;
+        if (!autre) f.role.value = f.intitule.selectedOptions[0]?.dataset.cat || 'autre';
+      };
+      if (!v.poste) { const def = INTITULES.find(g => g.cat === (v.role || 'salle')); if (def) f.intitule.value = def.postes[0]; }
+      f.intitule.addEventListener('change', majPoste); majPoste();
       // Identifiant généré à partir du prénom et du nom (il ne change plus une fois le compte activé)
       const prop = () => { if (!e?.user_id) f.login.value = f.first_name.value ? loginPropose(f.first_name.value, f.last_name.value, e?.id) : ''; };
       f.first_name.addEventListener('input', prop); f.last_name.addEventListener('input', prop);
@@ -600,17 +650,18 @@ async function ouvrirEmp(e) {
     const f = form;
     const donnees = {
       ...(e || {}), first_name: f.first_name.value.trim(), last_name: f.last_name.value.trim(), login: f.login.value.trim(),
-      role: f.role.value, contract: f.contract.value, weekly_hours: Number(f.weekly_hours.value) || 0, conges_solde: Number(f.conges_solde.value) || 0,
+      role: f.role.value, poste: f.intitule.value === '__autre' ? f.poste_libre.value.trim() : f.intitule.value,
+      access_level: f.access_level ? f.access_level.value : (e?.access_level || 'employe'), contract: f.contract.value, weekly_hours: Number(f.weekly_hours.value) || 0, conges_solde: Number(f.conges_solde.value) || 0,
       phone: f.phone.value.trim(), is_minor: f.is_minor.checked, active: f.active.checked, color: f.color.value,
       salaire_brut: Number(f.salaire_brut.value) || 0, taux_horaire: Number(f.taux_horaire.value) || 0,
       date_entree: f.date_entree.value || null, cp_reference: f.cp_reference.value || today(),
     };
     let saved;
-    try { saved = await db.saveEmployee(donnees); }
+    try { saved = await db.saveEmployee(donnees, true); }
     catch (err) {
       // Identifiant déjà pris (par exemple par un ancien salarié supprimé d'un autre espace) : on ajoute un numéro
       if (!/déjà pris/.test(err.message)) throw err;
-      saved = await db.saveEmployee({ ...donnees, login: `${donnees.login}${Math.floor(Math.random() * 90 + 10)}` });
+      saved = await db.saveEmployee({ ...donnees, login: `${donnees.login}${Math.floor(Math.random() * 90 + 10)}` }, true);
     }
     const i = S.employees.findIndex(x => x.id === saved.id);
     if (i >= 0) S.employees[i] = saved; else S.employees.push(saved);
@@ -688,7 +739,6 @@ async function ouvrirCompteurs(e) {
         ${tuile(a.repas, `repas pris en ${an}`)}
         ${tuile(euros(m.valeurRepas), 'avantage en nature du mois', `<span>${Number(S.reglages.valeur_repas || 4.25).toFixed(2).replace('.', ',')} € par repas${e.contract === 'apprenti' ? ' × 75 %' : ''}</span>`)}
         ${tuile(fmtH(a.minutes), `travaillées en ${an}`)}
-        ${tuile(fmtH(a.nuit), 'entre 22 h et 7 h', '<span>en ' + an + '</span>')}
       </div>
       <p class="muted small">Repas comptés quand le salarié est présent de 12 h à 13 h (midi) ou de 19 h à 20 h (soir), d'après les pointages, sinon le planning. Corrige si besoin avant la paie.</p>
       <h4>Jours fériés ${an}</h4>
@@ -959,34 +1009,89 @@ async function installerPointeuse() {
   } catch (e) { toast(e.message); }
 }
 
-// ================================================================ IMPRESSION
-function imprimer() {
+// ================================================================ IMPRESSION ET ENVOI (planning de l'équipe uniquement)
+// Sur l'affichage et les messages, les absences restent discrètes : on n'indique jamais le motif (maladie, famille…)
+function libellePublic(type) {
+  return { conges: 'Congés', repos: 'Repos', soiree: 'Soirée off', recuperation: 'Repos' }[type] || 'Absent';
+}
+
+function lignesPlanning() {
   const jours = weekDays(S.week), fin = jours[6];
-  const emps = S.employees.filter(e => S.shifts.some(s => s.employee_id === e.id && s.day >= S.week && s.day <= fin) || S.absences.some(a => a.employee_id === e.id));
-  if (!emps.length) return toast('Rien à imprimer cette semaine.');
-  const analyse = analyser();
+  const emps = S.employees.filter(e => S.shifts.some(s => s.employee_id === e.id && s.day >= S.week && s.day <= fin) || (e.active && S.absences.some(a => a.employee_id === e.id && a.date_to >= S.week && a.date_from <= fin)));
   const ligne = (e, d) => S.shifts.filter(s => s.employee_id === e.id && s.day === d).sort((a, b) => shiftSpan(a).start - shiftSpan(b).start);
   const cellule = (e, d) => {
-    const abs = absencesDu(e.id, d).map(a => LIBELLE_ABS[a.type]);
-    const sh = ligne(e, d).map(s => `${fmtHeure(s.start)}–${fmtHeure(s.end)}${s.pause ? ` (pause ${s.pause} min)` : ''}`);
-    return [...abs, ...sh].join('<br>') || 'Repos';
+    const abs = absencesDu(e.id, d).map(a => libellePublic(a.type));
+    const sh = ligne(e, d).map(s => `${fmtHeure(s.start)}–${fmtHeure(s.end)}`);
+    return [...new Set(abs), ...sh];
   };
-  let h = `<h1>${esc(CONFIG.etablissement)} · Horaires de travail, semaine ${fmtWeek(S.week)}</h1>
-    <p>Horaires collectifs affichés (art. L3171-1 du Code du travail).${S.published ? ` Publié le ${new Date(S.published.published_at).toLocaleDateString('fr-FR')}.` : ''}</p>
-    <table><thead><tr><th>Salarié</th>${jours.map((d, i) => `<th>${JOURS[i]} ${fmtDay(d)}</th>`).join('')}<th>Total</th></tr></thead><tbody>`;
-  for (const e of emps) {
-    h += `<tr><td><strong>${esc(e.first_name)} ${esc(e.last_name || '')}</strong><br>${POSTES[e.role]}</td>`;
-    for (const d of jours) h += `<td>${cellule(e, d)}</td>`;
-    h += `<td>${fmtH(analyse[e.id].total)}</td></tr>`;
+  return { jours, emps, ligne, cellule };
+}
+
+function imprimer(decompte = false) {
+  const { jours, emps, ligne, cellule } = lignesPlanning();
+  if (!emps.length) return toast('Rien à imprimer cette semaine.');
+  let h;
+  if (!decompte) {
+    // Planning de l'équipe seul, pour l'affichage
+    h = `<h1>${esc(CONFIG.etablissement)} · Planning de l'équipe, semaine ${fmtWeek(S.week)}</h1>
+      <p>Horaires collectifs affichés (art. L3171-1 du Code du travail).${S.published ? ` Publié le ${new Date(S.published.published_at).toLocaleDateString('fr-FR')}.` : ''}</p>
+      <table><thead><tr><th>Équipe</th>${jours.map((d, i) => `<th>${JOURS[i]} ${fmtDay(d)}</th>`).join('')}</tr></thead><tbody>`;
+    for (const e of emps) {
+      h += `<tr><td><strong>${esc(e.first_name)} ${esc(e.last_name || '')}</strong><br>${esc(libellePoste(e))}</td>`;
+      for (const d of jours) h += `<td>${cellule(e, d).join('<br>') || 'Repos'}</td>`;
+      h += '</tr>';
+    }
+    h += '</tbody></table>';
+  } else {
+    // Feuille de décompte hebdomadaire à émarger (HCR)
+    const analyse = analyser();
+    h = `<h1>Décompte hebdomadaire de la durée du travail, semaine ${fmtWeek(S.week)}</h1>
+      <p>${esc(CONFIG.etablissement)} · À compléter avec les heures réellement effectuées et à faire signer par chaque salarié (convention collective HCR). À conserver au moins 1 an.</p>
+      <table><thead><tr><th>Salarié</th>${jours.map((d, i) => `<th>${JOURS_COURTS[i]} ${fmtDay(d)}<br>prévu / réel</th>`).join('')}<th>Total prévu</th><th>Total réel</th><th class="sign">Signature</th></tr></thead><tbody>`;
+    for (const e of emps) {
+      h += `<tr><td>${esc(e.first_name)} ${esc(e.last_name || '')}</td>`;
+      for (const d of jours) { const m = ligne(e, d).reduce((t, s) => t + shiftMinutes(s), 0); h += `<td>${m ? fmtH(m) : '—'} / ______</td>`; }
+      h += `<td>${fmtH(analyse[e.id].total)}</td><td></td><td class="sign"></td></tr>`;
+    }
+    h += '</tbody></table>';
   }
-  h += `</tbody></table><div class="saut"></div><h1>Décompte hebdomadaire de la durée du travail, semaine ${fmtWeek(S.week)}</h1>
-    <p>À compléter avec les heures réellement effectuées et à faire signer par chaque salarié (convention collective HCR). À conserver au moins 1 an.</p>
-    <table><thead><tr><th>Salarié</th>${jours.map((d, i) => `<th>${JOURS_COURTS[i]} ${fmtDay(d)}<br>prévu / réel</th>`).join('')}<th>Total prévu</th><th>Total réel</th><th class="sign">Signature</th></tr></thead><tbody>`;
-  for (const e of emps) {
-    h += `<tr><td>${esc(e.first_name)} ${esc(e.last_name || '')}</td>`;
-    for (const d of jours) { const m = ligne(e, d).reduce((t, s) => t + shiftMinutes(s), 0); h += `<td>${m ? fmtH(m) : '—'} / ______</td>`; }
-    h += `<td>${fmtH(analyse[e.id].total)}</td><td></td><td class="sign"></td></tr>`;
-  }
-  $('#print').innerHTML = h + '</tbody></table>';
+  $('#print').innerHTML = h;
   window.print();
+}
+
+// Texte du planning de l'équipe (sans coûts, heures sup ni alertes)
+function textePlanning() {
+  const { jours, emps, cellule } = lignesPlanning();
+  let t = `Planning ${CONFIG.etablissement} · semaine ${fmtWeek(S.week)}\n`;
+  jours.forEach((d, i) => {
+    const qui = emps.map(e => { const c = cellule(e, d); return c.length ? `${e.first_name} ${c.join(' / ')}` : ''; }).filter(Boolean);
+    t += `\n${JOURS[i]} ${fmtDay(d)} : ${qui.length ? qui.join(' · ') : 'fermé / personne'}`;
+  });
+  t += `\n\nDétail et mises à jour dans l'appli : ${CONFIG.appUrl}`;
+  return { texte: t, emps };
+}
+
+async function envoyerPlanning() {
+  const { texte, emps } = textePlanning();
+  if (!emps.length) return toast('Rien à envoyer cette semaine.');
+  const tels = [...new Set(emps.filter(e => e.active && e.phone).map(e => e.phone.replace(/[^0-9+]/g, '')))].filter(Boolean);
+  const sujet = `Planning ${CONFIG.etablissement} · semaine ${fmtWeek(S.week)}`;
+  await modal({
+    titre: 'Envoyer le planning à l\'équipe',
+    sousTitre: S.published ? '' : '⚠️ Cette semaine n\'est pas encore publiée dans l\'appli.',
+    corps: `<p class="small">Seul le planning de l'équipe est envoyé : pas de coûts, d'heures sup ni d'alertes. Les absences apparaissent sans motif.</p>
+      <textarea class="apercu" readonly rows="10">${esc(texte)}</textarea>
+      <div class="boutons-col">
+        ${navigator.share ? '<button type="button" class="btn primary" id="env-partager">Partager (WhatsApp, SMS, e-mail…)</button>' : ''}
+        <a class="btn ${navigator.share ? '' : 'primary'}" href="sms:${tels.join(',')}?&body=${encodeURIComponent(texte)}">Envoyer par SMS${tels.length ? ` (${tels.length} numéro${tels.length > 1 ? 's' : ''})` : ''}</a>
+        <a class="btn" href="mailto:?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(texte)}">Envoyer par e-mail</a>
+        <button type="button" class="btn" id="env-copier">Copier le texte</button>
+      </div>
+      ${tels.length ? '<p class="muted small">Si ton téléphone n\'ajoute pas tous les destinataires du SMS, utilise « Partager » ou un groupe.</p>' : '<p class="muted small">Ajoute les numéros de téléphone dans les fiches salariés pour les préremplir.</p>'}`,
+    actions: [{ spacer: true }, { label: 'Fermer', value: 'ok' }],
+    onOpen: f => {
+      $('#env-partager', f)?.addEventListener('click', () => navigator.share({ title: sujet, text: texte }).catch(() => {}));
+      $('#env-copier', f).addEventListener('click', async () => { try { await navigator.clipboard.writeText(texte); toast('Planning copié.'); } catch { toast('Copie impossible.'); } });
+    },
+  });
 }

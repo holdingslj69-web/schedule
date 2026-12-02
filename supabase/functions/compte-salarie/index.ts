@@ -105,8 +105,11 @@ Deno.serve(async (req) => {
     const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
     const { data: me } = await admin.auth.getUser(jwt);
     if (!me?.user) return rep(401, { erreur: "Non connecté." });
+    // Propriétaire de l'établissement, ou salarié au niveau administrateur du même établissement
+    const { data: moi } = await admin.from("employees").select("owner_id, access_level, active").eq("user_id", me.user.id).maybeSingle();
+    const etablissement = moi ? (moi.active && moi.access_level === "admin" ? moi.owner_id : null) : me.user.id;
     const { data: emp } = await admin.from("employees").select("id, owner_id, user_id").eq("id", body.employee_id).maybeSingle();
-    if (!emp || emp.owner_id !== me.user.id) return rep(403, { erreur: "Accès refusé." });
+    if (!emp || !etablissement || emp.owner_id !== etablissement) return rep(403, { erreur: "Accès refusé." });
     if (emp.user_id) {
       await admin.from("employees").update({ user_id: null }).eq("id", emp.id);
       await admin.auth.admin.deleteUser(emp.user_id);

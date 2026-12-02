@@ -1,20 +1,32 @@
 // Espace salarié : mon planning, pointer, mes demandes, mon compte.
 import { CONFIG } from './config.js';
 import { db } from './data.js';
-import { onglets, badge, deconnexion, changerMdp } from './app.js';
+import { onglets, badge, deconnexion, changerMdp, menuLogo, ouvrirEspace, aideInstallation } from './app.js';
 import { $, $$, esc, toast, modal, confirmer, POSTES, TYPES_DEMANDE, STATUTS, EVENEMENTS_FAMILIAUX } from './ui.js';
 import { JOURS, addDays, mondayOf, today, weekDays, fmtDay, fmtDayLong, fmtWeek, fmtH, fmtHeure, shiftMinutes, shiftSpan, fromISO } from './dates.js';
 
 const S = { moi: null, week: mondayOf(today()), equipe: false, vue: 'planning' };
 
-export function lancer(employe) {
+export function lancer(employe, niveau = 'employe') {
   S.moi = employe;
   $('#titre-app').textContent = `Bonjour ${employe.prenom}`;
-  onglets([
+  const aller = onglets([
     { id: 'planning', icone: '📅', label: 'Planning' },
     { id: 'demandes', icone: '📨', label: 'Demandes' },
     { id: 'compte', icone: '👤', label: 'Compte' },
   ], vue => { S.vue = vue; rendre(); });
+  menuLogo([
+    { icone: '📅', label: 'Mon planning de la semaine', action: () => { S.week = mondayOf(today()); S.equipe = false; aller('planning'); } },
+    { icone: '👥', label: 'Planning de l\'équipe', action: () => { S.equipe = true; aller('planning'); } },
+    { icone: '🌴', label: 'Demander un congé ou une absence', action: () => { aller('demandes'); setTimeout(nouvelleDemande, 300); } },
+    { icone: '📨', label: 'Mes demandes', action: () => aller('demandes') },
+    { icone: '🔢', label: 'Mon code pointeuse', action: () => { aller('compte'); setTimeout(definirPin, 300); } },
+    { separateur: true },
+    ...(niveau === 'manager' || niveau === 'admin' ? [{ icone: '🗂️', label: 'Passer à la gestion de l\'équipe', action: () => ouvrirEspace('gestion') }] : []),
+    { icone: '🔑', label: 'Changer mon mot de passe', action: changerMdp },
+    { icone: '📲', label: 'Installer l\'appli sur mon téléphone', action: aideInstallation },
+    { icone: '🚪', label: 'Se déconnecter', action: deconnexion, danger: true },
+  ]);
 }
 
 async function rendre() {
@@ -215,7 +227,7 @@ async function vueCompte(v) {
   const duree = p => (p.end_at ? Math.max(0, (new Date(p.end_at) - new Date(p.start_at)) / 60000 - (p.pause || 0)) : 0);
   v.innerHTML = `
     <h2>Mon compte</h2>
-    <div class="card"><p><strong>${esc(m.prenom)} ${esc(m.nom || '')}</strong><br><span class="muted">${POSTES[m.poste] || ''} · ${esc(m.contrat)}${m.contrat !== 'extra' ? ` · ${Number(m.heures)} h/semaine` : ''}</span></p>
+    <div class="card"><p><strong>${esc(m.prenom)} ${esc(m.nom || '')}</strong><br><span class="muted">${esc(m.intitule || POSTES[m.poste] || '')} · ${esc(m.contrat)}${m.contrat !== 'extra' ? ` · ${Number(m.heures)} h/semaine` : ''}</span></p>
       <p class="small">Identifiant : <strong>${esc(m.login)}</strong></p>
       <div class="compteurs"><div class="compteur"><strong>${Number(m.cp?.solde ?? 0)} j</strong><span>Congés payés disponibles</span></div>
         <div class="compteur"><strong>${Number(m.cp?.acquis ?? 0)} j</strong><span>Acquis depuis le ${m.cp?.reference ? new Date(m.cp.reference).toLocaleDateString('fr-FR') : '—'}</span></div>

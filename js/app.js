@@ -72,13 +72,53 @@ async function demarrer() {
     return afficher(false);
   }
   afficher(true);
-  if (profil.role === 'salarie') {
-    const m = await import('./salarie.js');
-    espace = m; m.lancer(profil.employe);
-  } else {
+  S_profil = profil; S_user = session.user;
+  const gestionnaire = profil.role === 'gerant' || ['manager', 'admin'].includes(profil.niveau);
+  const choix = sessionStorage.getItem('schedule-espace');
+  await ouvrirEspace(gestionnaire && choix !== 'perso' ? 'gestion' : 'perso');
+}
+
+let S_profil = null, S_user = null;
+// Bascule entre l'espace de gestion (gérant, manager, administrateur) et l'espace salarié
+export async function ouvrirEspace(nom) {
+  sessionStorage.setItem('schedule-espace', nom);
+  window.scrollTo(0, 0);
+  if (nom === 'gestion') {
     const m = await import('./gerant.js');
-    espace = m; m.lancer(session.user);
+    espace = m; m.lancer(S_user, S_profil);
+  } else {
+    const m = await import('./salarie.js');
+    espace = m; m.lancer(S_profil.employe, S_profil.niveau);
   }
+}
+
+// Menu ouvert en touchant le logo « S »
+export function menuLogo(items) {
+  const brand = $('.topbar .brand');
+  brand.classList.add('cliquable');
+  brand.setAttribute('role', 'button');
+  brand.setAttribute('aria-label', 'Menu');
+  brand.onclick = ev => {
+    ev.stopPropagation();
+    const ancien = $('#menu-logo');
+    if (ancien) { ancien.remove(); return; }
+    const m = document.createElement('div');
+    m.id = 'menu-logo';
+    m.innerHTML = items.map((it, i) => it.separateur ? '<hr>' : `<button data-i="${i}" class="${it.danger ? 'danger' : ''}"><span>${it.icone || ''}</span>${it.label}</button>`).join('');
+    document.body.appendChild(m);
+    $$('#menu-logo button').forEach(b => b.addEventListener('click', () => { m.remove(); items[b.dataset.i].action(); }));
+    setTimeout(() => document.addEventListener('click', function fermer(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', fermer); } }), 0);
+  };
+}
+
+export function aideInstallation() {
+  modal({
+    titre: 'Installer Schedule sur ton téléphone',
+    corps: `<p class="small"><strong>iPhone :</strong> ouvre ${CONFIG.appUrl} dans Safari, touche Partager puis « Sur l'écran d'accueil ».</p>
+      <p class="small"><strong>Android :</strong> ouvre l'adresse dans Chrome, menu ⋮ puis « Installer l'application ».</p>
+      <p class="small">Connecte-toi une fois dans l'appli installée : tu resteras connecté.</p>`,
+    actions: [{ spacer: true }, { label: 'OK', value: 'ok', cls: 'primary' }],
+  });
 }
 
 function afficher(connecte) {
@@ -111,6 +151,7 @@ export function badge(id, n) {
 }
 
 export async function deconnexion() {
+  sessionStorage.removeItem('schedule-espace');
   await db.signOut();
   espace = null;
   afficher(false);

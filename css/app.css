@@ -252,3 +252,23 @@ input.lecture { background: #f3eee2; color: var(--gris); }
 .table-mini { width: 100%; border-collapse: collapse; font-size: .85rem; }
 .table-mini td, .table-mini th { padding: .3rem .4rem; border-bottom: 1px solid var(--ligne); text-align: left; }
 dialog.large { width: min(760px, calc(100vw - 1.5rem)); }
+
+.brand.cliquable { cursor: pointer; border-radius: 10px; padding: .15rem .35rem .15rem .15rem; margin: -.15rem; }
+.brand.cliquable:hover { background: rgba(255,255,255,.1); }
+.brand.cliquable strong::after { content: ' ▾'; font-size: .7em; opacity: .7; }
+#menu-logo { position: fixed; top: calc(max(.7rem, env(safe-area-inset-top)) + 46px); left: .8rem; z-index: 40; background: var(--papier); border: 1px solid var(--ligne); border-radius: 14px; box-shadow: 0 14px 40px rgba(0,0,0,.18); padding: .35rem; min-width: 250px; display: grid; }
+#menu-logo button { display: flex; gap: .6rem; align-items: center; border: 0; background: none; text-align: left; font: inherit; padding: .6rem .7rem; border-radius: 9px; cursor: pointer; color: var(--encre); }
+#menu-logo button:hover { background: #f3eee2; }
+#menu-logo button span { width: 1.3rem; text-align: center; }
+#menu-logo button.danger { color: var(--err); }
+#menu-logo hr { border: 0; border-top: 1px solid var(--ligne); margin: .3rem .2rem; }
+.pill.niveau { background: #e8f0fa; color: #2c4f7a; }
+textarea.apercu { width: 100%; font: inherit; font-size: .82rem; border: 1px solid var(--ligne); border-radius: 10px; padding: .6rem; background: #fbf8f1; resize: vertical; }
+.palette-bloc { display: grid; gap: .35rem; }
+.palette-bloc .lbl { font-size: .85rem; color: var(--gris); font-weight: 500; }
+.palette { display: grid; grid-template-columns: repeat(6, 1fr); gap: .45rem; max-width: 320px; }
+.palette label { display: block; cursor: pointer; }
+.palette input { position: absolute; opacity: 0; }
+.palette span { display: block; aspect-ratio: 1; border-radius: 50%; border: 3px solid transparent; box-shadow: 0 0 0 1px var(--ligne); }
+.palette input:checked + span { border-color: var(--papier); box-shadow: 0 0 0 2px var(--encre); }
+.palette input:focus-visible + span { outline: 2px solid var(--vert-2); outline-offset: 2px; }

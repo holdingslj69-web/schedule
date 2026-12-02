@@ -5,6 +5,14 @@ export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const POSTES = { cuisine: 'Cuisine', salle: 'Salle', direction: 'Direction', autre: 'Autre' };
+// Intitulés de poste courants, rangés par catégorie (la catégorie sert aux règles HCR : 11 h max en cuisine)
+export const INTITULES = [
+  { cat: 'salle', postes: ['Serveur / Serveuse', 'Chef de rang', 'Commis de salle', 'Runner', 'Barman / Barmaid', 'Responsable de salle', 'Maître d\'hôtel', 'Sommelier / Sommelière'] },
+  { cat: 'cuisine', postes: ['Chef de cuisine', 'Second de cuisine', 'Chef de partie', 'Cuisinier / Cuisinière', 'Commis de cuisine', 'Pâtissier / Pâtissière', 'Plongeur / Plongeuse'] },
+  { cat: 'direction', postes: ['Directeur / Directrice', 'Manager', 'Gérant / Gérante'] },
+];
+export const libellePoste = e => (e?.poste || e?.intitule || POSTES[e?.role] || '');
+export const NIVEAUX = { employe: 'Employé', manager: 'Manager', admin: 'Administrateur' };
 export const CONTRATS = { CDI: 'CDI', CDD: 'CDD', extra: 'Extra', apprenti: 'Apprenti' };
 // Types d'absence. droit = droit du salarié (déclaré, pas soumis à accord) ; justif = justificatif attendu ; cp = décompté des congés payés
 export const TYPES_DEMANDE = {

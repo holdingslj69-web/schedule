@@ -16,7 +16,8 @@ if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 const hhmm = t => (t ? String(t).slice(0, 5) : t);
 const normShift = r => ({ id: r.id, employee_id: r.employee_id, day: r.day, start: hhmm(r.start_time), end: hhmm(r.end_time), pause: r.break_minutes || 0, note: r.note || '' });
 const shiftRow = s => ({ employee_id: s.employee_id, day: s.day, start_time: s.start, end_time: s.end, break_minutes: Number(s.pause) || 0, note: s.note || '' });
-const EMP_FIELDS = ['first_name', 'last_name', 'role', 'contract', 'weekly_hours', 'is_minor', 'color', 'active', 'phone', 'login', 'conges_solde', 'salaire_brut', 'taux_horaire', 'date_entree', 'cp_reference'];
+const EMP_FIELDS = ['first_name', 'last_name', 'role', 'poste', 'access_level', 'contract', 'weekly_hours', 'is_minor', 'color', 'active', 'phone', 'login', 'conges_solde', 'date_entree', 'cp_reference'];
+const EMP_COLS = 'id,first_name,last_name,role,poste,access_level,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires,pin_defini,date_entree,cp_reference';
 const empRow = e => Object.fromEntries(EMP_FIELDS.map(k => [k, e[k] === '' && k === 'login' ? null : e[k]]));
 
 // Appel de la fonction serveur des comptes salariés
@@ -68,10 +69,21 @@ export const db = {
   },
 
   // ---- Gérant : équipe
-  async employees() { return check(await sb.from('employees').select('id,first_name,last_name,role,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires,salaire_brut,taux_horaire,pin_defini,date_entree,cp_reference').order('active', { ascending: false }).order('role').order('first_name')); },
-  async saveEmployee(e) {
+  // Les salaires sont dans une table à part, lisible seulement par les administrateurs
+  async employees() {
+    const [emps, sal] = await Promise.all([
+      sb.from('employees').select(EMP_COLS).order('active', { ascending: false }).order('role').order('first_name').then(check),
+      sb.from('salaires').select('employee_id,salaire_brut,taux_horaire').then(r => r.data || []),
+    ]);
+    return emps.map(e => ({ ...e, ...(sal.find(x => x.employee_id === e.id) || { salaire_brut: 0, taux_horaire: 0 }) }));
+  },
+  async saveEmployee(e, avecSalaire = false) {
     const q = e.id ? sb.from('employees').update(empRow(e)).eq('id', e.id) : sb.from('employees').insert(empRow(e));
-    return check(await q.select('id,first_name,last_name,role,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires,salaire_brut,taux_horaire,pin_defini,date_entree,cp_reference').single());
+    const saved = check(await q.select(EMP_COLS).single());
+    if (avecSalaire) {
+      check(await sb.from('salaires').upsert({ employee_id: saved.id, salaire_brut: Number(e.salaire_brut) || 0, taux_horaire: Number(e.taux_horaire) || 0, updated_at: new Date().toISOString() }));
+    }
+    return { ...saved, salaire_brut: Number(e.salaire_brut) || 0, taux_horaire: Number(e.taux_horaire) || 0 };
   },
   async deleteEmployee(id) {
     const { data: { session } } = await sb.auth.getSession();
