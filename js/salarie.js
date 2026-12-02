@@ -5,6 +5,7 @@ import { onglets, badge, deconnexion, changerMdp, menuLogo, ouvrirEspace, aideIn
 import { $, $$, esc, toast, modal, confirmer, POSTES, TYPES_DEMANDE, STATUTS, EVENEMENTS_FAMILIAUX } from './ui.js';
 import { joursFeries } from './compteurs.js';
 import { textePauses } from './pauses.js';
+import { vueCoffreSalarie } from './coffre.js';
 import { JOURS, addDays, mondayOf, today, weekDays, fmtDay, fmtDayLong, fmtWeek, fmtH, fmtHeure, shiftMinutes, shiftSpan, fromISO } from './dates.js';
 
 const S = { moi: null, week: mondayOf(today()), equipe: false, vue: 'planning', affichage: lireAffichage() };
@@ -19,6 +20,7 @@ export function lancer(employe, niveau = 'employe') {
   const aller = onglets([
     { id: 'planning', icone: '📅', label: 'Planning' },
     { id: 'demandes', icone: '📨', label: 'Demandes' },
+    { id: 'paie', icone: '🔒', label: 'Fiches de paie' },
     { id: 'compte', icone: '👤', label: 'Compte' },
   ], vue => { S.vue = vue; rendre(); });
   menuLogo([
@@ -26,6 +28,7 @@ export function lancer(employe, niveau = 'employe') {
     { icone: '👥', label: 'Planning de l\'équipe', action: () => { S.equipe = true; aller('planning'); } },
     { icone: '🌴', label: 'Demander un congé ou une absence', action: () => { aller('demandes'); setTimeout(nouvelleDemande, 300); } },
     { icone: '📨', label: 'Mes demandes', action: () => aller('demandes') },
+    { icone: '🔒', label: 'Mes fiches de paie', action: () => aller('paie') },
     { icone: '🔢', label: 'Mon code pointeuse', action: () => { aller('compte'); setTimeout(definirPin, 300); } },
     { separateur: true },
     ...(niveau === 'manager' || niveau === 'admin' ? [{ icone: '🗂️', label: 'Passer à la gestion de l\'équipe', action: () => ouvrirEspace('gestion') }] : []),
@@ -41,6 +44,7 @@ async function rendre() {
     if (S.vue === 'planning') await vuePlanning(v);
     if (S.vue === 'demandes') await vueDemandes(v);
     if (S.vue === 'compte') await vueCompte(v);
+    if (S.vue === 'paie') await vueCoffreSalarie(v, S.moi.prenom);
   } catch (e) { v.innerHTML = `<p class="erreur">${esc(e.message)}</p>`; }
 }
 

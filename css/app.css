@@ -422,3 +422,5 @@ input[type=checkbox], input[type=radio] { -webkit-appearance: auto; appearance: 
 .aide-hcr details ul { margin: .4rem 0; padding-left: 1.1rem; display: grid; gap: .3rem; }
 .aide-hcr details p { margin: .3rem 0 0; color: var(--gris); font-size: .82rem; }
 .annees { display: flex; gap: .5rem; flex-wrap: wrap; } .annees .btn:disabled { opacity: 1; cursor: default; }
+.paie-actions { white-space: nowrap; }
+.paie-actions .btn + .btn { margin-left: .25rem; }

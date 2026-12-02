@@ -13,6 +13,7 @@ import { compteurs, CONTINGENT_HCR, ancienneteMois, joursFeries } from './compte
 import { pauseAuto, textePauses } from './pauses.js';
 import { vueRegistre, ouvrirFicheAdmin } from './registre.js';
 import { REGLES_VERIFIEES, MINIMA_DATE } from './hcr.js';
+import { coffreAdmin, coffreEmploye, assistantTese } from './coffre.js';
 
 const S = {
   user: null,
@@ -55,6 +56,7 @@ export async function lancer(user, profil) {
       ouvrirFeries(!encours ? an : (rappelFeriesAnnee() || an));
     } }] : []),
     ...(S.admin ? [{ icone: '📒', label: 'Registre du personnel et DPAE', action: () => aller('registre') }] : []),
+    ...(S.admin ? [{ icone: '🔒', label: 'Coffre-fort des fiches de paie', action: async () => { S.employees = await db.employees(); coffreAdmin(S.employees); } }] : []),
     ...(S.admin ? [{ icone: '⚙️', label: 'Réglages', action: () => aller('reglages') }] : []),
     { separateur: true },
     ...(profil?.employe ? [{ icone: '👤', label: 'Mon espace salarié', action: () => ouvrirEspace('perso') }] : []),
@@ -621,7 +623,7 @@ function vueEquipe(v) {
           ${S.admin && e.active ? `<button class="btn" data-code="${e.id}">${e.user_id ? 'Réinitialiser le mot de passe' : 'Donner l\'accès'}</button>` : ''}
           <button class="btn primary" data-cpt="${e.id}">📊 Compteurs</button>
           ${e.pin_defini ? `<button class="btn" data-pin="${e.id}">Effacer le code pointeuse</button>` : ''}
-          ${S.admin ? `<button class="btn" data-admin="${e.id}">📒 Registre / DPAE</button><button class="btn" data-edit="${e.id}">Modifier</button>` : ''}
+          ${S.admin ? `<button class="btn" data-admin="${e.id}">📒 Registre / DPAE</button><button class="btn" data-coffre="${e.id}">🔒 Fiches de paie</button><button class="btn" data-edit="${e.id}">Modifier</button>` : ''}
         </div>
       </li>`).join('') : '<li class="vide">Aucun salarié pour l\'instant.</li>'}</ul>
     <p class="muted small">L'identifiant de chaque salarié est créé automatiquement (prénom.nom). Tu lui donnes ensuite un code (valable 7 jours). À sa première connexion, il choisit lui-même son mot de passe : tu ne le connais jamais. Si un salarié oublie son mot de passe, donne-lui un nouveau code.</p>`;
@@ -630,6 +632,7 @@ function vueEquipe(v) {
   $$('[data-code]', v).forEach(b => b.addEventListener('click', () => donnerAcces(empById(b.dataset.code))));
   $$('[data-cpt]', v).forEach(b => b.addEventListener('click', () => ouvrirCompteurs(empById(b.dataset.cpt))));
   $$('[data-admin]', v).forEach(b => b.addEventListener('click', () => ouvrirFicheAdmin(empById(b.dataset.admin))));
+  $$('[data-coffre]', v).forEach(b => b.addEventListener('click', () => coffreEmploye(empById(b.dataset.coffre))));
   $$('[data-pin]', v).forEach(b => b.addEventListener('click', async () => {
     const e = empById(b.dataset.pin);
     if (!await confirmer('Effacer le code pointeuse ?', `${esc(e.first_name)} devra en créer un nouveau dans son espace (onglet Compte) avant de pouvoir pointer.`, 'Effacer')) return;
@@ -1111,13 +1114,16 @@ async function recapMois() {
         brut: renseigne ? brut : 0, cout: renseigne ? coutEmployeur(brut, S.reglages.taux_charges) : 0, renseigne };
     });
     S.recap = { lignes, mois: S.moisHeures };
-    zone.innerHTML = `<div class="grid-wrap"><table class="grid recap"><thead><tr><th class="emp">Salarié</th><th>Prévu</th><th>Réel pointé</th><th>HS 10 %</th><th>HS 20 %</th><th>HS 50 %</th><th>H. compl.</th><th>CP (j)</th><th>Maladie / AT (j)</th><th>Sans solde (j)</th><th>Injustifiées (j)</th><th>Autres abs. (j)</th><th>Repas</th><th>Brut estimé</th><th>Coût employeur</th></tr></thead><tbody>
-      ${lignes.map(l => `<tr><th class="emp">${esc(l.e.first_name)} ${esc(l.e.last_name || '')}</th><td>${fmtH(l.prevu)}</td><td>${l.reel ? fmtH(l.reel) : '—'}</td><td>${l.h10 ? fmtH(l.h10) : '—'}</td><td>${l.h20 ? fmtH(l.h20) : '—'}</td><td>${l.h50 ? fmtH(l.h50) : '—'}</td><td>${l.compl ? fmtH(l.compl) : '—'}</td><td>${l.cp || '—'}</td><td>${l.maladie || '—'}</td><td>${l.sansSolde || '—'}</td><td>${l.injust ? `<span class="alerte-txt">${l.injust}</span>` : '—'}</td><td>${l.autres || '—'}</td><td>${l.repas.repas || '—'}</td><td>${l.renseigne ? euros(l.brut) : '<span class="muted">salaire ?</span>'}</td><td>${l.renseigne ? `<strong>${euros(l.cout)}</strong>` : '—'}</td></tr>`).join('')}
-      </tbody><tfoot><tr><th class="emp">Masse salariale</th><td colspan="12"></td><td><strong>${euros(lignes.reduce((t, l) => t + l.brut, 0))}</strong></td><td><strong>${euros(lignes.reduce((t, l) => t + l.cout, 0))}</strong></td></tr></tfoot></table></div>
+    zone.innerHTML = `<div class="grid-wrap"><table class="grid recap"><thead><tr><th class="emp">Salarié</th><th>Prévu</th><th>Réel pointé</th><th>HS 10 %</th><th>HS 20 %</th><th>HS 50 %</th><th>H. compl.</th><th>CP (j)</th><th>Maladie / AT (j)</th><th>Sans solde (j)</th><th>Injustifiées (j)</th><th>Autres abs. (j)</th><th>Repas</th><th>Brut estimé</th><th>Coût employeur</th>${S.admin ? '<th>Paie</th>' : ''}</tr></thead><tbody>
+      ${lignes.map((l, i) => `<tr><th class="emp">${esc(l.e.first_name)} ${esc(l.e.last_name || '')}</th><td>${fmtH(l.prevu)}</td><td>${l.reel ? fmtH(l.reel) : '—'}</td><td>${l.h10 ? fmtH(l.h10) : '—'}</td><td>${l.h20 ? fmtH(l.h20) : '—'}</td><td>${l.h50 ? fmtH(l.h50) : '—'}</td><td>${l.compl ? fmtH(l.compl) : '—'}</td><td>${l.cp || '—'}</td><td>${l.maladie || '—'}</td><td>${l.sansSolde || '—'}</td><td>${l.injust ? `<span class="alerte-txt">${l.injust}</span>` : '—'}</td><td>${l.autres || '—'}</td><td>${l.repas.repas || '—'}</td><td>${l.renseigne ? euros(l.brut) : '<span class="muted">salaire ?</span>'}</td><td>${l.renseigne ? `<strong>${euros(l.cout)}</strong>` : '—'}</td>${S.admin ? `<td class="paie-actions"><button class="btn petit" data-tese="${i}">TESE</button><button class="btn petit" data-depot="${l.e.id}" title="Déposer la fiche de paie">🔒</button></td>` : ''}</tr>`).join('')}
+      </tbody><tfoot><tr><th class="emp">Masse salariale</th><td colspan="12"></td><td><strong>${euros(lignes.reduce((t, l) => t + l.brut, 0))}</strong></td><td><strong>${euros(lignes.reduce((t, l) => t + l.cout, 0))}</strong></td>${S.admin ? '<td></td>' : ''}</tr></tfoot></table></div>
       <p class="muted small">Masse salariale estimée : salaire brut mensuel + heures sup ou complémentaires majorées (+ heures des extras avec 10 % d'indemnité de congés payés), charges patronales estimées à ${Number(S.reglages.taux_charges)} % (modifiable dans Réglages). Hors primes, avantages en nature repas et aides : à faire valider par ton cabinet de paie.</p>
       <p class="muted small">Heures sup calculées semaine par semaine (une semaine compte dans le mois où tombe son jeudi), sur les heures pointées quand il y en a, sinon sur le prévu. À faire valider par ton cabinet de paie.</p>
+      ${S.admin ? '<p class="muted small">Colonne <strong>Paie</strong> : « TESE » prépare la saisie de la fiche sur le service gratuit de l\'Urssaf à partir de ces chiffres ; 🔒 dépose la fiche de paie (PDF) dans le coffre-fort du salarié.</p>' : ''}
       <button class="btn" id="btn-csv">Télécharger pour le comptable (CSV)</button>`;
     $('#btn-csv').addEventListener('click', exporterCSV);
+    $$('[data-tese]', zone).forEach(b => b.addEventListener('click', () => assistantTese(lignes[Number(b.dataset.tese)], S.moisHeures, Number(S.reglages.valeur_repas) || 4.25)));
+    $$('[data-depot]', zone).forEach(b => b.addEventListener('click', () => coffreEmploye(empById(b.dataset.depot), { periode: S.moisHeures })));
   } catch (err) { zone.textContent = err.message; }
 }
 

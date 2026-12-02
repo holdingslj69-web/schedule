@@ -116,6 +116,23 @@ export const db = {
     const { id, owner_id, created_at, updated_at, ...champs } = r;
     return check(id ? await sb.from('registre').update(champs).eq('id', id).select().single() : await sb.from('registre').insert(champs).select().single());
   },
+  // ---- Coffre-fort des fiches de paie (administrateurs : tables ; salariés : fonctions)
+  async bulletinsAdmin() { return check(await sb.from('bulletins').select('*').order('periode', { ascending: false }).order('depose_le', { ascending: false }).limit(5000)); },
+  async deposerBulletin(e, periode, fichier) {
+    if (fichier.size > 5 * 1024 * 1024) throw new Error('Fichier trop lourd (5 Mo maximum).');
+    if (fichier.type && fichier.type !== 'application/pdf') throw new Error('Dépose la fiche de paie au format PDF.');
+    const chemin = `${e.id}/${periode}-${Date.now()}.pdf`;
+    check(await sb.storage.from('bulletins').upload(chemin, fichier, { contentType: 'application/pdf', upsert: false }));
+    return check(await sb.from('bulletins').insert({ employee_id: e.id, salarie_nom: `${e.first_name} ${e.last_name || ''}`.trim(), periode, chemin }).select().single());
+  },
+  async lienBulletin(chemin, nom) { return check(await sb.storage.from('bulletins').createSignedUrl(chemin, 300, { download: nom || true })).signedUrl; },
+  async fichierBulletin(chemin) { return check(await sb.storage.from('bulletins').download(chemin)); },
+  async suiviBulletins() { return check(await sb.from('employees').select('id,bulletin_papier,bulletin_papier_le,bulletins_remis_le')); },
+  async marquerBulletinsRemis(id) { check(await sb.from('employees').update({ bulletins_remis_le: new Date().toISOString() }).eq('id', id)); },
+  async mesBulletins() { return check(await sb.rpc('mes_bulletins')) || { papier: false, fiches: [] }; },
+  async bulletinVu(id) { check(await sb.rpc('bulletin_vu', { p_id: id })); },
+  async choixBulletinPapier(papier) { check(await sb.rpc('choix_bulletin_papier', { p_papier: papier })); },
+
   // Accusé de réception de la DPAE : stockage privé, administrateurs uniquement, jamais supprimé
   async envoyerAccuseDpae(registreId, fichier) {
     if (fichier.size > 5 * 1024 * 1024) throw new Error('Fichier trop lourd (5 Mo maximum).');
