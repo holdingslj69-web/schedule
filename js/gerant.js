@@ -14,6 +14,7 @@ import { pauseAuto, textePauses } from './pauses.js';
 import { vueRegistre, ouvrirFicheAdmin } from './registre.js';
 import { REGLES_VERIFIEES, MINIMA_DATE } from './hcr.js';
 import { coffreAdmin, coffreEmploye, assistantTese } from './coffre.js';
+import { initAlertes, allerVers, carteAlertes, ouvrirAlertes } from './alertes.js';
 
 const S = {
   user: null,
@@ -47,6 +48,7 @@ export async function lancer(user, profil) {
     { icone: '🖨️', label: 'Imprimer le planning (affichage)', action: async () => { if (S.vue !== 'planning') { aller('planning'); await new Promise(r => setTimeout(r, 400)); } imprimer(); } },
     { icone: '✍️', label: 'Imprimer la feuille de décompte à signer', action: async () => { if (S.vue !== 'planning') { aller('planning'); await new Promise(r => setTimeout(r, 400)); } imprimer(true); } },
     { separateur: true },
+    { icone: '🔔', label: 'Alertes', action: ouvrirAlertes },
     { icone: '📨', label: 'Demandes à traiter', action: () => aller('demandes') },
     { icone: '⏱️', label: 'Pointages et heures', action: () => aller('heures') },
     { icone: '👥', label: 'Équipe', action: () => aller('equipe') },
@@ -66,6 +68,10 @@ export async function lancer(user, profil) {
   ]);
   rafraichirBadge();
   db.reglages().then(r => { S.reglages = r; }).catch(() => {});
+  initAlertes({ admin: S.admin, aller });
+  // Ouverture depuis une notification : aller directement à la bonne vue
+  const vueInit = sessionStorage.getItem('schedule-vue-init');
+  if (vueInit) { sessionStorage.removeItem('schedule-vue-init'); setTimeout(() => allerVers(vueInit), 300); }
   if (S.admin) verifierRappelFeries();
   // Mise à jour des demandes quand on revient sur l'appli
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') rafraichirBadge(); });
@@ -1145,6 +1151,7 @@ function vueReglages(v) {
     <h2>Réglages</h2>
     <div class="card"><h3>Compte gérant</h3><p class="muted">${esc(S.user.email)}</p>
       <div class="boutons"><button class="btn" id="btn-mdp">Changer mon mot de passe</button><button class="btn" id="btn-logout">Se déconnecter</button></div></div>
+    <div class="card" id="carte-alertes"></div>
     <div class="card"><h3>✅ Règles légales</h3>
       <p class="small">Code du travail, convention collective HCR, minima conventionnels (au ${MINIMA_DATE}) et RGPD : vérifiés le <strong>${new Date(`${REGLES_VERIFIEES}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</strong>. Une vérification est faite chaque mois et l'appli est mise à jour en cas de changement.</p></div>
     <div class="card"><h3>Masse salariale</h3>
@@ -1189,11 +1196,15 @@ function vueReglages(v) {
       <li>Mineurs : 8 h par jour, 35 h par semaine, 12 h de repos, pas de travail entre 22 h et 6 h.</li>
       <li>Pas de créneau sur une absence accordée, ni après 18 h sur une soirée off.</li></ul>
       <p class="muted small">Ces contrôles t'alertent, ils ne remplacent pas ton cabinet social. Fais signer chaque semaine le décompte des heures (feuille imprimable depuis le planning).</p></div>
-    <div class="card"><h3>Données personnelles (RGPD)</h3><p class="small">Schedule ne garde que le nécessaire : identité, poste, contrat, heures prévues et pointées, demandes d'absence, téléphone facultatif. Données hébergées en France (Paris). Le pointage n'utilise ni géolocalisation ni photo. Informe ton équipe de l'utilisation de l'outil et de ses finalités (planning, suivi du temps de travail, paie) par une note ou le règlement intérieur. Chacun peut demander l'accès à ses données ou leur rectification. Conserve les décomptes d'heures au moins 1 an, puis supprime les salariés partis.</p></div>`;
+    <div class="card"><h3>Données personnelles (RGPD)</h3><p class="small">Schedule ne garde que le nécessaire : identité, poste, contrat, heures prévues et pointées, demandes d'absence, téléphone facultatif. Données hébergées en France (Paris). Le pointage n'utilise ni géolocalisation ni photo. Les alertes (retards, pointages manquants, demandes) ne sont envoyées qu'aux responsables qui les ont choisies, sans jamais indiquer le motif médical ou familial d'une absence, et sont effacées au bout de 90 jours. Informe ton équipe de l'utilisation de l'outil et de ses finalités (planning, suivi du temps de travail, paie, alertes de retard aux responsables) par une note ou le règlement intérieur. Chacun peut demander l'accès à ses données ou leur rectification. Conserve les décomptes d'heures au moins 1 an, puis supprime les salariés partis.</p></div>`;
   $('#btn-logout', v).addEventListener('click', deconnexion);
   $('#btn-export', v).addEventListener('click', exporter);
   $('#btn-mdp', v).addEventListener('click', changerMdp);
   chargerPointeuses();
+  carteAlertes($('#carte-alertes', v), {
+    admin: true, reglages: S.reglages,
+    onSeuil: async n => { S.reglages = await db.saveReglages({ seuil_retard: n }); },
+  });
   $('#btn-types', v).addEventListener('click', async () => {
     try { S.reglages = await db.saveReglages({ types_salaries: $$('#types-salaries input:checked', v).map(i => i.value) }); toast('Demandes possibles enregistrées.'); } catch (e) { toast(e.message); }
   });

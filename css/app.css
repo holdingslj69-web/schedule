@@ -424,3 +424,22 @@ input[type=checkbox], input[type=radio] { -webkit-appearance: auto; appearance: 
 .annees { display: flex; gap: .5rem; flex-wrap: wrap; } .annees .btn:disabled { opacity: 1; cursor: default; }
 .paie-actions { white-space: nowrap; }
 .paie-actions .btn + .btn { margin-left: .25rem; }
+
+/* Alertes des responsables */
+.btn-cloche { position: relative; flex: none; width: 2.5rem; height: 2.5rem; border: 0; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; font-size: 1.15rem; cursor: pointer; }
+.btn-cloche:hover { background: rgba(255,255,255,.22); }
+.btn-cloche .badge { position: absolute; top: -.15rem; right: -.25rem; left: auto; margin: 0; }
+.alertes-liste li { cursor: pointer; align-items: flex-start; gap: .7rem; }
+.alertes-liste li.non-lue { background: #fbf6ea; }
+.alertes-liste li.non-lue strong::before { content: '● '; color: var(--terre); }
+.alertes-liste .alerte-icone { font-size: 1.3rem; line-height: 1.4; }
+.alertes-liste .info { display: grid; gap: .15rem; }
+.alertes-groupe { margin: 1rem 0 .35rem; font-size: .9rem; color: var(--vert); }
+.alertes-choix { display: grid; gap: .45rem; }
+.alertes-choix label.check { align-items: flex-start; }
+.alertes-choix label.check small { display: block; font-size: .78rem; margin-top: .1rem; }
+.seuil-label { max-width: 22rem; margin-top: .6rem; }
+.push-zone { background: #f3eee2; border-radius: 12px; padding: .7rem .9rem; margin: .6rem 0; }
+.push-zone p { margin: 0 0 .5rem; }
+.alertes-liste li { flex-wrap: nowrap; }
+.alertes-choix label.check input { flex: none; margin-top: .25rem; }

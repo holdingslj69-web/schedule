@@ -20,9 +20,9 @@ const EMP_FIELDS = ['first_name', 'last_name', 'role', 'poste', 'access_level', 
 const EMP_COLS = 'id,first_name,last_name,role,poste,access_level,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires,pin_defini,date_entree,cp_reference';
 const empRow = e => Object.fromEntries(EMP_FIELDS.map(k => [k, e[k] === '' && k === 'login' ? null : e[k]]));
 
-// Appel de la fonction serveur des comptes salariés
-async function fonctionComptes(corps, jeton) {
-  const r = await fetch(`${CONFIG.supabaseUrl}/functions/v1/compte-salarie`, {
+// Appel d'une fonction serveur (comptes salariés, notifications)
+async function fonctionServeur(nom, corps, jeton) {
+  const r = await fetch(`${CONFIG.supabaseUrl}/functions/v1/${nom}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: CONFIG.supabaseKey, ...(jeton ? { Authorization: `Bearer ${jeton}` } : {}) },
     body: JSON.stringify(corps),
@@ -55,14 +55,14 @@ export const db = {
   async signIn(identifiant, password) {
     const id = identifiant.trim();
     if (id.includes('@')) return check(await sb.auth.signInWithPassword({ email: id, password }));
-    const { session } = await fonctionComptes({ action: 'connexion', login: id.toLowerCase(), password });
+    const { session } = await fonctionServeur('compte-salarie', { action: 'connexion', login: id.toLowerCase(), password });
     return check(await sb.auth.setSession(session));
   },
   async signOut() { await sb.auth.signOut(); },
   async changerMotDePasse(pw) { return check(await sb.auth.updateUser({ password: pw })); },
   async profil() { return check(await sb.rpc('mon_profil')); },
   async activer(login, code, password) {
-    const { session } = await fonctionComptes({ action: 'activer', login, code, password });
+    const { session } = await fonctionServeur('compte-salarie', { action: 'activer', login, code, password });
     if (!session) throw new Error('Mot de passe enregistré : connecte-toi avec ton identifiant.');
     await sb.auth.signOut({ scope: 'local' }).catch(() => {});
     return check(await sb.auth.setSession(session));
@@ -87,14 +87,14 @@ export const db = {
   },
   async deleteEmployee(id) {
     const { data: { session } } = await sb.auth.getSession();
-    await fonctionComptes({ action: 'supprimer', employee_id: id }, session.access_token).catch(() => {});
+    await fonctionServeur('compte-salarie', { action: 'supprimer', employee_id: id }, session.access_token).catch(() => {});
     check(await sb.from('employees').delete().eq('id', id));
   },
   async genererCode(id) { return check(await sb.rpc('generer_code', { p_employee: id })); },
 
   async reglages() {
     const r = check(await sb.from('reglages').select('*').maybeSingle());
-    const defauts = { taux_charges: 30, valeur_repas: 4.25, charges_fixes: 0, taux_matiere: 30, taux_variables: 5, tva_moyenne: 10, types_salaries: ['conges', 'repos', 'soiree', 'sans_solde', 'formation', 'autre'] };
+    const defauts = { seuil_retard: 15, taux_charges: 30, valeur_repas: 4.25, charges_fixes: 0, taux_matiere: 30, taux_variables: 5, tva_moyenne: 10, types_salaries: ['conges', 'repos', 'soiree', 'sans_solde', 'formation', 'autre'] };
     return { ...defauts, ...(r || {}) };
   },
   async saveReglages(r) { return check(await sb.from('reglages').upsert({ ...r, updated_at: new Date().toISOString() }).select().single()); },
@@ -179,6 +179,30 @@ export const db = {
   async pointeuses() { return check(await sb.from('pointeuses').select('id,nom,active,created_at,derniere_utilisation').eq('active', true).order('created_at')); },
   async creerPointeuse(nom) { return check(await sb.rpc('creer_pointeuse', { p_nom: nom })); },
   async retirerPointeuse(id) { check(await sb.from('pointeuses').update({ active: false }).eq('id', id)); },
+
+  // ---- Alertes et notifications (gérant, managers, administrateurs : chacun ne voit que les siennes)
+  async alertes() { return check(await sb.from('alertes').select('id,type,employee_id,titre,corps,vue,created_at,lu_le').order('created_at', { ascending: false }).limit(80)); },
+  async nbAlertesNonLues() {
+    const { count, error } = await sb.from('alertes').select('id', { count: 'exact', head: true }).is('lu_le', null);
+    if (error) throw new Error(traduire(error.message));
+    return count || 0;
+  },
+  async marquerAlertesLues() { check(await sb.from('alertes').update({ lu_le: new Date().toISOString() }).is('lu_le', null)); },
+  async prefsAlertes() { return check(await sb.from('alertes_prefs').select('prefs').maybeSingle())?.prefs || {}; },
+  async savePrefsAlertes(prefs) {
+    const { data: { session } } = await sb.auth.getSession();
+    check(await sb.from('alertes_prefs').upsert({ user_id: session.user.id, prefs, updated_at: new Date().toISOString() }));
+  },
+  async clePush() { return (await fonctionServeur('notifier', { action: 'cle' })).cle; },
+  async abonnerPush(abo, appareil) {
+    const j = abo.toJSON();
+    check(await sb.rpc('push_abonner', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_appareil: appareil || '' }));
+  },
+  async desabonnerPush(endpoint) { check(await sb.rpc('push_desabonner', { p_endpoint: endpoint })); },
+  async testPush() {
+    const { data: { session } } = await sb.auth.getSession();
+    return fonctionServeur('notifier', { action: 'test' }, session.access_token);
+  },
 
   // ---- Salarié
   async planningEquipe(from, to) {

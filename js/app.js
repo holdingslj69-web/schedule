@@ -2,6 +2,7 @@
 import { CONFIG } from './config.js';
 import { db } from './data.js';
 import { $, $$, toast, modal, boutonsMotDePasse } from './ui.js';
+import { arreterAlertes, oublierAppareil } from './alertes.js';
 
 let espace = null;
 
@@ -11,6 +12,12 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 // Lien d'invitation envoyé au salarié : ?activer=identifiant&code=CODE
 const params = new URLSearchParams(location.search);
+// Ouverture depuis une notification : ?vue=demandes (ou heures, planning…)
+if (params.get('vue')) {
+  sessionStorage.setItem('schedule-vue-init', params.get('vue').replace(/[^a-z_]/g, ''));
+  sessionStorage.removeItem('schedule-espace');
+  if (!params.has('activer')) history.replaceState(null, '', location.pathname);
+}
 const invitation = params.get('activer');
 if (invitation) {
   const f = $('#form-activation');
@@ -82,6 +89,7 @@ let S_profil = null, S_user = null;
 // Bascule entre l'espace de gestion (gérant, manager, administrateur) et l'espace salarié
 export async function ouvrirEspace(nom) {
   sessionStorage.setItem('schedule-espace', nom);
+  arreterAlertes();
   window.scrollTo(0, 0);
   if (nom === 'gestion') {
     const m = await import('./gerant.js');
@@ -124,7 +132,7 @@ export function aideInstallation() {
 function afficher(connecte) {
   $('#ecran-login').hidden = connecte;
   $('#ecran-app').hidden = !connecte;
-  if (!connecte) { $('#vue').innerHTML = ''; $('#tabs').innerHTML = ''; }
+  if (!connecte) { $('#vue').innerHTML = ''; $('#tabs').innerHTML = ''; arreterAlertes(); }
 }
 
 // Déconnexion déclenchée ailleurs (autre onglet, session révoquée)
@@ -152,6 +160,7 @@ export function badge(id, n) {
 
 export async function deconnexion() {
   sessionStorage.removeItem('schedule-espace');
+  await oublierAppareil();
   await db.signOut();
   espace = null;
   afficher(false);
