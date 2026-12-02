@@ -152,6 +152,7 @@ export async function ouvrirFicheRegistre(r, { titre, nouveau = false } = {}) {
     },
   });
   if (action !== 'ok' && action !== 'dpae') return null;
+  if (action === 'dpae') ouvrirNetEntreprises();
   const f = form, val = n => (f[n]?.value ?? '').trim();
   const nir = stage ? '' : nettoyerNir(val('nir'));
   if (!nirValide(nir)) { toast('Numéro de sécurité sociale incorrect : fiche non enregistrée.'); return ouvrirFicheRegistre({ ...r, ...lireForm() }, { titre, nouveau }); }
@@ -175,14 +176,17 @@ export async function ouvrirFicheRegistre(r, { titre, nouveau = false } = {}) {
   try { saved = await db.saveRegistre({ ...r, ...lireForm() }); }
   catch (err) { toast(err.message); return null; }
   toast('Fiche du registre enregistrée.');
-  if (action === 'dpae') return (await assistantDpae(saved)) || saved;
+  if (action === 'dpae') return (await assistantDpae(saved, { dejaOuvert: true })) || saved;
   return saved;
 }
 
 // ---------------------------------------------------------------- Assistant DPAE
 // Il n'existe pas de lien officiel qui pré-remplit la DPAE : on prépare chaque information avec un bouton « copier »,
 // on ouvre le formulaire de net-entreprises.fr, puis on note la date et le n° d'accusé de réception.
-export async function assistantDpae(r) {
+// Ouvre le formulaire officiel dans un nouvel onglet (à appeler pendant le clic de l'utilisateur)
+export function ouvrirNetEntreprises() { window.open(NET_ENTREPRISES_DPAE, '_blank', 'noopener'); }
+
+export async function assistantDpae(r, { dejaOuvert = false } = {}) {
   let emp = {};
   try { emp = await db.employeur(); } catch { /* employeur pas encore renseigné */ }
   const lignes = [
@@ -204,6 +208,7 @@ export async function assistantDpae(r) {
     large: true,
     corps: `
       ${manque.length ? `<div class="alerte">À compléter avant de déclarer : ${esc(manque.join(', '))}.${manque.some(m => ['raison sociale', 'SIRET', 'code APE', 'adresse de l\'établissement', 'service de santé au travail'].includes(m)) ? ' Les infos employeur se remplissent une fois pour toutes dans l\'onglet Registre (bouton « Employeur »).' : ''}</div>` : ''}
+      ${dejaOuvert ? '<p class="ok-msg small">↗ Le formulaire net-entreprises.fr s\'est ouvert dans un nouvel onglet : connecte-toi, puis reviens ici pour copier les informations.</p>' : ''}
       <ol class="etapes">
         <li>Ouvre le formulaire de déclaration sur net-entreprises.fr et connecte-toi.</li>
         <li>Recopie chaque information avec son bouton « Copier ».</li>
@@ -295,7 +300,7 @@ export async function vueRegistre(v, employes) {
   const recharger = () => vueRegistre(v, employes);
   $$('[data-ligne]', v).forEach(tr => tr.addEventListener('click', async () => { if (await ouvrirFicheRegistre(lignes.find(r => r.id === tr.dataset.ligne))) recharger(); }));
   $$('[data-inscrire]', v).forEach(b => b.addEventListener('click', async () => { if (await ouvrirFicheAdmin(employes.find(e => e.id === b.dataset.inscrire), { nouveau: true })) recharger(); }));
-  $$('[data-dpae]', v).forEach(b => b.addEventListener('click', async () => { if (await assistantDpae(lignes.find(r => r.id === b.dataset.dpae))) recharger(); }));
+  $$('[data-dpae]', v).forEach(b => b.addEventListener('click', async () => { ouvrirNetEntreprises(); if (await assistantDpae(lignes.find(r => r.id === b.dataset.dpae), { dejaOuvert: true })) recharger(); }));
   $('#btn-employeur', v).addEventListener('click', async () => { if (await ouvrirEmployeur()) recharger(); });
   $('#btn-stagiaire', v).addEventListener('click', async () => { if (await ouvrirFicheRegistre({ categorie: 'stagiaire', type_contrat: 'stage', nom: '', prenoms: '', date_entree: today() })) recharger(); });
   $('#btn-csv', v).addEventListener('click', () => exporterCsv(lignes));
