@@ -8,6 +8,7 @@ import {
   JOURS, JOURS_COURTS, addDays, mondayOf, today, weekDays, fmtDay, fmtDayLong, fmtWeek,
   fmtH, fmtHeure, shiftMinutes, shiftSpan, fromISO, toISO,
 } from './dates.js';
+import { tauxHoraire, brutSemaine, brutVariableSemaine, coutEmployeur, euros } from './cout.js';
 
 const S = {
   user: null,
@@ -18,6 +19,7 @@ const S = {
   absences: [],    // demandes acceptées qui touchent la période chargée
   enAttente: [],
   vue: 'planning',
+  reglages: { taux_charges: 30 },
 };
 
 export async function lancer(user) {
@@ -31,6 +33,7 @@ export async function lancer(user) {
     { id: 'reglages', icone: '⚙️', label: 'Réglages' },
   ], vue => { S.vue = vue; rendre(); });
   rafraichirBadge();
+  db.reglages().then(r => { S.reglages = r; }).catch(() => {});
   // Mise à jour des demandes quand on revient sur l'appli
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') rafraichirBadge(); });
 }
@@ -144,7 +147,8 @@ function grille(emps, jours, analyse, auj) {
       if (hs.length) detail = `<div class="muted">HS : ${hs.join(', ')}</div>`;
       else if (a.hs.complementaires) detail = `<div class="muted">${fmtH(a.hs.complementaires)} compl.</div>`;
     }
-    h += `<td class="total"><span class="etat ${niv}"></span><strong>${fmtH(a.total)}</strong>${e.contract !== 'extra' && a.hs.contrat ? ` / ${fmtH(a.hs.contrat)}` : ''}${detail}</td></tr>`;
+    const cout = tauxHoraire(e) ? coutEmployeur(brutSemaine(e, a.total), S.reglages.taux_charges) : 0;
+    h += `<td class="total"><span class="etat ${niv}"></span><strong>${fmtH(a.total)}</strong>${e.contract !== 'extra' && a.hs.contrat ? ` / ${fmtH(a.hs.contrat)}` : ''}${detail}${cout ? `<div class="cout">≈ ${euros(cout)}</div>` : ''}</td></tr>`;
   }
   h += '</tbody><tfoot><tr><th class="emp">Présents</th>';
   for (const d of jours) {
@@ -156,7 +160,9 @@ function grille(emps, jours, analyse, auj) {
     h += `<td>${Object.entries(parPoste).map(([r, set]) => `${POSTES[r]} ${set.size}`).join('<br>') || '—'}</td>`;
   }
   const totalSem = S.shifts.filter(s => s.day >= S.week && s.day <= jours[6]).reduce((t, s) => t + shiftMinutes(s), 0);
-  return h + `<td><strong>${fmtH(totalSem)}</strong></td></tr></tfoot>`;
+  const coutSem = emps.reduce((t, e) => t + (tauxHoraire(e) ? coutEmployeur(brutSemaine(e, analyse[e.id].total), S.reglages.taux_charges) : 0), 0);
+  const manquants = emps.filter(e => e.active && !tauxHoraire(e)).length;
+  return h + `<td><strong>${fmtH(totalSem)}</strong>${coutSem ? `<div class="cout" title="Coût employeur estimé de la semaine">≈ ${euros(coutSem)}</div>` : ''}${manquants ? `<div class="muted small">${manquants} salaire(s) non renseigné(s)</div>` : ''}</td></tr></tfoot>`;
 }
 
 function controles(emps, analyse) {
@@ -429,18 +435,19 @@ function vueEquipe(v) {
           <button class="btn" data-edit="${e.id}">Modifier</button>
         </div>
       </li>`).join('') : '<li class="vide">Aucun salarié pour l\'instant.</li>'}</ul>
-    <p class="muted small">Pour chaque salarié, tu crées un identifiant puis tu lui donnes un code (valable 7 jours). À sa première connexion, il choisit lui-même son mot de passe : tu ne le connais jamais. Si un salarié oublie son mot de passe, donne-lui un nouveau code.</p>`;
+    <p class="muted small">L'identifiant de chaque salarié est créé automatiquement (prénom.nom). Tu lui donnes ensuite un code (valable 7 jours). À sa première connexion, il choisit lui-même son mot de passe : tu ne le connais jamais. Si un salarié oublie son mot de passe, donne-lui un nouveau code.</p>`;
   $('#btn-add', v).addEventListener('click', () => ouvrirEmp(null));
   $$('[data-edit]', v).forEach(b => b.addEventListener('click', () => ouvrirEmp(empById(b.dataset.edit))));
   $$('[data-code]', v).forEach(b => b.addEventListener('click', () => donnerAcces(empById(b.dataset.code))));
 }
 
-const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-function loginPropose(prenom, nom) {
-  let base = slug(prenom) + (nom ? `.${slug(nom)[0] || ''}` : '');
-  if (base.length < 3) base = `${base}${'xx'}`.slice(0, 3);
+const slug = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+// prénom.nom en minuscules sans accents ni espaces (ex. « Léa Martin-Diaz » → lea.martindiaz), numéroté si déjà pris
+function loginPropose(prenom, nom, id) {
+  let base = [slug(prenom), slug(nom || '')].filter(Boolean).join('.').slice(0, 28);
+  if (base.length < 3) base = (base + 'xxx').slice(0, 3);
   let l = base, n = 2;
-  while (S.employees.some(e => e.login === l)) l = `${base}${n++}`;
+  while (S.employees.some(e => e.login === l && e.id !== id)) l = `${base}${n++}`;
   return l;
 }
 
@@ -456,12 +463,17 @@ async function ouvrirEmp(e) {
     corps: `
       <div class="row"><label>Prénom<input name="first_name" required maxlength="40" value="${esc(v.first_name || '')}"></label>
         <label>Nom<input name="last_name" maxlength="60" value="${esc(v.last_name || '')}"></label></div>
-      <label>Identifiant de connexion<input name="login" required maxlength="31" pattern="[a-z0-9][a-z0-9.\\-]{2,30}" autocapitalize="none" value="${esc(v.login || '')}" placeholder="ex. lea.m"></label>
+      <label>Identifiant de connexion (créé automatiquement)<input name="login" readonly tabindex="-1" class="lecture" value="${esc(v.login || '')}" placeholder="prenom.nom"></label>
       <div class="row">
         <label>Poste<select name="role">${Object.entries(POSTES).map(([k, l]) => `<option value="${k}" ${v.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label>Contrat<select name="contract">${Object.entries(CONTRATS).map(([k, l]) => `<option value="${k}" ${v.contract === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label>Heures / sem.<input type="number" name="weekly_hours" min="0" max="48" step="0.5" value="${Number(v.weekly_hours) || 0}"></label>
       </div>
+      <div class="row">
+        <label id="lbl-brut">Salaire brut mensuel (€)<input type="number" name="salaire_brut" min="0" max="20000" step="0.01" value="${Number(v.salaire_brut) || ''}" placeholder="ex. 2300"></label>
+        <label id="lbl-taux">Taux horaire brut (€)<input type="number" name="taux_horaire" min="0" max="200" step="0.01" value="${Number(v.taux_horaire) || ''}" placeholder="ex. 12,50"></label>
+      </div>
+      <p class="muted small" id="info-taux"></p>
       <div class="row">
         <label>Solde de congés (jours)<input type="number" name="conges_solde" min="-30" max="99" step="0.5" value="${Number(v.conges_solde) || 0}"></label>
         <label>Téléphone (facultatif)<input type="tel" name="phone" maxlength="20" value="${esc(v.phone || '')}"></label>
@@ -477,13 +489,17 @@ async function ouvrirEmp(e) {
       { spacer: true }, { label: 'Annuler', value: 'cancel', submit: false }, { label: 'Enregistrer', value: 'ok', cls: 'primary' },
     ],
     onOpen: f => {
-      if (!e) {
-        let touche = false;
-        f.login.addEventListener('input', () => { touche = true; });
-        const prop = () => { if (!touche) f.login.value = f.first_name.value ? loginPropose(f.first_name.value, f.last_name.value) : ''; };
-        f.first_name.addEventListener('input', prop); f.last_name.addEventListener('input', prop);
-      }
-      f.login.addEventListener('input', () => { f.login.value = f.login.value.toLowerCase().replace(/[^a-z0-9.-]/g, ''); });
+      // Identifiant généré à partir du prénom et du nom (il ne change plus une fois le compte activé)
+      const prop = () => { if (!e?.user_id) f.login.value = f.first_name.value ? loginPropose(f.first_name.value, f.last_name.value, e?.id) : ''; };
+      f.first_name.addEventListener('input', prop); f.last_name.addEventListener('input', prop);
+      if (!v.login) prop();
+      const majPaie = () => {
+        const extra = f.contract.value === 'extra';
+        $('#lbl-brut', f).hidden = extra; $('#lbl-taux', f).hidden = !extra;
+        const t = tauxHoraire({ contract: f.contract.value, salaire_brut: f.salaire_brut.value, taux_horaire: f.taux_horaire.value, weekly_hours: f.weekly_hours.value });
+        $('#info-taux', f).textContent = t ? `Taux horaire brut de base : ${t.toFixed(2).replace('.', ',')} €${extra ? ' (+10 % d\'indemnité de congés payés)' : ''}` : '';
+      };
+      f.addEventListener('input', majPaie); f.contract.addEventListener('change', majPaie); majPaie();
     },
   });
   try {
@@ -495,11 +511,19 @@ async function ouvrirEmp(e) {
     }
     if (action !== 'ok') return;
     const f = form;
-    const saved = await db.saveEmployee({
+    const donnees = {
       ...(e || {}), first_name: f.first_name.value.trim(), last_name: f.last_name.value.trim(), login: f.login.value.trim(),
       role: f.role.value, contract: f.contract.value, weekly_hours: Number(f.weekly_hours.value) || 0, conges_solde: Number(f.conges_solde.value) || 0,
       phone: f.phone.value.trim(), is_minor: f.is_minor.checked, active: f.active.checked, color: f.color.value,
-    });
+      salaire_brut: Number(f.salaire_brut.value) || 0, taux_horaire: Number(f.taux_horaire.value) || 0,
+    };
+    let saved;
+    try { saved = await db.saveEmployee(donnees); }
+    catch (err) {
+      // Identifiant déjà pris (par exemple par un ancien salarié supprimé d'un autre espace) : on ajoute un numéro
+      if (!/déjà pris/.test(err.message)) throw err;
+      saved = await db.saveEmployee({ ...donnees, login: `${donnees.login}${Math.floor(Math.random() * 90 + 10)}` });
+    }
     const i = S.employees.findIndex(x => x.id === saved.id);
     if (i >= 0) S.employees[i] = saved; else S.employees.push(saved);
     vueEquipe($('#vue'));
@@ -630,12 +654,23 @@ async function recapMois() {
       const compte = t => abs.filter(a => a.type === t).reduce((n, a) => {
         let k = 0; for (let d = a.date_from; d <= a.date_to; d = addDays(d, 1)) if (d >= debutMois && d <= finMois) k++; return n + k;
       }, 0);
-      return { e, prevu, reel, h10, h20, h50, compl, cp: compte('conges'), off: compte('repos'), autres: compte('indispo') + compte('autre') };
+      // Masse salariale : salaire mensuel + heures en plus semaine par semaine (sur le réel si pointé)
+      let brut = e.contract === 'extra' ? 0 : Number(e.salaire_brut) || 0;
+      for (const w of semaines) {
+        const fin = addDays(w, 6);
+        const sw = shs.filter(s => s.employee_id === e.id && s.day >= w && s.day <= fin);
+        const pw = pts.filter(p => p.employee_id === e.id && p.day >= w && p.day <= fin);
+        brut += brutVariableSemaine(e, pw.length ? pw.reduce((t, p) => t + duree(p), 0) : sw.reduce((t, s) => t + shiftMinutes(s), 0));
+      }
+      const renseigne = !!tauxHoraire(e);
+      return { e, prevu, reel, h10, h20, h50, compl, cp: compte('conges'), off: compte('repos'), autres: compte('indispo') + compte('autre'),
+        brut: renseigne ? brut : 0, cout: renseigne ? coutEmployeur(brut, S.reglages.taux_charges) : 0, renseigne };
     });
     S.recap = { lignes, mois: S.moisHeures };
-    zone.innerHTML = `<div class="grid-wrap"><table class="grid recap"><thead><tr><th class="emp">Salarié</th><th>Prévu</th><th>Réel pointé</th><th>HS 10 %</th><th>HS 20 %</th><th>HS 50 %</th><th>H. compl.</th><th>Congés (j)</th><th>Off (j)</th><th>Autres abs. (j)</th></tr></thead><tbody>
-      ${lignes.map(l => `<tr><th class="emp">${esc(l.e.first_name)} ${esc(l.e.last_name || '')}</th><td>${fmtH(l.prevu)}</td><td>${l.reel ? fmtH(l.reel) : '—'}</td><td>${l.h10 ? fmtH(l.h10) : '—'}</td><td>${l.h20 ? fmtH(l.h20) : '—'}</td><td>${l.h50 ? fmtH(l.h50) : '—'}</td><td>${l.compl ? fmtH(l.compl) : '—'}</td><td>${l.cp || '—'}</td><td>${l.off || '—'}</td><td>${l.autres || '—'}</td></tr>`).join('')}
-      </tbody></table></div>
+    zone.innerHTML = `<div class="grid-wrap"><table class="grid recap"><thead><tr><th class="emp">Salarié</th><th>Prévu</th><th>Réel pointé</th><th>HS 10 %</th><th>HS 20 %</th><th>HS 50 %</th><th>H. compl.</th><th>Congés (j)</th><th>Off (j)</th><th>Autres abs. (j)</th><th>Brut estimé</th><th>Coût employeur</th></tr></thead><tbody>
+      ${lignes.map(l => `<tr><th class="emp">${esc(l.e.first_name)} ${esc(l.e.last_name || '')}</th><td>${fmtH(l.prevu)}</td><td>${l.reel ? fmtH(l.reel) : '—'}</td><td>${l.h10 ? fmtH(l.h10) : '—'}</td><td>${l.h20 ? fmtH(l.h20) : '—'}</td><td>${l.h50 ? fmtH(l.h50) : '—'}</td><td>${l.compl ? fmtH(l.compl) : '—'}</td><td>${l.cp || '—'}</td><td>${l.off || '—'}</td><td>${l.autres || '—'}</td><td>${l.renseigne ? euros(l.brut) : '<span class="muted">salaire ?</span>'}</td><td>${l.renseigne ? `<strong>${euros(l.cout)}</strong>` : '—'}</td></tr>`).join('')}
+      </tbody><tfoot><tr><th class="emp">Masse salariale</th><td colspan="9"></td><td><strong>${euros(lignes.reduce((t, l) => t + l.brut, 0))}</strong></td><td><strong>${euros(lignes.reduce((t, l) => t + l.cout, 0))}</strong></td></tr></tfoot></table></div>
+      <p class="muted small">Masse salariale estimée : salaire brut mensuel + heures sup ou complémentaires majorées (+ heures des extras avec 10 % d'indemnité de congés payés), charges patronales estimées à ${Number(S.reglages.taux_charges)} % (modifiable dans Réglages). Hors primes, avantages en nature repas et aides : à faire valider par ton cabinet de paie.</p>
       <p class="muted small">Heures sup calculées semaine par semaine (une semaine compte dans le mois où tombe son jeudi), sur les heures pointées quand il y en a, sinon sur le prévu. À faire valider par ton cabinet de paie.</p>
       <button class="btn" id="btn-csv">Télécharger pour le comptable (CSV)</button>`;
     $('#btn-csv').addEventListener('click', exporterCSV);
@@ -644,8 +679,8 @@ async function recapMois() {
 
 function exporterCSV() {
   const h = m => (m / 60).toFixed(2).replace('.', ',');
-  const lignes = [['Salarié', 'Contrat', 'Heures contrat/sem', 'Prévu (h)', 'Réel pointé (h)', 'HS 10% (h)', 'HS 20% (h)', 'HS 50% (h)', 'Heures compl. (h)', 'Congés payés (j)', 'Jours off (j)', 'Autres absences (j)']];
-  for (const l of S.recap.lignes) lignes.push([`${l.e.first_name} ${l.e.last_name || ''}`.trim(), l.e.contract, String(l.e.weekly_hours).replace('.', ','), h(l.prevu), h(l.reel), h(l.h10), h(l.h20), h(l.h50), h(l.compl), l.cp, l.off, l.autres]);
+  const lignes = [['Salarié', 'Contrat', 'Heures contrat/sem', 'Prévu (h)', 'Réel pointé (h)', 'HS 10% (h)', 'HS 20% (h)', 'HS 50% (h)', 'Heures compl. (h)', 'Congés payés (j)', 'Jours off (j)', 'Autres absences (j)', 'Brut estimé (€)', 'Coût employeur estimé (€)']];
+  for (const l of S.recap.lignes) lignes.push([`${l.e.first_name} ${l.e.last_name || ''}`.trim(), l.e.contract, String(l.e.weekly_hours).replace('.', ','), h(l.prevu), h(l.reel), h(l.h10), h(l.h20), h(l.h50), h(l.compl), l.cp, l.off, l.autres, l.brut.toFixed(2).replace('.', ','), l.cout.toFixed(2).replace('.', ',')]);
   const csv = '﻿' + lignes.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -660,6 +695,10 @@ function vueReglages(v) {
     <h2>Réglages</h2>
     <div class="card"><h3>Compte gérant</h3><p class="muted">${esc(S.user.email)}</p>
       <div class="boutons"><button class="btn" id="btn-mdp">Changer mon mot de passe</button><button class="btn" id="btn-logout">Se déconnecter</button></div></div>
+    <div class="card"><h3>Masse salariale</h3>
+      <label>Taux de charges patronales estimé (%)<input type="number" id="taux-charges" min="0" max="80" step="0.5" value="${Number(S.reglages.taux_charges)}"></label>
+      <p class="muted small">Sert à estimer le coût employeur (salaire brut + charges). Avec la réduction générale de cotisations, il est plus faible près du SMIC et plus élevé au-dessus : demande le taux réel moyen à ton cabinet de paie. Les salaires ne sont visibles que par toi, jamais par l'équipe.</p>
+      <button class="btn" id="btn-taux">Enregistrer</button></div>
     <div class="card"><h3>Installer l'appli</h3><p class="small">Sur iPhone : ouvre ${esc(CONFIG.appUrl)} dans Safari, puis Partager → « Sur l'écran d'accueil ». Sur Android : menu de Chrome → « Installer l'application ». Une fois connecté dans l'appli installée, tu restes connecté.</p></div>
     <div class="card"><h3>Sauvegarde</h3><p class="muted small">Télécharge toutes tes données (équipe, plannings, demandes, pointages).</p><button class="btn" id="btn-export">Exporter mes données</button></div>
     <div class="card"><h3>Règles contrôlées</h3><ul class="small regles">
@@ -676,6 +715,9 @@ function vueReglages(v) {
   $('#btn-logout', v).addEventListener('click', deconnexion);
   $('#btn-export', v).addEventListener('click', exporter);
   $('#btn-mdp', v).addEventListener('click', changerMdp);
+  $('#btn-taux', v).addEventListener('click', async () => {
+    try { S.reglages = await db.saveReglages({ taux_charges: Number($('#taux-charges', v).value) || 0 }); toast('Taux enregistré.'); } catch (e) { toast(e.message); }
+  });
 }
 
 async function exporter() {

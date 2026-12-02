@@ -236,3 +236,5 @@ h3 { margin-top: .4rem; }
 .type-choix input:checked + span { border-color: var(--vert-2); background: #e5eee6; font-weight: 600; }
 .chargement { opacity: .5; pointer-events: none; }
 .coupure-tag { width: fit-content; }
+.cout { font-size: .78rem; color: var(--vert-2); font-weight: 600; margin-top: .15rem; }
+input.lecture { background: #f3eee2; color: var(--gris); }

@@ -16,7 +16,7 @@ if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 const hhmm = t => (t ? String(t).slice(0, 5) : t);
 const normShift = r => ({ id: r.id, employee_id: r.employee_id, day: r.day, start: hhmm(r.start_time), end: hhmm(r.end_time), pause: r.break_minutes || 0, note: r.note || '' });
 const shiftRow = s => ({ employee_id: s.employee_id, day: s.day, start_time: s.start, end_time: s.end, break_minutes: Number(s.pause) || 0, note: s.note || '' });
-const EMP_FIELDS = ['first_name', 'last_name', 'role', 'contract', 'weekly_hours', 'is_minor', 'color', 'active', 'phone', 'login', 'conges_solde'];
+const EMP_FIELDS = ['first_name', 'last_name', 'role', 'contract', 'weekly_hours', 'is_minor', 'color', 'active', 'phone', 'login', 'conges_solde', 'salaire_brut', 'taux_horaire'];
 const empRow = e => Object.fromEntries(EMP_FIELDS.map(k => [k, e[k] === '' && k === 'login' ? null : e[k]]));
 
 export const loginVersEmail = id => (id.includes('@') ? id.trim() : `${id.trim().toLowerCase()}@${CONFIG.domaineSalaries}`);
@@ -55,10 +55,10 @@ export const db = {
   },
 
   // ---- Gérant : équipe
-  async employees() { return check(await sb.from('employees').select('id,first_name,last_name,role,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires').order('active', { ascending: false }).order('role').order('first_name')); },
+  async employees() { return check(await sb.from('employees').select('id,first_name,last_name,role,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires,salaire_brut,taux_horaire').order('active', { ascending: false }).order('role').order('first_name')); },
   async saveEmployee(e) {
     const q = e.id ? sb.from('employees').update(empRow(e)).eq('id', e.id) : sb.from('employees').insert(empRow(e));
-    return check(await q.select('id,first_name,last_name,role,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires').single());
+    return check(await q.select('id,first_name,last_name,role,contract,weekly_hours,is_minor,color,active,phone,login,conges_solde,user_id,code_expires,salaire_brut,taux_horaire').single());
   },
   async deleteEmployee(id) {
     const { data: { session } } = await sb.auth.getSession();
@@ -69,6 +69,12 @@ export const db = {
     check(await sb.from('employees').delete().eq('id', id));
   },
   async genererCode(id) { return check(await sb.rpc('generer_code', { p_employee: id })); },
+
+  async reglages() {
+    const r = check(await sb.from('reglages').select('*').maybeSingle());
+    return r || { taux_charges: 30 };
+  },
+  async saveReglages(r) { return check(await sb.from('reglages').upsert({ taux_charges: r.taux_charges, updated_at: new Date().toISOString() }).select().single()); },
 
   // ---- Gérant : planning
   async shifts(from, to) { return check(await sb.from('shifts').select('*').gte('day', from).lte('day', to).limit(5000)).map(normShift); },
