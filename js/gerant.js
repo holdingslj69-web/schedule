@@ -11,6 +11,7 @@ import {
 import { tauxHoraire, brutSemaine, brutVariableSemaine, coutEmployeur, euros } from './cout.js';
 import { compteurs, CONTINGENT_HCR, ancienneteMois, joursFeries } from './compteurs.js';
 import { pauseAuto, textePauses } from './pauses.js';
+import { vueRegistre, ouvrirFicheAdmin } from './registre.js';
 
 const S = {
   user: null,
@@ -35,7 +36,7 @@ export async function lancer(user, profil) {
     { id: 'demandes', icone: '📨', label: 'Demandes' },
     { id: 'equipe', icone: '👥', label: 'Équipe' },
     { id: 'heures', icone: '⏱️', label: 'Heures' },
-    ...(S.admin ? [{ id: 'reglages', icone: '⚙️', label: 'Réglages' }] : []),
+    ...(S.admin ? [{ id: 'registre', icone: '📒', label: 'Registre' }, { id: 'reglages', icone: '⚙️', label: 'Réglages' }] : []),
   ];
   const aller = onglets(tabs, vue => { S.vue = vue; rendre(); });
   menuLogo([
@@ -48,6 +49,7 @@ export async function lancer(user, profil) {
     { icone: '⏱️', label: 'Pointages et heures', action: () => aller('heures') },
     { icone: '👥', label: 'Équipe', action: () => aller('equipe') },
     ...(S.admin ? [{ icone: '🎉', label: 'Jours fériés chômés', action: () => ouvrirFeries(rappelFeriesAnnee() || Number(today().slice(0, 4))) }] : []),
+    ...(S.admin ? [{ icone: '📒', label: 'Registre du personnel et DPAE', action: () => aller('registre') }] : []),
     ...(S.admin ? [{ icone: '⚙️', label: 'Réglages', action: () => aller('reglages') }] : []),
     { separateur: true },
     ...(profil?.employe ? [{ icone: '👤', label: 'Mon espace salarié', action: () => ouvrirEspace('perso') }] : []),
@@ -74,6 +76,7 @@ async function rendre() {
     if (S.vue === 'equipe') { S.employees = await db.employees(); vueEquipe(v); }
     if (S.vue === 'heures') await vueHeures(v);
     if (S.vue === 'reglages') vueReglages(v);
+    if (S.vue === 'registre') { S.employees = await db.employees(); await vueRegistre(v, S.employees); }
   } catch (e) { v.innerHTML = `<p class="erreur">Erreur : ${esc(e.message)}</p>`; }
 }
 
@@ -611,7 +614,7 @@ function vueEquipe(v) {
           ${S.admin && e.active ? `<button class="btn" data-code="${e.id}">${e.user_id ? 'Réinitialiser le mot de passe' : 'Donner l\'accès'}</button>` : ''}
           <button class="btn primary" data-cpt="${e.id}">📊 Compteurs</button>
           ${e.pin_defini ? `<button class="btn" data-pin="${e.id}">Effacer le code pointeuse</button>` : ''}
-          ${S.admin ? `<button class="btn" data-edit="${e.id}">Modifier</button>` : ''}
+          ${S.admin ? `<button class="btn" data-admin="${e.id}">📒 Registre / DPAE</button><button class="btn" data-edit="${e.id}">Modifier</button>` : ''}
         </div>
       </li>`).join('') : '<li class="vide">Aucun salarié pour l\'instant.</li>'}</ul>
     <p class="muted small">L'identifiant de chaque salarié est créé automatiquement (prénom.nom). Tu lui donnes ensuite un code (valable 7 jours). À sa première connexion, il choisit lui-même son mot de passe : tu ne le connais jamais. Si un salarié oublie son mot de passe, donne-lui un nouveau code.</p>`;
@@ -619,6 +622,7 @@ function vueEquipe(v) {
   $$('[data-edit]', v).forEach(b => b.addEventListener('click', () => ouvrirEmp(empById(b.dataset.edit))));
   $$('[data-code]', v).forEach(b => b.addEventListener('click', () => donnerAcces(empById(b.dataset.code))));
   $$('[data-cpt]', v).forEach(b => b.addEventListener('click', () => ouvrirCompteurs(empById(b.dataset.cpt))));
+  $$('[data-admin]', v).forEach(b => b.addEventListener('click', () => ouvrirFicheAdmin(empById(b.dataset.admin))));
   $$('[data-pin]', v).forEach(b => b.addEventListener('click', async () => {
     const e = empById(b.dataset.pin);
     if (!await confirmer('Effacer le code pointeuse ?', `${esc(e.first_name)} devra en créer un nouveau dans son espace (onglet Compte) avant de pouvoir pointer.`, 'Effacer')) return;
@@ -724,7 +728,7 @@ async function ouvrirEmp(e) {
   });
   try {
     if (action === 'delete') {
-      if (!await confirmer('Supprimer ce salarié ?', `${esc(e.first_name)} et tout son historique (horaires, demandes, pointages) seront supprimés définitivement, ainsi que son compte.<br><br>Pour un salarié qui part, passe-le plutôt en <strong>inactif</strong> afin de garder ses décomptes d'heures.`, 'Supprimer définitivement', true)) return;
+      if (!await confirmer('Supprimer ce salarié ?', `${esc(e.first_name)} et tout son historique (horaires, demandes, pointages) seront supprimés définitivement, ainsi que son compte. Sa fiche au registre du personnel est conservée (obligation légale de 5 ans après le départ).<br><br>Pour un salarié qui part, passe-le plutôt en <strong>inactif</strong> afin de garder ses décomptes d'heures.`, 'Supprimer définitivement', true)) return;
       await db.deleteEmployee(e.id);
       toast('Salarié supprimé.');
       return rendre();
@@ -749,7 +753,11 @@ async function ouvrirEmp(e) {
     const i = S.employees.findIndex(x => x.id === saved.id);
     if (i >= 0) S.employees[i] = saved; else S.employees.push(saved);
     vueEquipe($('#vue'));
-    if (!e && saved.active) donnerAcces(saved);
+    if (!e) {
+      // Nouvelle embauche : registre du personnel + DPAE pré-remplis, puis accès à l'appli
+      await ouvrirFicheAdmin(saved, { nouveau: true });
+      if (saved.active) donnerAcces(saved);
+    }
   } catch (err) { toast(err.message); }
 }
 

@@ -352,3 +352,22 @@ textarea.apercu { width: 100%; font: inherit; font-size: .82rem; border: 1px sol
 .moi-tag { font-size: .66rem; font-weight: 600; background: var(--vert); color: #fff; border-radius: 6px; padding: .05rem .35rem; }
 .abs-mini { display: block; background: #efe3c8; color: #6b4e12; border-radius: 6px; padding: .2rem .3rem; font-size: .72rem; font-weight: 600; }
 .repos-mini { display: block; color: #b9b3a3; font-size: .74rem; text-align: center; padding-top: .3rem; }
+
+/* Registre du personnel et DPAE */
+.sous-titre { margin: .6rem 0 0; font-size: .92rem; color: var(--vert); border-bottom: 1px solid var(--ligne); padding-bottom: .25rem; }
+.alerte { background: #fdf3dc; border: 1px solid #f0d89a; color: #6b4e12; border-radius: 10px; padding: .6rem .75rem; font-size: .88rem; }
+.etapes { margin: 0; padding-left: 1.2rem; font-size: .9rem; display: grid; gap: .25rem; }
+.copie-liste { display: grid; gap: .1rem; }
+.copie-ligne { display: grid; grid-template-columns: minmax(120px, 1fr) 1.4fr auto; gap: .5rem; align-items: center; padding: .35rem 0; border-bottom: 1px dashed var(--ligne); }
+.copie-ligne em { font-style: normal; }
+.vide-champ { color: var(--err); font-weight: 500; }
+.btn.petit { padding: .25rem .55rem; font-size: .8rem; border-radius: 8px; }
+.controles-reg ul { margin: .4rem 0 0; padding-left: 1.1rem; display: grid; gap: .35rem; font-size: .88rem; }
+.ok-msg { color: var(--ok); font-weight: 600; }
+.registre-table { min-width: 980px; }
+.registre-table td { text-align: left !important; vertical-align: top; }
+.registre-table tbody tr { cursor: pointer; }
+.registre-table tbody tr:hover td { background: #faf6ec; }
+.registre-table tr.sorti td { color: var(--gris); }
+.vue-head .boutons { display: flex; gap: .4rem; flex-wrap: wrap; }
+@media (max-width: 560px) { .copie-ligne { grid-template-columns: 1fr auto; } .copie-ligne > span { grid-column: 1 / -1; } }

@@ -105,6 +105,19 @@ export const db = {
   },
   async feriesPublies(annee) { return check(await sb.rpc('feries_publies', { p_annee: annee })); },
 
+  // ---- Registre unique du personnel et DPAE (administrateurs)
+  async employeur() { return check(await sb.from('employeur').select('*').maybeSingle()) || {}; },
+  async saveEmployeur(x) {
+    const { owner_id, updated_at, ...champs } = x;
+    return check(await sb.from('employeur').upsert({ ...champs, ...(owner_id ? { owner_id } : {}), updated_at: new Date().toISOString() }).select().single());
+  },
+  async registre() { return check(await sb.from('registre').select('*').order('date_entree').order('created_at').limit(5000)); },
+  async saveRegistre(r) {
+    const { id, owner_id, created_at, updated_at, ...champs } = r;
+    return check(id ? await sb.from('registre').update(champs).eq('id', id).select().single() : await sb.from('registre').insert(champs).select().single());
+  },
+  async historiqueRegistre() { return check(await sb.from('registre_historique').select('*').order('modifie_le', { ascending: false }).limit(2000)); },
+
   // ---- Gérant : planning
   async shifts(from, to) { return check(await sb.from('shifts').select('*').gte('day', from).lte('day', to).limit(5000)).map(normShift); },
   async saveShift(s) {
