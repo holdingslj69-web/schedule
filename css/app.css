@@ -25,7 +25,7 @@ h3 { font-size: 1.05rem; }
 .small { font-size: .85rem; }
 
 /* Boutons */
-.btn { appearance: none; border: 1px solid var(--ligne); background: var(--papier); color: var(--encre); padding: .55rem .9rem; border-radius: 10px; font: inherit; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.btn { text-decoration: none; display: inline-block; appearance: none; border: 1px solid var(--ligne); background: var(--papier); color: var(--encre); padding: .55rem .9rem; border-radius: 10px; font: inherit; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .btn:hover { border-color: #cfc5ae; }
 .btn.primary { background: var(--vert); color: #fff; border-color: var(--vert); }
 .btn.primary:hover { background: #18321f; }
