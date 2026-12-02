@@ -16,13 +16,23 @@ function cors(req: Request) {
   };
 }
 
+// Clé de service : ancienne variable ou nouvelles clés secrètes, selon le projet
+function cleServeur(): string {
+  const ancienne = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (ancienne) return ancienne;
+  try {
+    const cles = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    return (cles.default ?? Object.values(cles)[0] ?? "") as string;
+  } catch { return ""; }
+}
+
 Deno.serve(async (req) => {
   const h = { ...cors(req), "Content-Type": "application/json" };
   const rep = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: h });
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
   if (req.method !== "POST") return rep(405, { erreur: "Méthode non autorisée." });
 
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, cleServeur(), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
