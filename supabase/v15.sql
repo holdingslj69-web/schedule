@@ -1,4 +1,5 @@
 -- Schedule v15 : alertes et notifications pour le gérant, les managers et les administrateurs.
+-- Table « alertes_equipe » : ne touche pas une éventuelle table « alertes » d'une autre appli du même projet.
 -- Chaque responsable choisit ses alertes (Réglages → Alertes et notifications) et peut les recevoir
 -- sur son téléphone (notifications de l'appli installée). Ré-exécutable sans risque.
 --
@@ -41,7 +42,7 @@ create or replace function public.alerte_admin_seul(p_type text) returns boolean
 $$;
 
 -- ------------------------------------------------------------ Alertes reçues (une ligne par destinataire)
-create table if not exists public.alertes (
+create table if not exists public.alertes_equipe (
   id bigint generated always as identity primary key,
   owner_id uuid not null references auth.users(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -56,18 +57,18 @@ create table if not exists public.alertes (
   push_le timestamptz,
   unique (user_id, cle)
 );
-create index if not exists alertes_user_date on public.alertes (user_id, created_at desc);
-create index if not exists alertes_a_pousser on public.alertes (created_at) where push_le is null;
-alter table public.alertes enable row level security;
-revoke all on public.alertes from anon, authenticated;
-grant select on public.alertes to authenticated;
-grant update (lu_le) on public.alertes to authenticated;
-grant all on public.alertes to service_role;
-drop policy if exists "alertes_lecture" on public.alertes;
-create policy "alertes_lecture" on public.alertes for select to authenticated
+create index if not exists alertes_equipe_user_date on public.alertes_equipe (user_id, created_at desc);
+create index if not exists alertes_equipe_a_pousser on public.alertes_equipe (created_at) where push_le is null;
+alter table public.alertes_equipe enable row level security;
+revoke all on public.alertes_equipe from anon, authenticated;
+grant select on public.alertes_equipe to authenticated;
+grant update (lu_le) on public.alertes_equipe to authenticated;
+grant all on public.alertes_equipe to service_role;
+drop policy if exists "alertes_lecture" on public.alertes_equipe;
+create policy "alertes_lecture" on public.alertes_equipe for select to authenticated
   using (user_id = auth.uid() and public.peut_gerer());
-drop policy if exists "alertes_lues" on public.alertes;
-create policy "alertes_lues" on public.alertes for update to authenticated
+drop policy if exists "alertes_lues" on public.alertes_equipe;
+create policy "alertes_lues" on public.alertes_equipe for update to authenticated
   using (user_id = auth.uid() and public.peut_gerer()) with check (user_id = auth.uid());
 
 -- ------------------------------------------------------------ Téléphones abonnés aux notifications
@@ -159,7 +160,7 @@ begin
   loop
     continue when public.alerte_admin_seul(p_type) and not u.admin;
     continue when not coalesce((select (ap.prefs ->> p_type)::boolean from alertes_prefs ap where ap.user_id = u.uid), public.alerte_defaut(p_type));
-    insert into alertes (owner_id, user_id, type, employee_id, titre, corps, vue, cle)
+    insert into alertes_equipe (owner_id, user_id, type, employee_id, titre, corps, vue, cle)
     values (p_owner, u.uid, p_type, p_employee, left(p_titre, 140), left(coalesce(p_corps, ''), 300), coalesce(p_vue, ''), left(p_cle, 200))
     on conflict (user_id, cle) do nothing;
     if found then n := n + 1; end if;
@@ -382,10 +383,10 @@ begin
   end if;
 
   -- 5. Ménage : les alertes sont gardées 90 jours
-  delete from alertes where created_at < now() - interval '90 days';
+  delete from alertes_equipe where created_at < now() - interval '90 days';
 
   -- Envoi (y compris les notifications restées en attente après une coupure réseau)
-  if n > 0 or exists (select 1 from alertes where push_le is null and created_at > now() - interval '2 hours') then
+  if n > 0 or exists (select 1 from alertes_equipe where push_le is null and created_at > now() - interval '2 hours') then
     perform alertes_pousser();
   end if;
 end $$;

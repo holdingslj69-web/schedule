@@ -95,7 +95,7 @@ Deno.serve(async (req) => {
     if (req.headers.get("x-schedule-secret") !== sys.secret) return rep(403, { erreur: "Accès refusé." });
     const depuis = new Date(Date.now() - 2 * 3600e3).toISOString();
     // Réserve les alertes d'un coup : deux appels simultanés n'envoient jamais la même deux fois
-    const { data: alertes, error } = await admin.from("alertes").update({ push_le: new Date().toISOString() })
+    const { data: alertes, error } = await admin.from("alertes_equipe").update({ push_le: new Date().toISOString() })
       .is("push_le", null).gt("created_at", depuis).select("id, user_id, type, titre, corps, vue");
     if (error) return rep(500, { erreur: error.message });
     if (!alertes?.length) return rep(200, { ok: true, envoyees: 0 });
@@ -105,7 +105,7 @@ Deno.serve(async (req) => {
     // Nombre d'alertes non lues : pastille sur l'icône de l'appli
     const nonLues: Record<string, number> = {};
     for (const u of users) {
-      const { count } = await admin.from("alertes").select("id", { count: "exact", head: true }).eq("user_id", u).is("lu_le", null);
+      const { count } = await admin.from("alertes_equipe").select("id", { count: "exact", head: true }).eq("user_id", u).is("lu_le", null);
       nonLues[u as string] = count ?? 0;
     }
     const liste = alertes.flatMap((a: { id: number; user_id: string; titre: string; corps: string; vue: string }) =>

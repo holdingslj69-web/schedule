@@ -181,13 +181,13 @@ export const db = {
   async retirerPointeuse(id) { check(await sb.from('pointeuses').update({ active: false }).eq('id', id)); },
 
   // ---- Alertes et notifications (gérant, managers, administrateurs : chacun ne voit que les siennes)
-  async alertes() { return check(await sb.from('alertes').select('id,type,employee_id,titre,corps,vue,created_at,lu_le').order('created_at', { ascending: false }).limit(80)); },
+  async alertes() { return check(await sb.from('alertes_equipe').select('id,type,employee_id,titre,corps,vue,created_at,lu_le').order('created_at', { ascending: false }).limit(80)); },
   async nbAlertesNonLues() {
-    const { count, error } = await sb.from('alertes').select('id', { count: 'exact', head: true }).is('lu_le', null);
+    const { count, error } = await sb.from('alertes_equipe').select('id', { count: 'exact', head: true }).is('lu_le', null);
     if (error) throw new Error(traduire(error.message));
     return count || 0;
   },
-  async marquerAlertesLues() { check(await sb.from('alertes').update({ lu_le: new Date().toISOString() }).is('lu_le', null)); },
+  async marquerAlertesLues() { check(await sb.from('alertes_equipe').update({ lu_le: new Date().toISOString() }).is('lu_le', null)); },
   async prefsAlertes() { return check(await sb.from('alertes_prefs').select('prefs').maybeSingle())?.prefs || {}; },
   async savePrefsAlertes(prefs) {
     const { data: { session } } = await sb.auth.getSession();
