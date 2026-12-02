@@ -193,7 +193,42 @@ function grille(emps, jours, analyse, auj) {
   const totalSem = S.shifts.filter(s => s.day >= S.week && s.day <= jours[6]).reduce((t, s) => t + shiftMinutes(s), 0);
   const coutSem = emps.reduce((t, e) => t + (tauxHoraire(e) ? coutEmployeur(brutSemaine(e, analyse[e.id].total), S.reglages.taux_charges) : 0), 0);
   const manquants = emps.filter(e => e.active && !tauxHoraire(e)).length;
-  return h + `<td><strong>${fmtH(totalSem)}</strong>${coutSem ? `<div class="cout" title="Coût employeur estimé de la semaine">≈ ${euros(coutSem)}</div>` : ''}${manquants ? `<div class="muted small">${manquants} salaire(s) non renseigné(s)</div>` : ''}</td></tr></tfoot>`;
+  h += `<td><strong>${fmtH(totalSem)}</strong>${coutSem ? `<div class="cout" title="Coût employeur estimé de la semaine">≈ ${euros(coutSem)}</div>` : ''}${manquants ? `<div class="muted small">${manquants} salaire(s) non renseigné(s)</div>` : ''}</td></tr>`;
+  if (S.admin && coutSem) {
+    const pm = pointMort(emps, jours, analyse);
+    const r = S.reglages;
+    h += `<tr class="point-mort"><th class="emp">Point mort<div class="emp-meta">CA HT à réaliser</div></th>${jours.map(d => `<td>${pm.jours[d] ? `<strong>${euros(pm.jours[d])}</strong><div class="muted">${euros(pm.jours[d] * (1 + (Number(r.tva_moyenne) || 0) / 100))} TTC</div>` : '<span class="muted">fermé</span>'}</td>`).join('')}
+      <td><strong>${euros(pm.semaine)}</strong><div class="muted">${euros(pm.semaine * (1 + (Number(r.tva_moyenne) || 0) / 100))} TTC</div></td></tr>`;
+  }
+  return h + '</tfoot>';
+}
+
+// Point mort : CA HT qui couvre la masse salariale chargée + les charges fixes, compte tenu de la marge sur coûts variables
+function pointMort(emps, jours, analyse) {
+  const r = S.reglages;
+  const marge = 1 - ((Number(r.taux_matiere) || 0) + (Number(r.taux_variables) || 0)) / 100;
+  const minutesJour = d => S.shifts.filter(s => s.day === d && emps.some(e => e.id === s.employee_id)).reduce((t, s) => t + shiftMinutes(s), 0);
+  const ouverts = jours.filter(d => minutesJour(d) > 0 && !S.feriesChomes?.[d]);
+  const coutJour = Object.fromEntries(jours.map(d => [d, 0]));
+  for (const e of emps) {
+    if (!tauxHoraire(e)) continue;
+    const total = analyse[e.id].total;
+    const cout = coutEmployeur(brutSemaine(e, total), r.taux_charges);
+    for (const d of jours) {
+      const m = S.shifts.filter(s => s.employee_id === e.id && s.day === d).reduce((t, s) => t + shiftMinutes(s), 0);
+      // Réparti selon ses heures du jour ; s'il ne travaille pas cette semaine, réparti sur les jours d'ouverture
+      coutJour[d] += total ? cout * m / total : (ouverts.includes(d) ? cout / (ouverts.length || 1) : 0);
+    }
+  }
+  const fixesSemaine = (Number(r.charges_fixes) || 0) * 12 / 52;
+  const res = { jours: {}, semaine: 0 };
+  for (const d of jours) {
+    const fixes = ouverts.includes(d) ? fixesSemaine / ouverts.length : 0;
+    const besoin = coutJour[d] + fixes;
+    res.jours[d] = besoin > 0 && marge > 0 ? besoin / marge : 0;
+    res.semaine += res.jours[d];
+  }
+  return res;
 }
 
 function controles(emps, analyse) {
@@ -1040,6 +1075,16 @@ function vueReglages(v) {
       <p class="muted small">Sert à estimer le coût employeur (salaire brut + charges). Avec la réduction générale de cotisations, il est plus faible près du SMIC et plus élevé au-dessus : demande le taux réel moyen à ton cabinet de paie. Les salaires ne sont visibles que par toi, jamais par l'équipe.</p>
       <label>Valeur d'un repas (avantage en nature HCR, €)<input type="number" id="valeur-repas" min="0" max="20" step="0.01" value="${Number(S.reglages.valeur_repas || 4.25)}"></label>
       <p class="muted small">En HCR, un repas fourni est évalué à 1 minimum garanti (4,25 € au 1er janvier 2026, revalorisé en cours d'année : vérifie la valeur en vigueur). Apprentis : 75 %.</p>
+      <h3 style="margin-top:1rem">Point mort (CA à réaliser)</h3>
+      <div class="row">
+        <label>Autres charges fixes par mois (€)<input type="number" id="charges-fixes" min="0" step="10" value="${Number(S.reglages.charges_fixes || 0)}" placeholder="loyer, énergie, assurances, emprunts…"></label>
+        <label>Coût matière (% du CA HT)<input type="number" id="taux-matiere" min="0" max="90" step="0.5" value="${Number(S.reglages.taux_matiere ?? 30)}"></label>
+      </div>
+      <div class="row">
+        <label>Autres frais variables (% du CA HT)<input type="number" id="taux-variables" min="0" max="50" step="0.5" value="${Number(S.reglages.taux_variables ?? 5)}"></label>
+        <label>TVA moyenne (%)<input type="number" id="tva-moyenne" min="0" max="20" step="0.5" value="${Number(S.reglages.tva_moyenne ?? 10)}"></label>
+      </div>
+      <p class="muted small">Point mort = (masse salariale chargée + charges fixes hors personnel) ÷ (1 − coût matière − frais variables). Les charges fixes comprennent tout ce qui ne dépend pas du CA : loyer, énergie, assurances, abonnements, comptable, remboursements d'emprunt, etc. Les charges salariales sont déjà dans le brut ; on y ajoute les charges patronales. Affiché en bas du planning, par jour et pour la semaine.</p>
       <button class="btn" id="btn-taux">Enregistrer</button></div>
     <div class="card"><h3>Jours fériés chômés</h3>
       <p class="small">Choisis chaque année les jours fériés où l'établissement est fermé, puis préviens l'équipe. Un rappel s'affiche à partir du 15 novembre pour l'année suivante.</p>
@@ -1072,7 +1117,14 @@ function vueReglages(v) {
   $('#btn-retour-pointeuse', v)?.addEventListener('click', async () => { await db.signOut(); location.href = 'pointeuse.html'; });
   $('#btn-stop-pointeuse', v)?.addEventListener('click', () => { localStorage.removeItem('schedule-pointeuse'); toast('Cet appareil n\'est plus une pointeuse. Pense à la retirer de la liste.'); rendre(); });
   $('#btn-taux', v).addEventListener('click', async () => {
-    try { S.reglages = await db.saveReglages({ taux_charges: Number($('#taux-charges', v).value) || 0, valeur_repas: Number($('#valeur-repas', v).value) || 0 }); toast('Réglages enregistrés.'); } catch (e) { toast(e.message); }
+    try {
+      S.reglages = await db.saveReglages({
+        taux_charges: Number($('#taux-charges', v).value) || 0, valeur_repas: Number($('#valeur-repas', v).value) || 0,
+        charges_fixes: Number($('#charges-fixes', v).value) || 0, taux_matiere: Number($('#taux-matiere', v).value) || 0,
+        taux_variables: Number($('#taux-variables', v).value) || 0, tva_moyenne: Number($('#tva-moyenne', v).value) || 0,
+      });
+      toast('Réglages enregistrés.');
+    } catch (e) { toast(e.message); }
   });
 }
 
@@ -1140,13 +1192,14 @@ function imprimer(decompte = false) {
   let h;
   if (!decompte) {
     // Planning de l'équipe seul, pour l'affichage
-    h = `<h1>${esc(CONFIG.etablissement)} · Planning de l'équipe, semaine ${fmtWeek(S.week)}</h1>
-      <p>Horaires collectifs affichés (art. L3171-1 du Code du travail).${S.published ? ` Publié le ${new Date(S.published.published_at).toLocaleDateString('fr-FR')}.` : ''}</p>
-      <table><thead><tr><th>Équipe</th>${jours.map((d, i) => `<th>${JOURS[i]} ${fmtDay(d)}</th>`).join('')}</tr></thead><tbody>`;
+    // Uniquement le tableau : nom, horaires par jour, total d'heures de la semaine
+    h = `<h1>${esc(CONFIG.etablissement)} · Planning semaine ${fmtWeek(S.week)}</h1>
+      <table class="planning-simple"><thead><tr><th>Nom</th>${jours.map((d, i) => `<th>${JOURS[i]}<br>${fmtDay(d)}</th>`).join('')}<th>Total</th></tr></thead><tbody>`;
     for (const e of emps) {
-      h += `<tr><td><strong>${esc(e.first_name)} ${esc(e.last_name || '')}</strong><br>${esc(libellePoste(e))}</td>`;
-      for (const d of jours) h += `<td>${cellule(e, d).join('<br>') || 'Repos'}</td>`;
-      h += '</tr>';
+      const total = jours.reduce((t, d) => t + ligne(e, d).reduce((u, s) => u + shiftMinutes(s), 0), 0);
+      h += `<tr><td><strong>${esc(e.first_name)} ${esc(e.last_name || '')}</strong></td>`;
+      for (const d of jours) h += `<td>${cellule(e, d).join('<br>') || '—'}</td>`;
+      h += `<td><strong>${fmtH(total)}</strong></td></tr>`;
     }
     h += '</tbody></table>';
   } else {
@@ -1174,7 +1227,10 @@ function textePlanning() {
     const qui = emps.map(e => { const c = cellule(e, d); return c.length ? `${e.first_name} ${c.join(' / ')}` : ''; }).filter(Boolean);
     t += `\n${JOURS[i]} ${fmtDay(d)} : ${qui.length ? qui.join(' · ') : 'fermé / personne'}`;
   });
-  t += `\n\nDétail et mises à jour dans l'appli : ${CONFIG.appUrl}`;
+  const { ligne } = lignesPlanning();
+  t += '\n\nTotal de la semaine :';
+  for (const e of emps) t += `\n${e.first_name} : ${fmtH(jours.reduce((s, d) => s + ligne(e, d).reduce((u, x) => u + shiftMinutes(x), 0), 0))}`;
+  t += `\n\nTon planning à jour dans l'appli : ${CONFIG.appUrl}`;
   return { texte: t, emps };
 }
 

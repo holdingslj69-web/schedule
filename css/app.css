@@ -157,7 +157,7 @@ dialog form { padding: 1.2rem; display: grid; gap: .8rem; }
 @media print {
   @page { size: A4 landscape; margin: 10mm; }
   body { background: #fff; }
-  #app, dialog, #toast { display: none !important; }
+  #app, #ecran-app, #ecran-login, dialog, #toast, #menu-logo { display: none !important; }
   #print { display: block; font-size: 10pt; color: #000; }
   #print h1 { font-size: 14pt; margin: 0 0 2mm; }
   #print p { margin: 0 0 3mm; font-size: 9pt; }
@@ -277,3 +277,6 @@ textarea.apercu { width: 100%; font: inherit; font-size: .82rem; border: 1px sol
 .feries-liste { display: grid; gap: .45rem; }
 .feries-liste label.check { align-items: flex-start; background: #fbf8f1; border: 1px solid var(--ligne); border-radius: 10px; padding: .5rem .7rem; }
 .feries-liste input { margin-top: .2rem; }
+.grid tfoot tr.point-mort td, .grid tfoot tr.point-mort th { background: #e8f0e9; color: var(--vert); font-size: .8rem; }
+.grid tfoot tr.point-mort .muted { font-size: .72rem; }
+@media print { #print table.planning-simple td, #print table.planning-simple th { text-align: center; } #print table.planning-simple td:first-child { text-align: left; } }
