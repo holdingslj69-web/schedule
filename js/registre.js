@@ -3,6 +3,7 @@
 import { db } from './data.js';
 import { $, $$, esc, toast, modal } from './ui.js';
 import { today } from './dates.js';
+import { POSITIONS, libelleQualif, positionDe, tauxMinimum, NIVEAUX_HCR, ECHELONS, DIPLOMES, MINIMA_DATE, repereDe, dansFourchette, euroH, EMPLOIS_REPERES } from './hcr.js';
 
 export const CONTRATS_REG = {
   CDI: 'CDI', CDD: 'CDD', CDD_usage: 'CDD d\'usage (extra)', apprentissage: 'Contrat d\'apprentissage',
@@ -11,7 +12,30 @@ export const CONTRATS_REG = {
 const DEPUIS_FICHE = { CDI: 'CDI', CDD: 'CDD', extra: 'CDD_usage', apprenti: 'apprentissage' };
 const NATIONALITES = ['Française', 'Algérienne', 'Allemande', 'Belge', 'Brésilienne', 'Britannique', 'Camerounaise', 'Chinoise', 'Espagnole', 'Ivoirienne',
   'Italienne', 'Malienne', 'Marocaine', 'Philippine', 'Polonaise', 'Portugaise', 'Roumaine', 'Sénégalaise', 'Sri-lankaise', 'Suisse', 'Tunisienne', 'Turque', 'Ukrainienne'];
-const QUALIFS_HCR = ['I', 'II', 'III', 'IV', 'V'].flatMap(n => [1, 2, 3].map(e => `Niveau ${n} échelon ${e}`));
+
+// Liste des 15 positions HCR, groupées par niveau, avec le minimum horaire ; « conseillé » = dans la fourchette du poste
+function optionsQualif(val, emploi) {
+  const rep = repereDe(emploi), cur = positionDe(val);
+  const libre = val && !cur ? `<option value="${esc(val)}" selected>${esc(val)}</option>` : '';
+  const groupes = ['I', 'II', 'III', 'IV', 'V'].map(n => `<optgroup label="Niveau ${n} · ${NIVEAUX_HCR[n].cat}">${POSITIONS.filter(p => p.split('-')[0] === n).map(p =>
+    `<option value="${libelleQualif(p)}" ${cur === p ? 'selected' : ''}>${libelleQualif(p)} · min. ${euroH(tauxMinimum(p))}${rep && dansFourchette(rep, p) ? ' ★' : ''}</option>`).join('')}</optgroup>`).join('');
+  return `<option value="">— Choisir —</option>${libre}${groupes}`;
+}
+// Aide au classement : fourchette du poste, définition du niveau choisi, rappels
+function aideQualif(emploi, val) {
+  const rep = repereDe(emploi), p = positionDe(val), n = p?.split('-')[0];
+  const fourchette = rep
+    ? `<p><strong>${esc(rep.nom)}</strong> : la convention HCR prévoit de <strong>${libelleQualif(rep.min)}</strong> (${euroH(tauxMinimum(rep.min))}) à <strong>${libelleQualif(rep.max)}</strong> (${euroH(tauxMinimum(rep.max))}). Débutant dans le poste : bas de la fourchette ; expérimenté ou avec des responsabilités : plus haut. Les positions conseillées sont marquées ★.</p>
+       ${!p ? `<button type="button" class="btn petit" data-qualif="${libelleQualif(rep.min)}">Mettre le minimum du poste (${libelleQualif(rep.min)})</button>` : ''}`
+    : `<p>${emploi ? 'Ce poste n\'a pas de fourchette dans la convention' : 'Indique d\'abord l\'emploi'} : choisis le niveau d'après les missions réellement exercées (définitions ci-dessous).</p>`;
+  const choix = p ? `<p class="${rep && !dansFourchette(rep, p) ? 'alerte' : ''}"><strong>${libelleQualif(p)} · ${NIVEAUX_HCR[n].cat}</strong> : ${NIVEAUX_HCR[n].def} Minimum : ${euroH(tauxMinimum(p))} brut.${rep && !dansFourchette(rep, p) ? ' Attention : en dehors de la fourchette prévue pour ce poste, vérifie que les missions réelles le justifient.' : ''}</p>` : '';
+  return `${fourchette}${choix}
+    <details><summary>Comment choisir ?</summary>
+      <ul>${Object.entries(NIVEAUX_HCR).map(([k, x]) => `<li><strong>Niveau ${k} (${x.cat})</strong> : ${x.def}</li>`).join('')}</ul>
+      <p>${ECHELONS}</p><p>${DIPLOMES}</p>
+      <p>Le classement dépend des missions réellement exercées, pas de l'intitulé. Minima de la convention au ${MINIMA_DATE} ; le salaire ne peut jamais être inférieur au SMIC.</p>
+    </details>`;
+}
 export const NET_ENTREPRISES_DPAE = 'https://www.net-entreprises.fr/declaration/dpae/';
 
 const dateFr = d => d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR') : '';
@@ -114,9 +138,10 @@ export async function ouvrirFicheRegistre(r, { titre, nouveau = false } = {}) {
         <label>Fin du stage<input type="date" name="date_fin_prevue" value="${esc(r.date_fin_prevue || '')}"></label></div>
       <div class="row"><label>Tuteur<input name="tuteur" maxlength="120" value="${esc(r.tuteur)}"></label>
         <label>Lieu de présence<input name="lieu_presence" maxlength="120" value="${esc(r.lieu_presence)}"></label></div>` : `
-      <div class="row"><label>Emploi<input name="emploi" maxlength="80" value="${esc(r.emploi)}" placeholder="ex. Serveur"></label>
-        <label>Qualification (grille HCR)<input name="qualification" list="dl-qualif" maxlength="80" value="${esc(r.qualification)}"></label></div>
-      <datalist id="dl-qualif">${QUALIFS_HCR.map(q => `<option value="${q}">`).join('')}</datalist>
+      <div class="row"><label>Emploi<input name="emploi" list="dl-emplois" maxlength="80" value="${esc(r.emploi)}" placeholder="ex. Serveur"></label>
+        <label>Qualification (grille HCR)<select name="qualification">${optionsQualif(r.qualification, r.emploi)}</select></label></div>
+      <div class="aide-hcr" id="aide-hcr"></div>
+      <datalist id="dl-emplois">${EMPLOIS_REPERES.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       <div class="row"><label>Contrat<select name="type_contrat">${opt(Object.fromEntries(Object.entries(CONTRATS_REG).filter(([k]) => k !== 'stage')), r.type_contrat)}</select></label>
         <label class="check"><input type="checkbox" name="temps_partiel" ${r.temps_partiel ? 'checked' : ''}> Temps partiel</label></div>
       <div class="row"><label>Date d'entrée *<input type="date" name="date_entree" required value="${esc(r.date_entree || today())}"></label>
@@ -141,6 +166,15 @@ export async function ouvrirFicheRegistre(r, { titre, nouveau = false } = {}) {
     onOpen: f => {
       if (stage) return;
       $('#btn-accuse', f)?.addEventListener('click', () => telechargerAccuse(r));
+      // Aide au classement HCR, mise à jour quand l'emploi ou la qualification change
+      const aide = $('#aide-hcr', f);
+      const majAide = () => {
+        aide.innerHTML = aideQualif(f.emploi.value, f.qualification.value);
+        $('[data-qualif]', aide)?.addEventListener('click', ev => { f.qualification.value = ev.target.dataset.qualif; majAide(); });
+      };
+      f.emploi.addEventListener('change', () => { const v = f.qualification.value; f.qualification.innerHTML = optionsQualif(v, f.emploi.value); majAide(); });
+      f.qualification.addEventListener('change', majAide);
+      majAide();
       const majTitre = () => { const on = f.etranger.checked; $('#bloc-titre', f).hidden = !on; $('#info-titre', f).hidden = !on; };
       f.etranger.addEventListener('change', majTitre); majTitre();
       const majFin = () => { $('#lbl-fin', f).hidden = !['CDD', 'CDD_usage', 'apprentissage', 'professionnalisation'].includes(f.type_contrat.value); };

@@ -1,6 +1,6 @@
 // Cache de l'interface pour un chargement rapide ; les données passent toujours par le réseau.
-const CACHE = 'schedule-v23';
-const FICHIERS = ['./', 'index.html', 'pointeuse.html', 'css/pointeuse.css', 'js/pointeuse.js', 'css/app.css', 'js/app.js', 'js/gerant.js', 'js/salarie.js', 'js/ui.js', 'js/cout.js', 'js/compteurs.js', 'js/pauses.js', 'js/registre.js', 'js/data.js', 'js/dates.js', 'js/rules.js', 'js/config.js', 'js/vendor/supabase.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
+const CACHE = 'schedule-v24';
+const FICHIERS = ['./', 'index.html', 'pointeuse.html', 'css/pointeuse.css', 'js/pointeuse.js', 'css/app.css', 'js/app.js', 'js/gerant.js', 'js/salarie.js', 'js/ui.js', 'js/cout.js', 'js/compteurs.js', 'js/pauses.js', 'js/registre.js', 'js/hcr.js', 'js/data.js', 'js/dates.js', 'js/rules.js', 'js/config.js', 'js/vendor/supabase.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

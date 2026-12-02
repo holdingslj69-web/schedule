@@ -413,3 +413,11 @@ input[type=checkbox], input[type=radio] { -webkit-appearance: auto; appearance: 
   .dlg-actions .spacer, .dlg-actions > span:empty { display: none; }
   .dlg-actions .btn { flex: 1 1 auto; }
 }
+
+/* Aide au classement HCR */
+.aide-hcr { background: #f3eee2; border-radius: 10px; padding: .65rem .8rem; font-size: .86rem; color: var(--encre); display: grid; gap: .45rem; }
+.aide-hcr p { margin: 0; }
+.aide-hcr .alerte { padding: .45rem .6rem; }
+.aide-hcr details summary { cursor: pointer; color: var(--vert-2); font-weight: 600; }
+.aide-hcr details ul { margin: .4rem 0; padding-left: 1.1rem; display: grid; gap: .3rem; }
+.aide-hcr details p { margin: .3rem 0 0; color: var(--gris); font-size: .82rem; }
