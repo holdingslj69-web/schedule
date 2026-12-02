@@ -331,3 +331,9 @@ textarea.apercu { width: 100%; font: inherit; font-size: .82rem; border: 1px sol
 #print table.pp tr.g-direction td:not(.pp-total) { background: #f3f1f8; }
 #print .pp-legende { font-size: 8pt; color: #6b6a63; margin-top: 2.5mm; }
 #print, #print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+/* Afficher / masquer le mot de passe */
+.mdp-boite { position: relative; display: block; }
+.mdp-boite input { padding-right: 2.8rem; }
+.mdp-oeil { position: absolute; right: .25rem; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: .4rem; color: var(--gris); cursor: pointer; line-height: 0; min-height: 0; box-shadow: none; }
+.mdp-oeil:hover, .mdp-oeil:focus-visible { color: var(--encre); }

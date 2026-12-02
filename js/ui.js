@@ -100,3 +100,26 @@ export async function confirmer(titre, texte, labelOk = 'Confirmer', danger = fa
 }
 
 export function chargement(el, on) { el.classList.toggle('chargement', on); }
+
+// Petit bouton « œil » pour afficher / masquer un mot de passe ou un code en cours de saisie
+const OEIL = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const OEIL_BARRE = OEIL.replace('</svg>', '<path d="M3 3l18 18" stroke="currentColor" stroke-width="2"/></svg>');
+export function boutonsMotDePasse(racine = document) {
+  racine.querySelectorAll('input[type=password]:not([data-oeil])').forEach(inp => {
+    inp.dataset.oeil = '1';
+    const boite = document.createElement('span');
+    boite.className = 'mdp-boite';
+    inp.replaceWith(boite);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'mdp-oeil'; b.innerHTML = OEIL;
+    b.setAttribute('aria-label', 'Afficher le mot de passe');
+    b.addEventListener('click', () => {
+      const visible = inp.type === 'password';
+      inp.type = visible ? 'text' : 'password';
+      b.innerHTML = visible ? OEIL_BARRE : OEIL;
+      b.setAttribute('aria-label', visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
+      inp.focus();
+    });
+    boite.append(inp, b);
+  });
+}

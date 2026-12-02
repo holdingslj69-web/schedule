@@ -1,7 +1,7 @@
 // Démarrage : connexion, première connexion des salariés, puis espace gérant ou salarié.
 import { CONFIG } from './config.js';
 import { db } from './data.js';
-import { $, $$, toast, modal } from './ui.js';
+import { $, $$, toast, modal, boutonsMotDePasse } from './ui.js';
 
 let espace = null;
 
@@ -171,3 +171,7 @@ export async function changerMdp() {
 
 // Un lien d'invitation ouvert sur un appareil déjà connecté affiche d'abord l'écran d'activation
 if (invitation) afficher(false); else demarrer();
+
+// Bouton « œil » sur tous les champs mot de passe, y compris ceux des fenêtres ouvertes plus tard
+boutonsMotDePasse();
+new MutationObserver(() => boutonsMotDePasse()).observe(document.body, { childList: true, subtree: true });
