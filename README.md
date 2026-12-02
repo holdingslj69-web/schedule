@@ -4,14 +4,16 @@ Planning du personnel des Petits Potins : appli web installable (PWA), 100 % gra
 
 **Espace gérant** : planning de la semaine (coupures, créneaux rapides, copie de semaine), contrôles Code du travail + convention HCR, publication, demandes d'absence à valider, équipe et accès des salariés, pointages et récap mensuel pour la paie (export CSV), impression des horaires et de la feuille de décompte.
 
-**Espace salarié** : planning publié (le sien et celui de l'équipe), ajout à l'agenda, pointage arrivée/départ, demandes (congés payés, jour off, soirée off, indisponibilité), solde de congés, changement de mot de passe.
+**Espace salarié** : planning publié (le sien et celui de l'équipe), ajout à l'agenda, demandes ouvertes par l'administrateur + absences de droit, justificatifs, compteurs (CP…), code PIN de pointage, changement de mot de passe.
+
+**Pointeuse** (`pointeuse.html`) : le pointage se fait uniquement sur la tablette de l'établissement, avec le code PIN du salarié.
 
 ## Comptes
 Le gérant crée un identifiant pour chaque salarié et génère un code (valable 7 jours). Le salarié choisit son mot de passe à la première connexion. Mot de passe oublié : nouveau code.
 
 ## Hébergement (gratuit)
 - Fichiers : GitHub Pages.
-- Données : Supabase (offre gratuite, région Paris). `supabase/schema.sql` puis `supabase/v2.sql`.
+- Données : Supabase (offre gratuite, région Paris). `supabase/schema.sql` puis `supabase/v2.sql` à `v10.sql`, dans l'ordre.
 - Fonction serveur `supabase/functions/compte-salarie` (activation des comptes) : à déployer avec « Verify JWT » désactivé.
 - Paramètres : `js/config.js`.
 
