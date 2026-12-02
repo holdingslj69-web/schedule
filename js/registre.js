@@ -129,7 +129,9 @@ export async function ouvrirFicheRegistre(r, { titre, nouveau = false } = {}) {
       ${stage ? '' : `
       <h4 class="sous-titre">Déclaration préalable à l'embauche (DPAE)</h4>
       <div class="row"><label>Envoyée le<input type="date" name="dpae_date" value="${esc(r.dpae_date || '')}"></label>
-        <label>N° d'accusé de réception<input name="dpae_reference" maxlength="60" value="${esc(r.dpae_reference)}"></label></div>`}
+        <label>N° d'accusé de réception<input name="dpae_reference" maxlength="60" value="${esc(r.dpae_reference)}"></label></div>
+      ${r.dpae_fichier ? '<button type="button" class="btn" id="btn-accuse">📄 Télécharger l\'accusé de réception</button>' : ''}
+      ${CHAMP_FICHIER.replace('Accusé de réception', r.dpae_fichier ? 'Remplacer l\'accusé de réception' : 'Accusé de réception')}`}
       <p class="muted small">Les mentions du registre ne s'effacent jamais : toute modification est conservée dans l'historique, comme l'exige le Code du travail. Ces informations sont visibles des seuls administrateurs.</p>`,
     actions: [
       { spacer: true }, { label: 'Annuler', value: 'cancel', submit: false },
@@ -138,6 +140,7 @@ export async function ouvrirFicheRegistre(r, { titre, nouveau = false } = {}) {
     ],
     onOpen: f => {
       if (stage) return;
+      $('#btn-accuse', f)?.addEventListener('click', () => telechargerAccuse(r));
       const majTitre = () => { const on = f.etranger.checked; $('#bloc-titre', f).hidden = !on; $('#info-titre', f).hidden = !on; };
       f.etranger.addEventListener('change', majTitre); majTitre();
       const majFin = () => { $('#lbl-fin', f).hidden = !['CDD', 'CDD_usage', 'apprentissage', 'professionnalisation'].includes(f.type_contrat.value); };
@@ -175,9 +178,31 @@ export async function ouvrirFicheRegistre(r, { titre, nouveau = false } = {}) {
   let saved;
   try { saved = await db.saveRegistre({ ...r, ...lireForm() }); }
   catch (err) { toast(err.message); return null; }
+  try { saved = await joindreAccuse(saved, f); }
+  catch (err) { toast(`Fiche enregistrée, mais l'accusé n'a pas pu être envoyé : ${err.message}`); return saved; }
   toast('Fiche du registre enregistrée.');
   if (action === 'dpae') return (await assistantDpae(saved, { dejaOuvert: true })) || saved;
   return saved;
+}
+
+// Télécharge l'accusé de réception de la DPAE enregistré dans la base
+export async function telechargerAccuse(r) {
+  if (!r?.dpae_fichier) return toast('Aucun accusé de réception enregistré.');
+  // Onglet ouvert tout de suite (pendant le clic) pour ne pas être bloqué, puis dirigé vers le lien sécurisé
+  const onglet = window.open('', '_blank');
+  try {
+    const ext = r.dpae_fichier.split('.').pop();
+    const nom = `DPAE-${r.nom}-${r.prenoms}-${r.date_entree}.${ext}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9.-]+/g, '_');
+    const lien = await db.lienAccuseDpae(r.dpae_fichier, nom);
+    if (onglet) onglet.location.href = lien; else location.assign(lien);
+  } catch (err) { onglet?.close(); toast(err.message); }
+}
+const CHAMP_FICHIER = '<label>Accusé de réception (PDF ou photo, 5 Mo max.)<input type="file" name="dpae_doc" accept="application/pdf,image/*"></label>';
+async function joindreAccuse(r, f) {
+  const fichier = f.dpae_doc?.files?.[0];
+  if (!fichier || !r.id) return r;
+  const chemin = await db.envoyerAccuseDpae(r.id, fichier);
+  return db.saveRegistre({ ...r, dpae_fichier: chemin });
 }
 
 // ---------------------------------------------------------------- Assistant DPAE
@@ -223,6 +248,8 @@ export async function assistantDpae(r, { dejaOuvert = false } = {}) {
       <h4 class="sous-titre">Après l'envoi</h4>
       <div class="row"><label>Envoyée le<input type="date" name="dpae_date" value="${esc(r.dpae_date || today())}"></label>
         <label>N° d'accusé de réception<input name="dpae_reference" maxlength="60" value="${esc(r.dpae_reference)}"></label></div>
+      ${CHAMP_FICHIER}
+      <p class="muted small">Enregistre l'accusé de réception (PDF) reçu de net-entreprises.fr : il reste dans l'appli, prêt à être téléchargé en cas de contrôle.</p>
       <p class="muted small">Un extra embauché plusieurs fois doit être déclaré à chaque embauche. Une DPAE oubliée expose à une pénalité et peut être qualifiée de travail dissimulé.</p>`,
     actions: [{ spacer: true }, { label: 'Plus tard', value: 'cancel', submit: false }, { label: 'DPAE envoyée', value: 'ok', cls: 'primary' }],
     onOpen: f => $$('[data-copie]', f).forEach(b => b.addEventListener('click', async () => {
@@ -232,8 +259,9 @@ export async function assistantDpae(r, { dejaOuvert = false } = {}) {
   });
   if (action !== 'ok') return null;
   try {
-    const saved = await db.saveRegistre({ ...r, dpae_date: form.dpae_date.value || today(), dpae_reference: form.dpae_reference.value.trim() });
-    toast('DPAE notée dans le registre.');
+    let saved = await db.saveRegistre({ ...r, dpae_date: form.dpae_date.value || today(), dpae_reference: form.dpae_reference.value.trim() });
+    saved = await joindreAccuse(saved, form);
+    toast(saved.dpae_fichier ? 'DPAE et accusé de réception enregistrés.' : 'DPAE notée dans le registre.');
     return saved;
   } catch (err) { toast(err.message); return null; }
 }
@@ -275,6 +303,7 @@ export async function vueRegistre(v, employes) {
     const m = manquantsRegistre(r);
     if (m.length) alertes.push(`${esc(r.prenoms)} ${esc(r.nom.toUpperCase())} : il manque ${esc(m.join(', '))}.`);
     if (r.categorie !== 'stagiaire' && !r.dpae_date && !r.date_sortie) alertes.push(`${esc(r.prenoms)} ${esc(r.nom.toUpperCase())} : DPAE non notée. <button class="btn petit" data-dpae="${r.id}">Préparer la DPAE</button>`);
+    if (r.categorie !== 'stagiaire' && r.dpae_date && !r.dpae_fichier && !r.date_sortie) alertes.push(`${esc(r.prenoms)} ${esc(r.nom.toUpperCase())} : DPAE faite, accusé de réception non joint. <button class="btn petit" data-joindre="${r.id}">Joindre</button>`);
     if (r.titre_expiration && !r.date_sortie && r.titre_expiration <= dans60) alertes.push(`${esc(r.prenoms)} ${esc(r.nom.toUpperCase())} : titre de travail ${r.titre_expiration < auj ? '<strong>expiré</strong>' : 'qui expire'} le ${dateFr(r.titre_expiration)}.`);
     const e = r.employee_id && employes.find(x => x.id === r.employee_id);
     if (e && !e.active && !r.date_sortie) alertes.push(`${esc(r.prenoms)} ${esc(r.nom.toUpperCase())} est inactif : indique sa date de sortie.`);
@@ -284,7 +313,7 @@ export async function vueRegistre(v, employes) {
       <td>${esc(r.emploi)}<br><span class="muted small">${esc(r.qualification)}</span></td><td>${dateFr(r.date_entree)}</td><td>${dateFr(r.date_sortie)}</td>
       <td class="small">${mentions(r).map(esc).join('<br>')}</td>
       <td class="small">${r.titre_type ? `${esc(r.titre_type)}<br>n° ${esc(r.titre_numero)}` : ''}</td>
-      <td class="small">${r.dpae_date ? `✓ ${dateFr(r.dpae_date)}` : '<span class="erreur">à faire</span>'}</td></tr>`;
+      <td class="small">${r.dpae_date ? `✓ ${dateFr(r.dpae_date)}${r.dpae_fichier ? `<br><button class="btn petit" data-accuse="${r.id}">📄 Accusé</button>` : ''}` : '<span class="erreur">à faire</span>'}</td></tr>`;
   v.innerHTML = `
     <div class="vue-head"><h2>Registre du personnel</h2>
       <div class="boutons"><button class="btn" id="btn-employeur">🏢 Employeur</button><button class="btn" id="btn-stagiaire">+ Stagiaire</button>
@@ -298,6 +327,8 @@ export async function vueRegistre(v, employes) {
     <p class="muted small">Inscriptions par ordre d'embauche, jamais effacées. Les mentions sont conservées 5 ans après le départ (art. R1221-26). Le registre doit pouvoir être présenté à l'inspection du travail et aux représentants du personnel. Touche une ligne pour la compléter ou la corriger : l'ancienne version reste dans l'historique imprimé en annexe. Le n° de sécurité sociale n'apparaît jamais sur l'impression.</p>`;
 
   const recharger = () => vueRegistre(v, employes);
+  $$('[data-accuse]', v).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); telechargerAccuse(lignes.find(r => r.id === b.dataset.accuse)); }));
+  $$('[data-joindre]', v).forEach(b => b.addEventListener('click', async () => { if (await assistantDpae(lignes.find(r => r.id === b.dataset.joindre))) recharger(); }));
   $$('[data-ligne]', v).forEach(tr => tr.addEventListener('click', async () => { if (await ouvrirFicheRegistre(lignes.find(r => r.id === tr.dataset.ligne))) recharger(); }));
   $$('[data-inscrire]', v).forEach(b => b.addEventListener('click', async () => { if (await ouvrirFicheAdmin(employes.find(e => e.id === b.dataset.inscrire), { nouveau: true })) recharger(); }));
   $$('[data-dpae]', v).forEach(b => b.addEventListener('click', async () => { ouvrirNetEntreprises(); if (await assistantDpae(lignes.find(r => r.id === b.dataset.dpae), { dejaOuvert: true })) recharger(); }));
@@ -312,7 +343,7 @@ function exporterCsv(lignes) {
     ['Nationalité', r => r.nationalite], ['Date de naissance', r => dateFr(r.date_naissance)], ['Sexe', r => r.sexe], ['Emploi', r => r.emploi], ['Qualification', r => r.qualification],
     ['Contrat', r => CONTRATS_REG[r.type_contrat]], ['Mentions', r => mentions(r).join(' / ')], ['Entrée', r => dateFr(r.date_entree)], ['Fin prévue', r => dateFr(r.date_fin_prevue)], ['Sortie', r => dateFr(r.date_sortie)],
     ['Titre de travail', r => r.titre_type], ['N° du titre', r => r.titre_numero], ['Autorisation', r => dateFr(r.autorisation_date)], ['Tuteur', r => r.tuteur], ['Lieu de présence', r => r.lieu_presence],
-    ['DPAE envoyée le', r => dateFr(r.dpae_date)], ['N° accusé DPAE', r => r.dpae_reference]];
+    ['DPAE envoyée le', r => dateFr(r.dpae_date)], ['N° accusé DPAE', r => r.dpae_reference], ['Accusé DPAE joint', r => r.dpae_fichier ? 'oui' : 'non']];
   const q = x => `"${String(x ?? '').replace(/"/g, '""')}"`;
   const parCat = c => lignes.filter(r => (r.categorie === 'stagiaire') === c);
   const rows = [...parCat(false), ...parCat(true)].map(r => cols.map(([, f]) => q(f(r, (r.categorie === 'stagiaire' ? parCat(true) : parCat(false)).indexOf(r)))).join(';'));

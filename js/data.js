@@ -116,6 +116,15 @@ export const db = {
     const { id, owner_id, created_at, updated_at, ...champs } = r;
     return check(id ? await sb.from('registre').update(champs).eq('id', id).select().single() : await sb.from('registre').insert(champs).select().single());
   },
+  // Accusé de réception de la DPAE : stockage privé, administrateurs uniquement, jamais supprimé
+  async envoyerAccuseDpae(registreId, fichier) {
+    if (fichier.size > 5 * 1024 * 1024) throw new Error('Fichier trop lourd (5 Mo maximum).');
+    const ext = (fichier.name.split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5);
+    const chemin = `${registreId}/dpae-${Date.now()}.${ext}`;
+    check(await sb.storage.from('registre').upload(chemin, fichier, { contentType: fichier.type || undefined, upsert: false }));
+    return chemin;
+  },
+  async lienAccuseDpae(chemin, nom) { return check(await sb.storage.from('registre').createSignedUrl(chemin, 300, { download: nom || true })).signedUrl; },
   async historiqueRegistre() { return check(await sb.from('registre_historique').select('*').order('modifie_le', { ascending: false }).limit(2000)); },
 
   // ---- Gérant : planning
