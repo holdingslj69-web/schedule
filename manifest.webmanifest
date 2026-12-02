@@ -1,6 +1,7 @@
 {
   "name": "Schedule · Planning d'équipe",
   "short_name": "Schedule",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

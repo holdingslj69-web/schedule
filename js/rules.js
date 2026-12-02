@@ -15,13 +15,14 @@ export const REGLES = {
 };
 
 const DAY = 24 * 60;
+export const LIBELLE_ABS = { conges: 'congé payé', repos: 'jour off', soiree: 'soirée off', indispo: 'indisponibilité', autre: 'absence' };
 
 function dayStartAbs(iso) {
   return Math.round(fromISO(iso).getTime() / 60000);
 }
 
 // shiftsEmp : tous les créneaux chargés de ce salarié (plusieurs semaines possibles)
-export function controlerSemaine(emp, shiftsEmp, monday) {
+export function controlerSemaine(emp, shiftsEmp, monday, absences = []) {
   const issues = [];
   const mineur = !!emp.is_minor;
   const jours = weekDays(monday);
@@ -36,6 +37,27 @@ export function controlerSemaine(emp, shiftsEmp, monday) {
   const maxJour = mineur ? REGLES.mineur.maxJour : (emp.role === 'cuisine' ? REGLES.maxJourCuisine : REGLES.maxJourAutres);
   for (const [day, min] of Object.entries(parJour)) {
     if (min > maxJour) add('error', `${fmtDayLong(day)} : ${fmtH(min)} de travail, maximum ${fmtH(maxJour)} par jour${mineur ? ' pour un mineur' : ''}.`, day);
+  }
+
+  // --- Amplitude (coupures) : 13 h maximum entre le début et la fin de la journée (11 h de repos obligatoires)
+  for (const day of Object.keys(parJour)) {
+    const duJour = semaine.filter(s => s.day === day).map(shiftSpan);
+    const amp = Math.max(...duJour.map(x => x.end)) - Math.min(...duJour.map(x => x.start));
+    const ampMax = mineur ? 12 * 60 : 13 * 60;
+    if (duJour.length > 1 && amp > ampMax) add('error', `${fmtDayLong(day)} : amplitude de ${fmtH(amp)} entre le début et la fin de la journée (maximum ${fmtH(ampMax)}).`, day);
+  }
+
+  // --- Absences validées
+  for (const a of absences) {
+    for (const s of semaine) {
+      if (s.day < a.date_from || s.day > a.date_to) continue;
+      if (a.type === 'soiree') {
+        const { end } = shiftSpan(s);
+        if (end > dayStartAbs(s.day) + 18 * 60) add('error', `${fmtDayLong(s.day)} : soirée off accordée, le créneau finit après 18 h.`, s.day);
+      } else {
+        add('error', `${fmtDayLong(s.day)} : ${LIBELLE_ABS[a.type] || 'absence'} accordé(e), aucun créneau ne devrait être prévu.`, s.day);
+      }
+    }
   }
 
   // --- Pauses

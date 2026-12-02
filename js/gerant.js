@@ -1,0 +1,722 @@
+// Espace gérant : planning, demandes, équipe, heures, réglages.
+import { CONFIG } from './config.js';
+import { db } from './data.js';
+import { controlerSemaine, niveauMax, LIBELLE_ABS } from './rules.js';
+import { onglets, badge, deconnexion, changerMdp } from './app.js';
+import { $, $$, esc, toast, modal, confirmer, POSTES, CONTRATS, TYPES_DEMANDE, STATUTS } from './ui.js';
+import {
+  JOURS, JOURS_COURTS, addDays, mondayOf, today, weekDays, fmtDay, fmtDayLong, fmtWeek,
+  fmtH, fmtHeure, shiftMinutes, shiftSpan, fromISO, toISO,
+} from './dates.js';
+
+const S = {
+  user: null,
+  week: mondayOf(today()),
+  employees: [],
+  shifts: [],
+  published: null,
+  absences: [],    // demandes acceptées qui touchent la période chargée
+  enAttente: [],
+  vue: 'planning',
+};
+
+export async function lancer(user) {
+  S.user = user;
+  $('#titre-app').textContent = 'Schedule';
+  onglets([
+    { id: 'planning', icone: '📅', label: 'Planning' },
+    { id: 'demandes', icone: '📨', label: 'Demandes' },
+    { id: 'equipe', icone: '👥', label: 'Équipe' },
+    { id: 'heures', icone: '⏱️', label: 'Heures' },
+    { id: 'reglages', icone: '⚙️', label: 'Réglages' },
+  ], vue => { S.vue = vue; rendre(); });
+  rafraichirBadge();
+  // Mise à jour des demandes quand on revient sur l'appli
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') rafraichirBadge(); });
+}
+
+async function rafraichirBadge() {
+  try { S.enAttente = await db.requestsEnAttente(); badge('demandes', S.enAttente.length); } catch { /* hors ligne */ }
+}
+
+async function rendre() {
+  const v = $('#vue');
+  try {
+    if (S.vue === 'planning') { await chargerPlanning(); vuePlanning(v); }
+    if (S.vue === 'demandes') await vueDemandes(v);
+    if (S.vue === 'equipe') { S.employees = await db.employees(); vueEquipe(v); }
+    if (S.vue === 'heures') await vueHeures(v);
+    if (S.vue === 'reglages') vueReglages(v);
+  } catch (e) { v.innerHTML = `<p class="erreur">Erreur : ${esc(e.message)}</p>`; }
+}
+
+const actifs = () => S.employees.filter(e => e.active);
+const nomCourt = e => `${e.first_name}${e.last_name ? ` ${e.last_name[0]}.` : ''}`;
+const empById = id => S.employees.find(e => e.id === id);
+
+// ================================================================ PLANNING
+async function chargerPlanning() {
+  const from = addDays(S.week, -84), to = addDays(S.week, 13);
+  const [emps, shifts, pubs, abs] = await Promise.all([
+    db.employees(), db.shifts(from, to), db.published(S.week, S.week), db.requests(addDays(S.week, -7), addDays(S.week, 13)),
+  ]);
+  S.employees = emps; S.shifts = shifts; S.published = pubs[0] || null;
+  S.absences = abs.filter(r => r.status === 'acceptee');
+  S.demandesSemaine = abs.filter(r => r.status === 'attente');
+}
+
+function analyser() {
+  const res = {};
+  for (const e of S.employees) {
+    res[e.id] = controlerSemaine(e, S.shifts.filter(s => s.employee_id === e.id), S.week, S.absences.filter(a => a.employee_id === e.id));
+  }
+  return res;
+}
+
+function vuePlanning(v) {
+  const jours = weekDays(S.week), fin = jours[6], auj = today();
+  const emps = S.employees.filter(e => e.active || S.shifts.some(s => s.employee_id === e.id && s.day >= S.week && s.day <= fin));
+  const analyse = analyser();
+  const pub = S.published;
+  v.innerHTML = `
+    <div class="weekbar">
+      <button class="icon-btn" data-nav="-7" aria-label="Semaine précédente">‹</button>
+      <div class="weektitle"><strong>Semaine ${fmtWeek(S.week)}</strong>
+        <span class="statut ${pub ? 'publie' : 'brouillon'}">${pub ? `Publiée le ${new Date(pub.published_at).toLocaleDateString('fr-FR')} à ${new Date(pub.published_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : 'Brouillon : pas encore visible par l\'équipe'}</span></div>
+      <button class="icon-btn" data-nav="7" aria-label="Semaine suivante">›</button>
+    </div>
+    <div class="actions">
+      <button class="btn" data-act="auj">Cette semaine</button>
+      <button class="btn" data-act="copier">Copier la semaine précédente</button>
+      <button class="btn" data-act="imprimer">Imprimer / affichage</button>
+      <button class="btn primary" data-act="publier">${pub ? 'Republier' : 'Publier'}</button>
+    </div>
+    ${pub ? '<div class="note">Semaine publiée : tes modifications sont visibles tout de suite par l\'équipe. Préviens les salariés concernés de tout changement et respecte les délais de prévenance (7 jours ouvrés pour un temps partiel, sauf accord prévoyant moins).</div>' : ''}
+    ${S.demandesSemaine?.length ? `<div class="note info-note">📨 ${S.demandesSemaine.length} demande(s) en attente sur cette période, <a href="#" data-act="voir-demandes">les traiter</a>.</div>` : ''}
+    <div class="grid-wrap"><table class="grid">${emps.length ? grille(emps, jours, analyse, auj) : '<tbody><tr><td class="vide">Commence par ajouter ton équipe dans l\'onglet <strong>Équipe</strong>.</td></tr></tbody>'}</table></div>
+    <p class="muted small aide">Touche une case pour ajouter un créneau ou une coupure, ou poser une absence.</p>
+    <div class="controles">${controles(emps, analyse)}</div>`;
+
+  $$('[data-nav]', v).forEach(b => b.addEventListener('click', () => { S.week = addDays(S.week, Number(b.dataset.nav)); rendre(); }));
+  $('[data-act=auj]', v).addEventListener('click', () => { S.week = mondayOf(today()); rendre(); });
+  $('[data-act=copier]', v).addEventListener('click', copierSemaine);
+  $('[data-act=imprimer]', v).addEventListener('click', imprimer);
+  $('[data-act=publier]', v).addEventListener('click', publier);
+  $('[data-act=voir-demandes]', v)?.addEventListener('click', ev => { ev.preventDefault(); $('#tabs button[data-vue=demandes]').click(); });
+  $$('td.cell', v).forEach(td => td.addEventListener('click', ev => {
+    const chip = ev.target.closest('.chip');
+    if (chip) return ouvrirShift(S.shifts.find(s => s.id === chip.dataset.shift));
+    const abs = ev.target.closest('.abs');
+    if (abs) return ouvrirAbsenceExistante(abs.dataset.req);
+    ouvrirShift({ employee_id: td.dataset.emp, day: td.dataset.day });
+  }));
+}
+
+function absencesDu(empId, day) {
+  return S.absences.filter(a => a.employee_id === empId && day >= a.date_from && day <= a.date_to);
+}
+
+function grille(emps, jours, analyse, auj) {
+  let h = '<thead><tr><th class="emp">Équipe</th>';
+  jours.forEach((d, i) => { h += `<th class="${d === auj ? 'today' : ''}">${JOURS_COURTS[i]}<br>${fmtDay(d)}</th>`; });
+  h += '<th>Total</th></tr></thead><tbody>';
+  for (const e of emps) {
+    const a = analyse[e.id];
+    h += `<tr><th class="emp"><div class="emp-nom"><span class="pastille" style="background:${esc(e.color)}"></span>${esc(nomCourt(e))}</div><div class="emp-meta">${POSTES[e.role] || ''} · ${CONTRATS[e.contract] || e.contract}${e.contract !== 'extra' && e.weekly_hours ? ` ${Number(e.weekly_hours)}h` : ''}${e.is_minor ? ' · mineur' : ''}</div></th>`;
+    for (const d of jours) {
+      const sh = S.shifts.filter(s => s.employee_id === e.id && s.day === d).sort((x, y) => shiftSpan(x).start - shiftSpan(y).start);
+      const abs = absencesDu(e.id, d);
+      const attente = (S.demandesSemaine || []).filter(r => r.employee_id === e.id && d >= r.date_from && d <= r.date_to);
+      const niv = niveauMax(a.issues.filter(i => i.day === d));
+      h += `<td class="cell ${niv === 'error' ? 'err' : niv === 'warn' ? 'warn' : ''} ${abs.some(x => x.type !== 'soiree') ? 'absent' : ''}" data-emp="${e.id}" data-day="${d}">`;
+      for (const x of abs) h += `<span class="abs" data-req="${x.id}">${TYPES_DEMANDE[x.type].icone} ${TYPES_DEMANDE[x.type].court}</span>`;
+      for (const x of attente) h += `<span class="abs attente" title="Demande en attente">⏳ ${TYPES_DEMANDE[x.type].court} ?</span>`;
+      for (const s of sh) {
+        h += `<span class="chip" data-shift="${s.id}" style="background:${esc(e.color)}">${fmtHeure(s.start)}–${fmtHeure(s.end)}<small>${fmtH(shiftMinutes(s))}${s.pause ? ` · pause ${s.pause}′` : ''}${s.note ? ` · ${esc(s.note)}` : ''}</small></span>`;
+      }
+      if (sh.length > 1) h += '<span class="coupure-tag">coupure</span>';
+      h += `<div class="add ${sh.length || abs.length ? 'petit' : ''}" aria-label="Ajouter">+</div></td>`;
+    }
+    const niv = niveauMax(a.issues);
+    let detail = '';
+    if (e.contract !== 'extra' && a.hs.contrat) {
+      const hs = [a.hs.sup10 && `${fmtH(a.hs.sup10)} à 10 %`, a.hs.sup20 && `${fmtH(a.hs.sup20)} à 20 %`, a.hs.sup50 && `${fmtH(a.hs.sup50)} à 50 %`].filter(Boolean);
+      if (hs.length) detail = `<div class="muted">HS : ${hs.join(', ')}</div>`;
+      else if (a.hs.complementaires) detail = `<div class="muted">${fmtH(a.hs.complementaires)} compl.</div>`;
+    }
+    h += `<td class="total"><span class="etat ${niv}"></span><strong>${fmtH(a.total)}</strong>${e.contract !== 'extra' && a.hs.contrat ? ` / ${fmtH(a.hs.contrat)}` : ''}${detail}</td></tr>`;
+  }
+  h += '</tbody><tfoot><tr><th class="emp">Présents</th>';
+  for (const d of jours) {
+    const parPoste = {};
+    for (const s of S.shifts.filter(x => x.day === d)) {
+      const e = empById(s.employee_id);
+      if (e) (parPoste[e.role] = parPoste[e.role] || new Set()).add(e.id);
+    }
+    h += `<td>${Object.entries(parPoste).map(([r, set]) => `${POSTES[r]} ${set.size}`).join('<br>') || '—'}</td>`;
+  }
+  const totalSem = S.shifts.filter(s => s.day >= S.week && s.day <= jours[6]).reduce((t, s) => t + shiftMinutes(s), 0);
+  return h + `<td><strong>${fmtH(totalSem)}</strong></td></tr></tfoot>`;
+}
+
+function controles(emps, analyse) {
+  const blocs = emps.map(e => {
+    const a = analyse[e.id];
+    if (!a.issues.length) return '';
+    return `<div class="ctrl-card"><h4><span class="etat ${niveauMax(a.issues)}"></span>${esc(e.first_name)} ${esc(e.last_name || '')}</h4><ul>${a.issues.map(i => `<li class="${i.level}">${esc(i.msg)}</li>`).join('')}</ul></div>`;
+  }).join('');
+  return blocs || (emps.length ? '<p class="ctrl-ok">✓ Aucun problème détecté sur cette semaine (durées, repos, pauses, coupures, absences).</p>' : '');
+}
+
+// ---------------------------------------------------------------- Créneau (avec coupure)
+async function ouvrirShift(s) {
+  const e = empById(s.employee_id);
+  const abs = absencesDu(s.employee_id, s.day);
+  const dernier = JSON.parse(sessionStorage.getItem('dernier-creneau') || 'null');
+  const base = s.id ? s : (dernier || CONFIG.creneaux[0]);
+  const autresJours = weekDays(S.week).map((d, i) => d === s.day ? '' : `<label><input type="checkbox" name="rep" value="${d}">${JOURS_COURTS[i]}</label>`).join('');
+  const { action, form } = await modal({
+    titre: s.id ? 'Modifier le créneau' : 'Nouveau créneau',
+    sousTitre: `${esc(e?.first_name || '')} · ${fmtDayLong(s.day)}`,
+    corps: `
+      ${abs.length ? `<div class="note">${abs.map(a => `${TYPES_DEMANDE[a.type].icone} ${TYPES_DEMANDE[a.type].label} accordé(e) ce jour-là.`).join('<br>')}</div>` : ''}
+      <div class="presets">${CONFIG.creneaux.map((c, i) => `<button type="button" class="preset" data-i="${i}">${esc(c.label)}</button>`).join('')}</div>
+      <fieldset class="seg"><legend>${s.id ? 'Horaires' : 'Service 1'}</legend>
+        <div class="row">
+          <label>Début<input type="time" name="start" required step="300" value="${base.start}"></label>
+          <label>Fin<input type="time" name="end" required step="300" value="${base.end}"></label>
+          <label>Pause (min)<input type="number" name="pause" min="0" max="240" step="5" value="${base.pause || 0}"></label>
+        </div>
+      </fieldset>
+      ${s.id ? '' : `<label class="check"><input type="checkbox" name="coupure"> Horaire en coupure (2 services dans la journée)</label>
+      <fieldset class="seg" id="seg2" hidden><legend>Service 2</legend>
+        <div class="row">
+          <label>Début<input type="time" name="start2" step="300" value="18:30"></label>
+          <label>Fin<input type="time" name="end2" step="300" value="23:30"></label>
+          <label>Pause (min)<input type="number" name="pause2" min="0" max="240" step="5" value="0"></label>
+        </div>
+      </fieldset>`}
+      <label>Note<input type="text" name="note" maxlength="80" placeholder="ex. livraison, inventaire…" value="${esc(s.note || '')}"></label>
+      <p class="muted small" id="duree"></p>
+      ${s.id ? '' : `<label class="check"><input type="checkbox" name="repeter"> Répéter les autres jours de la semaine</label><div class="jours-repeat" id="jours-rep" hidden>${autresJours}</div>`}`,
+    actions: [
+      ...(s.id ? [{ label: 'Supprimer', value: 'delete', cls: 'danger', submit: false }] : [{ label: 'Poser une absence', value: 'absence', cls: 'ghost', submit: false }]),
+      { spacer: true },
+      { label: 'Annuler', value: 'cancel', submit: false },
+      { label: 'Enregistrer', value: 'ok', cls: 'primary' },
+    ],
+    onOpen: f => {
+      const maj = () => {
+        const seg = (a, b, p) => (a && b ? shiftMinutes({ day: s.day, start: a, end: b, pause: Number(p) || 0 }) : 0);
+        const t1 = seg(f.start.value, f.end.value, f.pause.value);
+        const t2 = f.coupure?.checked ? seg(f.start2.value, f.end2.value, f.pause2.value) : 0;
+        $('#duree', f).textContent = `Temps de travail : ${fmtH(t1 + t2)}${f.end.value <= f.start.value ? ' · finit après minuit' : ''}`;
+      };
+      f.addEventListener('input', maj);
+      f.coupure?.addEventListener('change', () => { $('#seg2', f).hidden = !f.coupure.checked; maj(); });
+      f.repeter?.addEventListener('change', () => { $('#jours-rep', f).hidden = !f.repeter.checked; });
+      $$('.preset', f).forEach(b => b.addEventListener('click', () => {
+        const c = CONFIG.creneaux[b.dataset.i];
+        f.start.value = c.start; f.end.value = c.end; f.pause.value = c.pause || 0;
+        if (f.coupure) {
+          f.coupure.checked = !!c.start2; $('#seg2', f).hidden = !c.start2;
+          if (c.start2) { f.start2.value = c.start2; f.end2.value = c.end2; f.pause2.value = c.pause2 || 0; }
+        }
+        maj();
+      }));
+      f.valider = act => {
+        if (act !== 'ok') return '';
+        if (f.start.value === f.end.value) return 'Le début et la fin sont identiques.';
+        if (f.coupure?.checked) {
+          if (!f.start2.value || !f.end2.value) return 'Indique les horaires du 2e service.';
+          const a = shiftSpan({ day: s.day, start: f.start.value, end: f.end.value });
+          const b = shiftSpan({ day: s.day, start: f.start2.value, end: f.end2.value });
+          if (b.start < a.end) return 'Le 2e service doit commencer après la fin du 1er.';
+        }
+        return '';
+      };
+      maj();
+    },
+  });
+
+  try {
+    if (action === 'absence') return poserAbsence(s.employee_id, s.day);
+    if (action === 'delete') {
+      await db.deleteShift(s.id);
+      S.shifts = S.shifts.filter(x => x.id !== s.id);
+      return vuePlanning($('#vue'));
+    }
+    if (action !== 'ok') return;
+    const f = form;
+    const seg1 = { start: f.start.value, end: f.end.value, pause: Number(f.pause.value) || 0, note: f.note.value.trim() };
+    sessionStorage.setItem('dernier-creneau', JSON.stringify(seg1));
+    const saved = await db.saveShift({ ...s, ...seg1 });
+    const i = S.shifts.findIndex(x => x.id === saved.id);
+    if (i >= 0) S.shifts[i] = saved; else S.shifts.push(saved);
+    const nouveaux = [];
+    const seg2 = f.coupure?.checked ? { start: f.start2.value, end: f.end2.value, pause: Number(f.pause2.value) || 0, note: '' } : null;
+    if (seg2) nouveaux.push({ employee_id: s.employee_id, day: s.day, ...seg2 });
+    if (f.repeter?.checked) {
+      for (const day of $$('input[name=rep]:checked', f).map(x => x.value)) {
+        nouveaux.push({ employee_id: s.employee_id, day, ...seg1 });
+        if (seg2) nouveaux.push({ employee_id: s.employee_id, day, ...seg2 });
+      }
+    }
+    S.shifts.push(...await db.insertShifts(nouveaux));
+    vuePlanning($('#vue'));
+  } catch (err) { toast(err.message); }
+}
+
+// ---------------------------------------------------------------- Absences posées par le gérant
+async function poserAbsence(employeeId, jour) {
+  const emps = actifs();
+  const { action, form } = await modal({
+    titre: 'Poser une absence',
+    corps: `
+      <label>Salarié<select name="emp">${emps.map(e => `<option value="${e.id}" ${e.id === employeeId ? 'selected' : ''}>${esc(e.first_name)} ${esc(e.last_name || '')}</option>`).join('')}</select></label>
+      <label>Type<select name="type">${['conges', 'repos', 'soiree', 'indispo', 'autre'].map(t => `<option value="${t}">${TYPES_DEMANDE[t].label}</option>`).join('')}</select></label>
+      <div class="row"><label>Du<input type="date" name="from" required value="${jour || today()}"></label><label>Au<input type="date" name="to" required value="${jour || today()}"></label></div>
+      <label>Commentaire<input name="motif" maxlength="300"></label>
+      <label class="check"><input type="checkbox" name="deduire" checked> Déduire les congés payés du solde (jours ouvrables)</label>`,
+    actions: [{ label: 'Annuler', value: 'cancel', submit: false }, { spacer: true }, { label: 'Enregistrer', value: 'ok', cls: 'primary' }],
+    onOpen: f => { f.valider = () => (f.to.value < f.from.value ? 'La date de fin est avant la date de début.' : ''); },
+  });
+  if (action !== 'ok') return;
+  try {
+    const jours = form.type.value === 'conges' && form.deduire.checked ? joursOuvrables(form.from.value, form.to.value) : 0;
+    await db.createRequestGerant({ employee_id: form.emp.value, type: form.type.value, date_from: form.from.value, date_to: form.to.value, motif: form.motif.value, jours_decomptes: jours });
+    if (jours) {
+      const e = empById(form.emp.value);
+      await db.ajusterSolde(e.id, Number(e.conges_solde) - jours);
+    }
+    toast('Absence enregistrée.');
+    rendre();
+  } catch (e) { toast(e.message); }
+}
+
+async function ouvrirAbsenceExistante(id) {
+  const a = S.absences.find(x => x.id === id);
+  if (!a) return;
+  const e = empById(a.employee_id);
+  const ok = await confirmer(`${TYPES_DEMANDE[a.type].label} · ${e?.first_name || ''}`,
+    `Du ${fmtDayLong(a.date_from)} au ${fmtDayLong(a.date_to)}.${a.motif ? `<br>Motif : ${esc(a.motif)}` : ''}${a.jours_decomptes ? `<br>${a.jours_decomptes} jour(s) déduit(s) du solde.` : ''}<br><br>Annuler cette absence ?${a.jours_decomptes ? ' Les jours seront recrédités.' : ''}`,
+    'Annuler l\'absence', true);
+  if (!ok) return;
+  try {
+    await db.decider(a.id, 'annulee', 'Annulée par le gérant', 0);
+    if (a.jours_decomptes && e) await db.ajusterSolde(e.id, Number(e.conges_solde) + Number(a.jours_decomptes));
+    toast('Absence annulée. Pense à prévenir le salarié.');
+    rendre();
+  } catch (err) { toast(err.message); }
+}
+
+// Jours ouvrables (lundi à samedi) entre deux dates, hors 1er mai
+function joursOuvrables(from, to) {
+  let n = 0;
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const wd = fromISO(d).getDay();
+    if (wd !== 0 && d.slice(5) !== '05-01') n++;
+  }
+  return n;
+}
+
+async function copierSemaine() {
+  const prev = addDays(S.week, -7), fin = addDays(S.week, 6);
+  const source = S.shifts.filter(s => s.day >= prev && s.day < S.week && empById(s.employee_id)?.active);
+  if (!source.length) return toast('La semaine précédente est vide.');
+  const existants = S.shifts.filter(s => s.day >= S.week && s.day <= fin);
+  if (existants.length && !await confirmer('Remplacer la semaine ?', `Cette semaine contient déjà ${existants.length} créneau(x). Les remplacer par ceux de la semaine précédente ?`, 'Remplacer', true)) return;
+  try {
+    if (existants.length) { await db.deleteShiftsRange(S.week, fin); S.shifts = S.shifts.filter(s => s.day < S.week || s.day > fin); }
+    const copies = await db.insertShifts(source.map(s => ({ employee_id: s.employee_id, day: addDays(s.day, 7), start: s.start, end: s.end, pause: s.pause, note: s.note })));
+    S.shifts.push(...copies);
+    vuePlanning($('#vue'));
+    toast(`${copies.length} créneaux copiés. Vérifie les jours fériés et les absences.`);
+  } catch (e) { toast(e.message); }
+}
+
+async function publier() {
+  const analyse = analyser();
+  const erreurs = actifs().reduce((n, e) => n + analyse[e.id].issues.filter(i => i.level === 'error').length, 0);
+  if (erreurs && !await confirmer('Points bloquants', `${erreurs} point(s) bloquant(s) au regard du droit du travail sur cette semaine. Publier quand même ?`, 'Publier quand même', true)) return;
+  try {
+    S.published = await db.publish(S.week);
+    vuePlanning($('#vue'));
+    toast('Semaine publiée : l\'équipe la voit dans son espace.');
+  } catch (e) { toast(e.message); }
+}
+
+// ================================================================ DEMANDES
+async function vueDemandes(v) {
+  const [emps, attente, recentes] = await Promise.all([db.employees(), db.requestsEnAttente(), db.requests(addDays(today(), -60), addDays(today(), 365))]);
+  S.employees = emps; S.enAttente = attente; badge('demandes', attente.length);
+  const traitees = recentes.filter(r => r.status !== 'attente').sort((a, b) => (b.decided_at || '').localeCompare(a.decided_at || '')).slice(0, 30);
+  // Créneaux déjà prévus sur les périodes demandées (pour comparer avant de valider)
+  let conflits = [];
+  if (attente.length) {
+    const from = attente.reduce((m, r) => (r.date_from < m ? r.date_from : m), attente[0].date_from);
+    const to = attente.reduce((m, r) => (r.date_to > m ? r.date_to : m), attente[0].date_to);
+    conflits = await db.shifts(from, to);
+  }
+  const carte = (r, actions) => {
+    const e = empById(r.employee_id);
+    const t = TYPES_DEMANDE[r.type];
+    const nb = conflits.filter(s => s.employee_id === r.employee_id && s.day >= r.date_from && s.day <= r.date_to).length;
+    const jo = joursOuvrables(r.date_from, r.date_to);
+    return `<li class="demande ${r.status}">
+      <div class="info"><strong>${t.icone} ${esc(e ? `${e.first_name} ${e.last_name || ''}` : '?')} · ${t.label}</strong>
+        <span>${r.date_from === r.date_to ? fmtDayLong(r.date_from) : `Du ${fmtDayLong(r.date_from)} au ${fmtDayLong(r.date_to)}`}${r.type === 'conges' ? ` · ${jo} jour(s) ouvrable(s)` : ''}</span>
+        ${r.motif ? `<span class="muted">« ${esc(r.motif)} »</span>` : ''}
+        ${actions && r.type === 'conges' && e ? `<span class="muted small">Solde actuel : ${Number(e.conges_solde)} jour(s)</span>` : ''}
+        ${actions && nb ? `<span class="alerte-txt">⚠️ ${nb} créneau(x) déjà prévu(s) sur cette période</span>` : ''}
+        ${!actions ? `<span class="muted small">${STATUTS[r.status]}${r.reponse ? ` · ${esc(r.reponse)}` : ''}</span>` : ''}
+      </div>
+      ${actions ? `<div class="boutons"><button class="btn danger" data-refuser="${r.id}">Refuser</button><button class="btn primary" data-accepter="${r.id}">Accepter</button></div>` : ''}
+    </li>`;
+  };
+  v.innerHTML = `
+    <div class="vue-head"><h2>Demandes</h2><button class="btn" id="btn-poser">+ Poser une absence</button></div>
+    <h3>À traiter</h3>
+    <ul class="liste">${attente.length ? attente.map(r => carte(r, true)).join('') : '<li class="vide">Aucune demande en attente.</li>'}</ul>
+    <h3>Historique récent</h3>
+    <ul class="liste">${traitees.length ? traitees.map(r => carte(r, false)).join('') : '<li class="vide">Rien pour l\'instant.</li>'}</ul>`;
+  $('#btn-poser', v).addEventListener('click', () => poserAbsence(actifs()[0]?.id, today()));
+  $$('[data-accepter]', v).forEach(b => b.addEventListener('click', () => decider(attente.find(r => r.id === b.dataset.accepter), 'acceptee')));
+  $$('[data-refuser]', v).forEach(b => b.addEventListener('click', () => decider(attente.find(r => r.id === b.dataset.refuser), 'refusee')));
+}
+
+async function decider(r, status) {
+  const e = empById(r.employee_id);
+  const conges = r.type === 'conges' && status === 'acceptee';
+  const jo = joursOuvrables(r.date_from, r.date_to);
+  const { action, form } = await modal({
+    titre: status === 'acceptee' ? 'Accepter la demande' : 'Refuser la demande',
+    sousTitre: `${esc(e?.first_name || '')} · ${TYPES_DEMANDE[r.type].label}`,
+    corps: `<label>Message pour ${esc(e?.first_name || 'le salarié')} (facultatif)<input name="reponse" maxlength="300" placeholder="${status === 'refusee' ? 'ex. trop de monde absent ce week-end' : 'ex. bon repos !'}"></label>
+      ${conges ? `<label>Jours à déduire du solde<input type="number" name="jours" min="0" max="62" step="0.5" value="${jo}"></label><p class="muted small">Calculé en jours ouvrables (lundi au samedi). Solde actuel : ${Number(e?.conges_solde || 0)} jour(s).</p>` : ''}
+      ${status === 'acceptee' ? '<p class="muted small">Les créneaux déjà prévus sur la période ne sont pas supprimés : le planning t\'alertera pour que tu les retires.</p>' : ''}`,
+    actions: [{ label: 'Annuler', value: 'cancel', submit: false }, { spacer: true }, { label: status === 'acceptee' ? 'Accepter' : 'Refuser', value: 'ok', cls: status === 'acceptee' ? 'primary' : 'danger-plein' }],
+  });
+  if (action !== 'ok') return;
+  try {
+    const jours = conges ? Number(form.jours.value) || 0 : 0;
+    await db.decider(r.id, status, form.reponse.value.trim(), jours);
+    if (jours && e) await db.ajusterSolde(e.id, Number(e.conges_solde) - jours);
+    toast(status === 'acceptee' ? 'Demande acceptée.' : 'Demande refusée.');
+    rendre();
+  } catch (err) { toast(err.message); }
+}
+
+// ================================================================ ÉQUIPE
+function statutCompte(e) {
+  if (e.user_id) return '<span class="pill ok">Compte actif</span>';
+  if (e.code_expires && new Date(e.code_expires) > new Date()) return `<span class="pill attente">Code envoyé, valable jusqu'au ${new Date(e.code_expires).toLocaleDateString('fr-FR')}</span>`;
+  return '<span class="pill">Pas encore d\'accès</span>';
+}
+
+function vueEquipe(v) {
+  v.innerHTML = `
+    <div class="vue-head"><h2>Équipe</h2><button class="btn primary" id="btn-add">+ Ajouter</button></div>
+    <ul class="liste">${S.employees.length ? S.employees.map(e => `
+      <li class="${e.active ? '' : 'inactif'}">
+        <div class="info"><strong><span class="pastille" style="background:${esc(e.color)}"></span>${esc(e.first_name)} ${esc(e.last_name || '')}</strong>
+          <span class="muted small">${POSTES[e.role]} · ${CONTRATS[e.contract] || e.contract}${e.contract !== 'extra' ? ` · ${Number(e.weekly_hours)} h/sem.` : ''}${e.is_minor ? ' · mineur' : ''}${e.active ? '' : ' · inactif'}</span>
+          <span class="muted small">Identifiant : <strong>${esc(e.login || '—')}</strong> · Congés : ${Number(e.conges_solde)} j</span>
+          ${statutCompte(e)}
+        </div>
+        <div class="boutons">
+          ${e.active ? `<button class="btn" data-code="${e.id}">${e.user_id ? 'Réinitialiser le mot de passe' : 'Donner l\'accès'}</button>` : ''}
+          <button class="btn" data-edit="${e.id}">Modifier</button>
+        </div>
+      </li>`).join('') : '<li class="vide">Aucun salarié pour l\'instant.</li>'}</ul>
+    <p class="muted small">Pour chaque salarié, tu crées un identifiant puis tu lui donnes un code (valable 7 jours). À sa première connexion, il choisit lui-même son mot de passe : tu ne le connais jamais. Si un salarié oublie son mot de passe, donne-lui un nouveau code.</p>`;
+  $('#btn-add', v).addEventListener('click', () => ouvrirEmp(null));
+  $$('[data-edit]', v).forEach(b => b.addEventListener('click', () => ouvrirEmp(empById(b.dataset.edit))));
+  $$('[data-code]', v).forEach(b => b.addEventListener('click', () => donnerAcces(empById(b.dataset.code))));
+}
+
+const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+function loginPropose(prenom, nom) {
+  let base = slug(prenom) + (nom ? `.${slug(nom)[0] || ''}` : '');
+  if (base.length < 3) base = `${base}${'xx'}`.slice(0, 3);
+  let l = base, n = 2;
+  while (S.employees.some(e => e.login === l)) l = `${base}${n++}`;
+  return l;
+}
+
+function couleurLibre() {
+  const pal = ['#2f6f4f', '#c4622d', '#3b6ea8', '#8a4f9e', '#b7791f', '#2a8a8a', '#a33b5c', '#5a6b2f'];
+  return pal.find(c => !S.employees.some(e => e.color === c)) || pal[S.employees.length % pal.length];
+}
+
+async function ouvrirEmp(e) {
+  const v = e || { role: 'salle', contract: 'CDI', weekly_hours: 39, active: true, color: couleurLibre(), conges_solde: 0 };
+  const { action, form } = await modal({
+    titre: e ? `Modifier ${e.first_name}` : 'Nouveau salarié',
+    corps: `
+      <div class="row"><label>Prénom<input name="first_name" required maxlength="40" value="${esc(v.first_name || '')}"></label>
+        <label>Nom<input name="last_name" maxlength="60" value="${esc(v.last_name || '')}"></label></div>
+      <label>Identifiant de connexion<input name="login" required maxlength="31" pattern="[a-z0-9][a-z0-9.\\-]{2,30}" autocapitalize="none" value="${esc(v.login || '')}" placeholder="ex. lea.m"></label>
+      <div class="row">
+        <label>Poste<select name="role">${Object.entries(POSTES).map(([k, l]) => `<option value="${k}" ${v.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>Contrat<select name="contract">${Object.entries(CONTRATS).map(([k, l]) => `<option value="${k}" ${v.contract === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>Heures / sem.<input type="number" name="weekly_hours" min="0" max="48" step="0.5" value="${Number(v.weekly_hours) || 0}"></label>
+      </div>
+      <div class="row">
+        <label>Solde de congés (jours)<input type="number" name="conges_solde" min="-30" max="99" step="0.5" value="${Number(v.conges_solde) || 0}"></label>
+        <label>Téléphone (facultatif)<input type="tel" name="phone" maxlength="20" value="${esc(v.phone || '')}"></label>
+      </div>
+      <div class="row">
+        <label class="check"><input type="checkbox" name="is_minor" ${v.is_minor ? 'checked' : ''}> Moins de 18 ans</label>
+        <label class="check"><input type="checkbox" name="active" ${v.active !== false ? 'checked' : ''}> Actif</label>
+        <label class="couleur">Couleur<input type="color" name="color" value="${esc(v.color)}"></label>
+      </div>
+      <p class="muted small">Un salarié inactif ne peut plus se connecter mais son historique est conservé (les décomptes d'heures sont à garder 1 an).</p>`,
+    actions: [
+      ...(e ? [{ label: 'Supprimer', value: 'delete', cls: 'danger', submit: false }] : []),
+      { spacer: true }, { label: 'Annuler', value: 'cancel', submit: false }, { label: 'Enregistrer', value: 'ok', cls: 'primary' },
+    ],
+    onOpen: f => {
+      if (!e) {
+        let touche = false;
+        f.login.addEventListener('input', () => { touche = true; });
+        const prop = () => { if (!touche) f.login.value = f.first_name.value ? loginPropose(f.first_name.value, f.last_name.value) : ''; };
+        f.first_name.addEventListener('input', prop); f.last_name.addEventListener('input', prop);
+      }
+      f.login.addEventListener('input', () => { f.login.value = f.login.value.toLowerCase().replace(/[^a-z0-9.-]/g, ''); });
+    },
+  });
+  try {
+    if (action === 'delete') {
+      if (!await confirmer('Supprimer ce salarié ?', `${esc(e.first_name)} et tout son historique (horaires, demandes, pointages) seront supprimés définitivement, ainsi que son compte.<br><br>Pour un salarié qui part, passe-le plutôt en <strong>inactif</strong> afin de garder ses décomptes d'heures.`, 'Supprimer définitivement', true)) return;
+      await db.deleteEmployee(e.id);
+      toast('Salarié supprimé.');
+      return rendre();
+    }
+    if (action !== 'ok') return;
+    const f = form;
+    const saved = await db.saveEmployee({
+      ...(e || {}), first_name: f.first_name.value.trim(), last_name: f.last_name.value.trim(), login: f.login.value.trim(),
+      role: f.role.value, contract: f.contract.value, weekly_hours: Number(f.weekly_hours.value) || 0, conges_solde: Number(f.conges_solde.value) || 0,
+      phone: f.phone.value.trim(), is_minor: f.is_minor.checked, active: f.active.checked, color: f.color.value,
+    });
+    const i = S.employees.findIndex(x => x.id === saved.id);
+    if (i >= 0) S.employees[i] = saved; else S.employees.push(saved);
+    vueEquipe($('#vue'));
+    if (!e && saved.active) donnerAcces(saved);
+  } catch (err) { toast(err.message); }
+}
+
+async function donnerAcces(e) {
+  if (!e.login) return toast('Ajoute d\'abord un identifiant à ce salarié.');
+  if (e.user_id && !await confirmer('Nouveau mot de passe', `${esc(e.first_name)} recevra un code pour choisir un nouveau mot de passe. Son mot de passe actuel restera valable tant qu'il n'a pas utilisé le code.`, 'Créer un code')) return;
+  try {
+    const code = await db.genererCode(e.id);
+    const lien = `${CONFIG.appUrl}?activer=${encodeURIComponent(e.login)}`;
+    const texte = `Bonjour ${e.first_name}, voici ton accès à Schedule (${CONFIG.etablissement}) pour consulter tes horaires et faire tes demandes.\nLien : ${lien}\nIdentifiant : ${e.login}\nCode : ${code} (valable 7 jours)\nTu choisiras ton mot de passe à la première connexion.`;
+    await modal({
+      titre: `Accès de ${e.first_name}`,
+      corps: `<div class="code-box"><div><span class="muted small">Identifiant</span><strong>${esc(e.login)}</strong></div><div><span class="muted small">Code</span><strong class="code">${code}</strong></div></div>
+        <p class="small">Valable 7 jours, une seule utilisation. Transmets-le en main propre ou par SMS. Il ne sera plus affiché ensuite.</p>
+        <div class="boutons-col">
+          ${e.phone ? `<a class="btn primary" href="sms:${esc(e.phone)}?&body=${encodeURIComponent(texte)}">Envoyer par SMS</a>` : ''}
+          <button type="button" class="btn" id="copier-acces">Copier le message</button>
+        </div>`,
+      actions: [{ spacer: true }, { label: 'Fermer', value: 'ok', cls: e.phone ? '' : 'primary' }],
+      onOpen: f => $('#copier-acces', f).addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(texte); toast('Message copié.'); } catch { toast('Copie impossible : recopie le code à la main.'); }
+      }),
+    });
+    S.employees = await db.employees();
+    if (S.vue === 'equipe') vueEquipe($('#vue'));
+  } catch (err) { toast(err.message); }
+}
+
+// ================================================================ HEURES (pointages + récap paie)
+async function vueHeures(v) {
+  S.moisHeures = S.moisHeures || today().slice(0, 7);
+  S.semHeures = S.semHeures || mondayOf(today());
+  const jours = weekDays(S.semHeures);
+  const [emps, pts, shs] = await Promise.all([db.employees(), db.pointages(S.semHeures, jours[6]), db.shifts(S.semHeures, jours[6])]);
+  S.employees = emps;
+  const empsVus = emps.filter(e => e.active || pts.some(p => p.employee_id === e.id));
+  const heure = iso => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const duree = p => (p.end_at ? Math.max(0, (new Date(p.end_at) - new Date(p.start_at)) / 60000 - (p.pause || 0)) : 0);
+  let lignes = '';
+  for (const e of empsVus) {
+    lignes += `<tr><th class="emp"><div class="emp-nom"><span class="pastille" style="background:${esc(e.color)}"></span>${esc(nomCourt(e))}</div></th>`;
+    let totP = 0, totR = 0;
+    for (const d of jours) {
+      const prevu = shs.filter(s => s.employee_id === e.id && s.day === d);
+      const reels = pts.filter(p => p.employee_id === e.id && p.day === d);
+      const mP = prevu.reduce((t, s) => t + shiftMinutes(s), 0), mR = reels.reduce((t, p) => t + duree(p), 0);
+      totP += mP; totR += mR;
+      const ecart = reels.length && mP ? mR - mP : 0;
+      lignes += `<td class="cell pt" data-emp="${e.id}" data-day="${d}">
+        ${prevu.length ? `<div class="muted small">Prévu ${prevu.map(s => `${fmtHeure(s.start)}–${fmtHeure(s.end)}`).join(' / ')}</div>` : ''}
+        ${reels.map(p => `<span class="chip pointe ${p.end_at ? '' : 'encours'}" data-pt="${p.id}">${heure(p.start_at)}–${p.end_at ? heure(p.end_at) : 'en cours'}${p.modifie_par_gerant ? ' ✎' : ''}</span>`).join('')}
+        ${Math.abs(ecart) >= 15 ? `<div class="small ${ecart > 0 ? 'plus' : 'moins'}">${ecart > 0 ? '+' : ''}${fmtH(ecart)}</div>` : ''}
+        <div class="add petit">+</div></td>`;
+    }
+    lignes += `<td class="total"><strong>${fmtH(totR)}</strong> réel<div class="muted">${fmtH(totP)} prévu</div></td></tr>`;
+  }
+  v.innerHTML = `
+    <h2>Heures</h2>
+    <div class="weekbar"><button class="icon-btn" data-sem="-7">‹</button><div class="weektitle"><strong>Pointages · semaine ${fmtWeek(S.semHeures)}</strong></div><button class="icon-btn" data-sem="7">›</button></div>
+    <div class="grid-wrap"><table class="grid"><thead><tr><th class="emp">Équipe</th>${jours.map((d, i) => `<th>${JOURS_COURTS[i]}<br>${fmtDay(d)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${lignes || '<tr><td class="vide">Aucun salarié.</td></tr>'}</tbody></table></div>
+    <p class="muted small aide">Les salariés pointent depuis leur téléphone (onglet « Pointer »). Touche une case pour corriger ou ajouter un pointage : la modification est marquée ✎.</p>
+    <div class="card">
+      <div class="vue-head"><h3>Récap du mois pour la paie</h3><input type="month" id="mois" value="${S.moisHeures}"></div>
+      <div id="recap" class="muted">Calcul…</div>
+    </div>`;
+  $$('[data-sem]', v).forEach(b => b.addEventListener('click', () => { S.semHeures = addDays(S.semHeures, Number(b.dataset.sem)); rendre(); }));
+  $$('td.pt', v).forEach(td => td.addEventListener('click', ev => {
+    const c = ev.target.closest('[data-pt]');
+    ouvrirPointage(c ? pts.find(p => p.id === c.dataset.pt) : { employee_id: td.dataset.emp, day: td.dataset.day });
+  }));
+  $('#mois', v).addEventListener('change', ev => { S.moisHeures = ev.target.value; recapMois(); });
+  recapMois();
+}
+
+async function ouvrirPointage(p) {
+  const e = empById(p.employee_id);
+  const hm = iso => (iso ? new Date(iso).toTimeString().slice(0, 5) : '');
+  const { action, form } = await modal({
+    titre: p.id ? 'Corriger le pointage' : 'Ajouter un pointage',
+    sousTitre: `${esc(e?.first_name || '')} · ${fmtDayLong(p.day)}`,
+    corps: `<div class="row"><label>Arrivée<input type="time" name="start" required value="${hm(p.start_at)}"></label>
+      <label>Départ<input type="time" name="end" value="${hm(p.end_at)}"></label>
+      <label>Pause (min)<input type="number" name="pause" min="0" max="240" step="5" value="${p.pause || 0}"></label></div>
+      <p class="muted small">Un départ plus tôt que l'arrivée compte pour le lendemain (service de nuit).</p>`,
+    actions: [...(p.id ? [{ label: 'Supprimer', value: 'delete', cls: 'danger', submit: false }] : []), { spacer: true }, { label: 'Annuler', value: 'cancel', submit: false }, { label: 'Enregistrer', value: 'ok', cls: 'primary' }],
+  });
+  try {
+    if (action === 'delete') { await db.deletePointage(p.id); return rendre(); }
+    if (action !== 'ok') return;
+    const debut = new Date(`${p.day}T${form.start.value}:00`);
+    let fin = form.end.value ? new Date(`${p.day}T${form.end.value}:00`) : null;
+    if (fin && fin <= debut) fin = new Date(fin.getTime() + 86400000);
+    await db.savePointage({ id: p.id, employee_id: p.employee_id, day: p.day, start_at: debut.toISOString(), end_at: fin ? fin.toISOString() : null, pause: form.pause.value });
+    rendre();
+  } catch (err) { toast(err.message); }
+}
+
+// Récap mensuel : heures prévues, réelles, heures sup par semaine (rattachées au mois du jeudi), absences
+async function recapMois() {
+  const zone = $('#recap');
+  const [y, m] = S.moisHeures.split('-').map(Number);
+  const debutMois = `${S.moisHeures}-01`, finMois = toISO(new Date(y, m, 0));
+  const semaines = [];
+  for (let w = mondayOf(debutMois); w <= finMois; w = addDays(w, 7)) { const jeudi = addDays(w, 3); if (jeudi >= debutMois && jeudi <= finMois) semaines.push(w); }
+  const from = semaines[0] || debutMois, to = semaines.length ? addDays(semaines[semaines.length - 1], 6) : finMois;
+  try {
+    const [shs, pts, reqs] = await Promise.all([db.shifts(addDays(from, -77), to), db.pointages(from, to), db.requests(debutMois, finMois)]);
+    const duree = p => (p.end_at ? Math.max(0, (new Date(p.end_at) - new Date(p.start_at)) / 60000 - (p.pause || 0)) : 0);
+    const lignes = S.employees.filter(e => e.active || shs.some(s => s.employee_id === e.id && s.day >= from)).map(e => {
+      let prevu = 0, reel = 0, h10 = 0, h20 = 0, h50 = 0, compl = 0;
+      for (const w of semaines) {
+        const fin = addDays(w, 6);
+        const sw = shs.filter(s => s.employee_id === e.id && s.day >= w && s.day <= fin);
+        const pw = pts.filter(p => p.employee_id === e.id && p.day >= w && p.day <= fin);
+        const mPrevu = sw.reduce((t, s) => t + shiftMinutes(s), 0), mReel = pw.reduce((t, p) => t + duree(p), 0);
+        prevu += mPrevu; reel += mReel;
+        const retenu = pw.length ? mReel : mPrevu;
+        const c = Math.round((Number(e.weekly_hours) || 0) * 60);
+        if (e.contract !== 'extra' && c >= 35 * 60) {
+          h10 += Math.min(Math.max(retenu - 35 * 60, 0), 240); h20 += Math.min(Math.max(retenu - 39 * 60, 0), 240); h50 += Math.max(retenu - 43 * 60, 0);
+        } else if (e.contract !== 'extra' && c) compl += Math.max(retenu - c, 0);
+      }
+      const abs = reqs.filter(r => r.employee_id === e.id && r.status === 'acceptee');
+      const compte = t => abs.filter(a => a.type === t).reduce((n, a) => {
+        let k = 0; for (let d = a.date_from; d <= a.date_to; d = addDays(d, 1)) if (d >= debutMois && d <= finMois) k++; return n + k;
+      }, 0);
+      return { e, prevu, reel, h10, h20, h50, compl, cp: compte('conges'), off: compte('repos'), autres: compte('indispo') + compte('autre') };
+    });
+    S.recap = { lignes, mois: S.moisHeures };
+    zone.innerHTML = `<div class="grid-wrap"><table class="grid recap"><thead><tr><th class="emp">Salarié</th><th>Prévu</th><th>Réel pointé</th><th>HS 10 %</th><th>HS 20 %</th><th>HS 50 %</th><th>H. compl.</th><th>Congés (j)</th><th>Off (j)</th><th>Autres abs. (j)</th></tr></thead><tbody>
+      ${lignes.map(l => `<tr><th class="emp">${esc(l.e.first_name)} ${esc(l.e.last_name || '')}</th><td>${fmtH(l.prevu)}</td><td>${l.reel ? fmtH(l.reel) : '—'}</td><td>${l.h10 ? fmtH(l.h10) : '—'}</td><td>${l.h20 ? fmtH(l.h20) : '—'}</td><td>${l.h50 ? fmtH(l.h50) : '—'}</td><td>${l.compl ? fmtH(l.compl) : '—'}</td><td>${l.cp || '—'}</td><td>${l.off || '—'}</td><td>${l.autres || '—'}</td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="muted small">Heures sup calculées semaine par semaine (une semaine compte dans le mois où tombe son jeudi), sur les heures pointées quand il y en a, sinon sur le prévu. À faire valider par ton cabinet de paie.</p>
+      <button class="btn" id="btn-csv">Télécharger pour le comptable (CSV)</button>`;
+    $('#btn-csv').addEventListener('click', exporterCSV);
+  } catch (err) { zone.textContent = err.message; }
+}
+
+function exporterCSV() {
+  const h = m => (m / 60).toFixed(2).replace('.', ',');
+  const lignes = [['Salarié', 'Contrat', 'Heures contrat/sem', 'Prévu (h)', 'Réel pointé (h)', 'HS 10% (h)', 'HS 20% (h)', 'HS 50% (h)', 'Heures compl. (h)', 'Congés payés (j)', 'Jours off (j)', 'Autres absences (j)']];
+  for (const l of S.recap.lignes) lignes.push([`${l.e.first_name} ${l.e.last_name || ''}`.trim(), l.e.contract, String(l.e.weekly_hours).replace('.', ','), h(l.prevu), h(l.reel), h(l.h10), h(l.h20), h(l.h50), h(l.compl), l.cp, l.off, l.autres]);
+  const csv = '﻿' + lignes.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `heures-${S.recap.mois}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ================================================================ RÉGLAGES
+function vueReglages(v) {
+  v.innerHTML = `
+    <h2>Réglages</h2>
+    <div class="card"><h3>Compte gérant</h3><p class="muted">${esc(S.user.email)}</p>
+      <div class="boutons"><button class="btn" id="btn-mdp">Changer mon mot de passe</button><button class="btn" id="btn-logout">Se déconnecter</button></div></div>
+    <div class="card"><h3>Installer l'appli</h3><p class="small">Sur iPhone : ouvre ${esc(CONFIG.appUrl)} dans Safari, puis Partager → « Sur l'écran d'accueil ». Sur Android : menu de Chrome → « Installer l'application ». Une fois connecté dans l'appli installée, tu restes connecté.</p></div>
+    <div class="card"><h3>Sauvegarde</h3><p class="muted small">Télécharge toutes tes données (équipe, plannings, demandes, pointages).</p><button class="btn" id="btn-export">Exporter mes données</button></div>
+    <div class="card"><h3>Règles contrôlées</h3><ul class="small regles">
+      <li>Durée maximale par jour : 11 h en cuisine, 11 h 30 pour les autres postes (HCR).</li>
+      <li>Amplitude de 13 h maximum en cas de coupure (11 h de repos entre deux journées).</li>
+      <li>48 h maximum par semaine, 46 h en moyenne sur 12 semaines.</li>
+      <li>35 h de repos d'affilée une fois par semaine, 2 jours de repos par semaine (1,5 jour garanti).</li>
+      <li>Pause de 20 min dès 6 h de travail.</li>
+      <li>Heures sup HCR : +10 % de la 36e à la 39e heure, +20 % de la 40e à la 43e, +50 % au-delà.</li>
+      <li>Mineurs : 8 h par jour, 35 h par semaine, 12 h de repos, pas de travail entre 22 h et 6 h.</li>
+      <li>Pas de créneau sur une absence accordée, ni après 18 h sur une soirée off.</li></ul>
+      <p class="muted small">Ces contrôles t'alertent, ils ne remplacent pas ton cabinet social. Fais signer chaque semaine le décompte des heures (feuille imprimable depuis le planning).</p></div>
+    <div class="card"><h3>Données personnelles (RGPD)</h3><p class="small">Schedule ne garde que le nécessaire : identité, poste, contrat, heures prévues et pointées, demandes d'absence, téléphone facultatif. Données hébergées en France (Paris). Le pointage n'utilise ni géolocalisation ni photo. Informe ton équipe de l'utilisation de l'outil et de ses finalités (planning, suivi du temps de travail, paie) par une note ou le règlement intérieur. Chacun peut demander l'accès à ses données ou leur rectification. Conserve les décomptes d'heures au moins 1 an, puis supprime les salariés partis.</p></div>`;
+  $('#btn-logout', v).addEventListener('click', deconnexion);
+  $('#btn-export', v).addEventListener('click', exporter);
+  $('#btn-mdp', v).addEventListener('click', changerMdp);
+}
+
+async function exporter() {
+  try {
+    const [emps, shifts, reqs, pts] = await Promise.all([db.employees(), db.shifts('2000-01-01', '2100-12-31'), db.requests('2000-01-01', '2100-12-31'), db.pointages('2000-01-01', '2100-12-31')]);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ exporte_le: new Date().toISOString(), etablissement: CONFIG.etablissement, employes: emps, creneaux: shifts, demandes: reqs, pointages: pts }, null, 2)], { type: 'application/json' }));
+    a.download = `schedule-sauvegarde-${today()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  } catch (e) { toast(e.message); }
+}
+
+// ================================================================ IMPRESSION
+function imprimer() {
+  const jours = weekDays(S.week), fin = jours[6];
+  const emps = S.employees.filter(e => S.shifts.some(s => s.employee_id === e.id && s.day >= S.week && s.day <= fin) || S.absences.some(a => a.employee_id === e.id));
+  if (!emps.length) return toast('Rien à imprimer cette semaine.');
+  const analyse = analyser();
+  const ligne = (e, d) => S.shifts.filter(s => s.employee_id === e.id && s.day === d).sort((a, b) => shiftSpan(a).start - shiftSpan(b).start);
+  const cellule = (e, d) => {
+    const abs = absencesDu(e.id, d).map(a => LIBELLE_ABS[a.type]);
+    const sh = ligne(e, d).map(s => `${fmtHeure(s.start)}–${fmtHeure(s.end)}${s.pause ? ` (pause ${s.pause} min)` : ''}`);
+    return [...abs, ...sh].join('<br>') || 'Repos';
+  };
+  let h = `<h1>${esc(CONFIG.etablissement)} · Horaires de travail, semaine ${fmtWeek(S.week)}</h1>
+    <p>Horaires collectifs affichés (art. L3171-1 du Code du travail).${S.published ? ` Publié le ${new Date(S.published.published_at).toLocaleDateString('fr-FR')}.` : ''}</p>
+    <table><thead><tr><th>Salarié</th>${jours.map((d, i) => `<th>${JOURS[i]} ${fmtDay(d)}</th>`).join('')}<th>Total</th></tr></thead><tbody>`;
+  for (const e of emps) {
+    h += `<tr><td><strong>${esc(e.first_name)} ${esc(e.last_name || '')}</strong><br>${POSTES[e.role]}</td>`;
+    for (const d of jours) h += `<td>${cellule(e, d)}</td>`;
+    h += `<td>${fmtH(analyse[e.id].total)}</td></tr>`;
+  }
+  h += `</tbody></table><div class="saut"></div><h1>Décompte hebdomadaire de la durée du travail, semaine ${fmtWeek(S.week)}</h1>
+    <p>À compléter avec les heures réellement effectuées et à faire signer par chaque salarié (convention collective HCR). À conserver au moins 1 an.</p>
+    <table><thead><tr><th>Salarié</th>${jours.map((d, i) => `<th>${JOURS_COURTS[i]} ${fmtDay(d)}<br>prévu / réel</th>`).join('')}<th>Total prévu</th><th>Total réel</th><th class="sign">Signature</th></tr></thead><tbody>`;
+  for (const e of emps) {
+    h += `<tr><td>${esc(e.first_name)} ${esc(e.last_name || '')}</td>`;
+    for (const d of jours) { const m = ligne(e, d).reduce((t, s) => t + shiftMinutes(s), 0); h += `<td>${m ? fmtH(m) : '—'} / ______</td>`; }
+    h += `<td>${fmtH(analyse[e.id].total)}</td><td></td><td class="sign"></td></tr>`;
+  }
+  $('#print').innerHTML = h + '</tbody></table>';
+  window.print();
+}

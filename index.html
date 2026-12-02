@@ -6,172 +6,55 @@
   <title>Schedule</title>
   <meta name="theme-color" content="#1f3d2f">
   <meta name="description" content="Planning du personnel">
+  <meta name="robots" content="noindex">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Schedule">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <div id="app">
-    <section id="ecran-login" class="login" hidden>
-      <div class="login-card">
-        <div class="logo">S</div>
-        <h1>Schedule</h1>
-        <p class="muted" id="login-etab"></p>
-        <form id="form-login">
-          <label>E-mail<input type="email" name="email" autocomplete="username" required></label>
-          <label>Mot de passe<input type="password" name="password" autocomplete="current-password" minlength="8" required></label>
-          <button class="btn primary" type="submit">Se connecter</button>
-          <button class="btn ghost" type="button" id="btn-signup">Créer mon compte (première fois)</button>
-          <p class="erreur" id="login-erreur" role="alert"></p>
-        </form>
-      </div>
-    </section>
+  <!-- Connexion -->
+  <section id="ecran-login" class="login" hidden>
+    <div class="login-card">
+      <div class="logo">S</div>
+      <h1>Schedule</h1>
+      <p class="muted" id="login-etab"></p>
 
-    <section id="ecran-app" hidden>
-      <header class="topbar">
-        <div class="brand"><span class="logo sm">S</span><div><strong>Schedule</strong><small id="etab"></small></div></div>
-        <div id="badge-mode"></div>
-      </header>
+      <form id="form-login">
+        <label>Identifiant<input name="identifiant" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="ex. lea.m (ou ton e-mail si tu es gérant)"></label>
+        <label>Mot de passe<input type="password" name="password" autocomplete="current-password" required></label>
+        <button class="btn primary" type="submit">Se connecter</button>
+        <button class="btn ghost" type="button" id="btn-vers-activation">Première connexion ou mot de passe oublié</button>
+        <p class="erreur" id="login-erreur" role="alert"></p>
+      </form>
 
-      <main>
-        <!-- PLANNING -->
-        <div id="vue-planning" class="vue">
-          <div class="weekbar">
-            <button class="icon-btn" id="sem-prev" aria-label="Semaine précédente">‹</button>
-            <div class="weektitle">
-              <strong id="sem-titre"></strong>
-              <span id="sem-statut" class="statut"></span>
-            </div>
-            <button class="icon-btn" id="sem-next" aria-label="Semaine suivante">›</button>
-          </div>
-          <div class="actions">
-            <button class="btn" id="btn-today">Cette semaine</button>
-            <button class="btn" id="btn-copier">Copier la semaine précédente</button>
-            <button class="btn" id="btn-imprimer">Imprimer / affichage</button>
-            <button class="btn primary" id="btn-publier">Publier</button>
-          </div>
-          <div id="alerte-publiee" class="note" hidden></div>
-          <div class="grid-wrap"><table class="grid" id="grille"></table></div>
-          <div id="controles" class="controles"></div>
-        </div>
+      <form id="form-activation" hidden>
+        <p class="small">Ton responsable t'a donné un <strong>identifiant</strong> et un <strong>code</strong>. Choisis ton mot de passe.</p>
+        <label>Identifiant<input name="login" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+        <label>Code reçu<input name="code" autocapitalize="characters" autocomplete="one-time-code" required maxlength="8" style="text-transform:uppercase;letter-spacing:.2em"></label>
+        <label>Nouveau mot de passe<input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+        <label>Confirme le mot de passe<input type="password" name="password2" autocomplete="new-password" minlength="8" required></label>
+        <button class="btn primary" type="submit">Valider et me connecter</button>
+        <button class="btn ghost" type="button" id="btn-vers-login">Retour</button>
+        <p class="erreur" id="activation-erreur" role="alert"></p>
+      </form>
+    </div>
+  </section>
 
-        <!-- EQUIPE -->
-        <div id="vue-equipe" class="vue" hidden>
-          <div class="vue-head"><h2>Équipe</h2><button class="btn primary" id="btn-add-emp">+ Ajouter</button></div>
-          <ul id="liste-emp" class="liste"></ul>
-          <p class="muted small">Chaque salarié a un lien personnel pour consulter ses horaires publiés, sans créer de compte. Si un lien circule par erreur, régénère-le : l'ancien ne marchera plus.</p>
-        </div>
-
-        <!-- REGLAGES -->
-        <div id="vue-reglages" class="vue" hidden>
-          <h2>Réglages</h2>
-          <div class="card">
-            <h3>Compte</h3>
-            <p id="compte-email" class="muted"></p>
-            <button class="btn" id="btn-logout">Se déconnecter</button>
-          </div>
-          <div class="card">
-            <h3>Sauvegarde</h3>
-            <p class="muted small">Télécharge toutes tes données (équipe et plannings) dans un fichier.</p>
-            <button class="btn" id="btn-export">Exporter mes données</button>
-          </div>
-          <div class="card">
-            <h3>Règles contrôlées</h3>
-            <ul class="small regles">
-              <li>Durée maximale par jour : 11 h en cuisine, 11 h 30 pour les autres postes (HCR).</li>
-              <li>48 h maximum par semaine, 46 h en moyenne sur 12 semaines.</li>
-              <li>11 h de repos entre deux journées, 35 h d'affilée une fois par semaine.</li>
-              <li>2 jours de repos par semaine (1,5 jour garanti), 6 jours travaillés au maximum.</li>
-              <li>Pause de 20 min dès 6 h de travail.</li>
-              <li>Heures sup HCR : +10 % de la 36e à la 39e heure, +20 % de la 40e à la 43e, +50 % au-delà.</li>
-              <li>Mineurs : 8 h par jour, 35 h par semaine, 12 h de repos, pas de travail entre 22 h et 6 h, 2 jours de repos consécutifs.</li>
-            </ul>
-            <p class="muted small">Ces contrôles t'alertent, ils ne remplacent pas ton cabinet social. Pense aussi à faire signer chaque semaine le décompte des heures (feuille imprimable depuis le planning).</p>
-          </div>
-          <div class="card">
-            <h3>Données personnelles</h3>
-            <p class="small">Schedule ne garde que le nécessaire : prénom, nom, poste, type de contrat, heures prévues, éventuellement le téléphone pour envoyer le lien, et les horaires. Données hébergées dans l'Union européenne. Informe ton équipe que leurs horaires sont gérés avec cet outil (une mention dans le règlement intérieur ou une note affichée suffit). Supprime la fiche d'un salarié parti quand tu n'as plus besoin de ses plannings (conserve les décomptes d'heures le temps exigé, 1 an minimum, en les imprimant ou en exportant).</p>
-          </div>
-        </div>
-      </main>
-
-      <nav class="tabbar">
-        <button data-vue="planning" class="active"><span>📅</span>Planning</button>
-        <button data-vue="equipe"><span>👥</span>Équipe</button>
-        <button data-vue="reglages"><span>⚙️</span>Réglages</button>
-      </nav>
-    </section>
-  </div>
-
-  <!-- Formulaire créneau -->
-  <dialog id="dlg-shift">
-    <form method="dialog" id="form-shift">
-      <h3 id="shift-titre">Créneau</h3>
-      <p class="muted" id="shift-sous-titre"></p>
-      <div class="presets" id="presets"></div>
-      <div class="row">
-        <label>Début<input type="time" name="start" required step="300"></label>
-        <label>Fin<input type="time" name="end" required step="300"></label>
-        <label>Pause (min)<input type="number" name="pause" min="0" max="240" step="5" value="0"></label>
-      </div>
-      <label>Note<input type="text" name="note" maxlength="80" placeholder="ex. livraison, inventaire…"></label>
-      <p class="muted small" id="shift-duree"></p>
-      <label class="check"><input type="checkbox" name="repeter"> Répéter les autres jours de la semaine</label>
-      <div class="jours-repeat" id="jours-repeat" hidden></div>
-      <div class="dlg-actions">
-        <button class="btn danger" value="delete" id="shift-del" type="button">Supprimer</button>
-        <span class="spacer"></span>
-        <button class="btn" value="cancel" type="button" data-close>Annuler</button>
-        <button class="btn primary" value="ok" type="submit">Enregistrer</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- Formulaire salarié -->
-  <dialog id="dlg-emp">
-    <form method="dialog" id="form-emp">
-      <h3 id="emp-titre">Salarié</h3>
-      <div class="row">
-        <label>Prénom<input name="first_name" required maxlength="40"></label>
-        <label>Nom<input name="last_name" maxlength="60"></label>
-      </div>
-      <div class="row">
-        <label>Poste
-          <select name="role">
-            <option value="cuisine">Cuisine</option>
-            <option value="salle">Salle</option>
-            <option value="direction">Direction</option>
-            <option value="autre">Autre</option>
-          </select>
-        </label>
-        <label>Contrat
-          <select name="contract">
-            <option>CDI</option><option>CDD</option><option value="extra">Extra</option><option value="apprenti">Apprenti</option>
-          </select>
-        </label>
-        <label>Heures / sem.<input type="number" name="weekly_hours" min="0" max="48" step="0.5" value="39"></label>
-      </div>
-      <label>Téléphone (pour lui envoyer son lien, facultatif)<input type="tel" name="phone" maxlength="20"></label>
-      <div class="row">
-        <label class="check"><input type="checkbox" name="is_minor"> Moins de 18 ans</label>
-        <label class="check"><input type="checkbox" name="active" checked> Actif</label>
-        <label class="couleur">Couleur<input type="color" name="color" value="#2f6f4f"></label>
-      </div>
-      <div class="dlg-actions">
-        <button class="btn danger" type="button" id="emp-del">Supprimer</button>
-        <span class="spacer"></span>
-        <button class="btn" type="button" data-close>Annuler</button>
-        <button class="btn primary" type="submit">Enregistrer</button>
-      </div>
-    </form>
-  </dialog>
+  <!-- Appli -->
+  <section id="ecran-app" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="logo sm">S</span><div><strong id="titre-app">Schedule</strong><small id="etab"></small></div></div>
+    </header>
+    <main id="vue"></main>
+    <nav class="tabbar" id="tabs"></nav>
+  </section>
 
   <div id="toast" role="status" aria-live="polite"></div>
-
-  <!-- Version imprimable -->
   <div id="print" aria-hidden="true"></div>
 
   <script type="module" src="js/app.js"></script>
