@@ -36,7 +36,8 @@ function aideQualif(emploi, val) {
       <p>Le classement dépend des missions réellement exercées, pas de l'intitulé. Minima de la convention au ${MINIMA_DATE} ; le salaire ne peut jamais être inférieur au SMIC.</p>
     </details>`;
 }
-export const NET_ENTREPRISES_DPAE = 'https://www.net-entreprises.fr/declaration/dpae/';
+// Formulaire DPAE de l'Urssaf choisi par l'établissement
+export const NET_ENTREPRISES_DPAE = 'https://www.due.urssaf.fr/declarant/formulaireGuso.jsf';
 
 const dateFr = d => d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR') : '';
 const nomComplet = r => `${r.nom.toUpperCase()}${r.nom_usage ? ` (usage : ${r.nom_usage})` : ''} ${r.prenoms}`;
@@ -241,7 +242,7 @@ async function joindreAccuse(r, f) {
 
 // ---------------------------------------------------------------- Assistant DPAE
 // Il n'existe pas de lien officiel qui pré-remplit la DPAE : on prépare chaque information avec un bouton « copier »,
-// on ouvre le formulaire de net-entreprises.fr, puis on note la date et le n° d'accusé de réception.
+// on ouvre le formulaire DPAE de l'Urssaf, puis on note la date et le n° d'accusé de réception.
 // Ouvre le formulaire officiel dans un nouvel onglet (à appeler pendant le clic de l'utilisateur)
 export function ouvrirNetEntreprises() { window.open(NET_ENTREPRISES_DPAE, '_blank', 'noopener'); }
 
@@ -267,14 +268,14 @@ export async function assistantDpae(r, { dejaOuvert = false } = {}) {
     large: true,
     corps: `
       ${manque.length ? `<div class="alerte">À compléter avant de déclarer : ${esc(manque.join(', '))}.${manque.some(m => ['raison sociale', 'SIRET', 'code APE', 'adresse de l\'établissement', 'service de santé au travail'].includes(m)) ? ' Les infos employeur se remplissent une fois pour toutes dans l\'onglet Registre (bouton « Employeur »).' : ''}</div>` : ''}
-      ${dejaOuvert ? '<p class="ok-msg small">↗ Le formulaire net-entreprises.fr s\'est ouvert dans un nouvel onglet : connecte-toi, puis reviens ici pour copier les informations.</p>' : ''}
+      ${dejaOuvert ? '<p class="ok-msg small">↗ Le formulaire DPAE de l\'Urssaf s\'est ouvert dans un nouvel onglet : connecte-toi, puis reviens ici pour copier les informations.</p>' : ''}
       <ol class="etapes">
-        <li>Ouvre le formulaire de déclaration sur net-entreprises.fr et connecte-toi.</li>
+        <li>Ouvre le formulaire de déclaration de l'Urssaf et connecte-toi.</li>
         <li>Recopie chaque information avec son bouton « Copier ».</li>
         <li>Envoie la déclaration, puis note ci-dessous la date et le n° d'accusé de réception.</li>
         <li>Remets une copie de l'accusé de réception au salarié (ou indique l'Urssaf destinataire dans son contrat écrit).</li>
       </ol>
-      <a class="btn primary" href="${NET_ENTREPRISES_DPAE}" target="_blank" rel="noopener">Ouvrir la DPAE sur net-entreprises.fr ↗</a>
+      <a class="btn primary" href="${NET_ENTREPRISES_DPAE}" target="_blank" rel="noopener">Ouvrir le formulaire DPAE de l'Urssaf ↗</a>
       ${lignes.map(([g, champs]) => `<h4 class="sous-titre">${g}</h4><div class="copie-liste">${champs.map(([l, v, aide, facultatif]) => `
         <div class="copie-ligne"><span class="muted small">${esc(l)}${aide ? ` <em>· ${esc(aide)}</em>` : ''}</span>
           <strong class="${v ? '' : facultatif ? 'muted' : 'vide-champ'}">${v ? esc(v) : facultatif ? '—' : 'à compléter'}</strong>
@@ -283,7 +284,7 @@ export async function assistantDpae(r, { dejaOuvert = false } = {}) {
       <div class="row"><label>Envoyée le<input type="date" name="dpae_date" value="${esc(r.dpae_date || today())}"></label>
         <label>N° d'accusé de réception<input name="dpae_reference" maxlength="60" value="${esc(r.dpae_reference)}"></label></div>
       ${CHAMP_FICHIER}
-      <p class="muted small">Enregistre l'accusé de réception (PDF) reçu de net-entreprises.fr : il reste dans l'appli, prêt à être téléchargé en cas de contrôle.</p>
+      <p class="muted small">Enregistre l'accusé de réception (PDF) reçu de l'Urssaf : il reste dans l'appli, prêt à être téléchargé en cas de contrôle.</p>
       <p class="muted small">Un extra embauché plusieurs fois doit être déclaré à chaque embauche. Une DPAE oubliée expose à une pénalité et peut être qualifiée de travail dissimulé.</p>`,
     actions: [{ spacer: true }, { label: 'Plus tard', value: 'cancel', submit: false }, { label: 'DPAE envoyée', value: 'ok', cls: 'primary' }],
     onOpen: f => $$('[data-copie]', f).forEach(b => b.addEventListener('click', async () => {
