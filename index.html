@@ -25,7 +25,7 @@
       <p class="muted" id="login-etab"></p>
 
       <form id="form-login">
-        <label>Identifiant<input name="identifiant" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="ex. lea.m (ou ton e-mail si tu es gérant)"></label>
+        <label>Identifiant<input name="identifiant" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="ex. lea.martin (ou ton e-mail si tu es gérant)"></label>
         <label>Mot de passe<input type="password" name="password" autocomplete="current-password" required></label>
         <button class="btn primary" type="submit">Se connecter</button>
         <button class="btn ghost" type="button" id="btn-vers-activation">Première connexion ou mot de passe oublié</button>
@@ -33,9 +33,9 @@
       </form>
 
       <form id="form-activation" hidden>
-        <p class="small">Ton responsable t'a donné un <strong>identifiant</strong> et un <strong>code</strong>. Choisis ton mot de passe.</p>
+        <p class="small" id="activation-intro">Ton responsable t'a envoyé ton <strong>identifiant</strong> et un <strong>code temporaire</strong>. Choisis ton mot de passe.</p>
         <label>Identifiant<input name="login" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
-        <label>Code reçu<input name="code" autocapitalize="characters" autocomplete="one-time-code" required maxlength="8" style="text-transform:uppercase;letter-spacing:.2em"></label>
+        <label id="bloc-code">Code temporaire<input name="code" autocapitalize="characters" autocomplete="one-time-code" required maxlength="8" style="text-transform:uppercase;letter-spacing:.2em"></label>
         <label>Nouveau mot de passe<input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
         <label>Confirme le mot de passe<input type="password" name="password2" autocomplete="new-password" minlength="8" required></label>
         <button class="btn primary" type="submit">Valider et me connecter</button>

@@ -5,8 +5,6 @@ export const CONFIG = {
   supabaseUrl: 'https://hgxpvmviywaudtrhosdl.supabase.co',
   // Clé publique : faite pour être dans le navigateur, la sécurité est assurée par les règles de la base.
   supabaseKey: 'sb_publishable_sA5e3dexYC4CpD461MWGPQ_NGA6YTee',
-  // Adresse technique des comptes salariés (aucun e-mail n'y est envoyé)
-  domaineSalaries: 'salaries.schedule.invalid',
   // Créneaux rapides proposés dans le formulaire
   creneaux: [
     { label: 'Ouverture', start: '07:30', end: '15:00', pause: 30 },

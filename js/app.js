@@ -9,11 +9,16 @@ $('#etab').textContent = CONFIG.etablissement;
 $('#login-etab').textContent = CONFIG.etablissement;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
-// Lien direct vers la première connexion : ?activer=identifiant
+// Lien d'invitation envoyé au salarié : ?activer=identifiant&code=CODE
 const params = new URLSearchParams(location.search);
-if (params.get('activer')) {
+const invitation = params.get('activer');
+if (invitation) {
+  const f = $('#form-activation');
   montrerActivation(true);
-  $('#form-activation').login.value = params.get('activer');
+  f.login.value = invitation;
+  f.login.readOnly = true;
+  if (params.get('code')) { f.code.value = params.get('code'); $('#bloc-code').hidden = true; }
+  $('#activation-intro').innerHTML = `Bienvenue ! Ton identifiant est <strong>${invitation.replace(/[^a-z0-9.-]/g, '')}</strong> : note-le, il te servira pour te connecter.<br>Choisis maintenant ton mot de passe.`;
   history.replaceState(null, '', location.pathname);
 }
 
@@ -46,8 +51,7 @@ $('#form-activation').addEventListener('submit', async ev => {
   btn.disabled = true; err('');
   try {
     await db.activer(f.login.value.trim().toLowerCase(), f.code.value.trim().toUpperCase(), f.password.value);
-    await db.signIn(f.login.value, f.password.value);
-    f.reset(); montrerActivation(false);
+    f.reset(); f.login.readOnly = false; $('#bloc-code').hidden = false; montrerActivation(false);
     await demarrer();
     toast('Bienvenue ! Ton compte est prêt.');
   } catch (e) { err(e.message); }
@@ -122,4 +126,5 @@ export async function changerMdp() {
 }
 
 
-demarrer();
+// Un lien d'invitation ouvert sur un appareil déjà connecté affiche d'abord l'écran d'activation
+if (invitation) afficher(false); else demarrer();

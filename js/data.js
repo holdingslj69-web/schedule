@@ -19,7 +19,17 @@ const shiftRow = s => ({ employee_id: s.employee_id, day: s.day, start_time: s.s
 const EMP_FIELDS = ['first_name', 'last_name', 'role', 'contract', 'weekly_hours', 'is_minor', 'color', 'active', 'phone', 'login', 'conges_solde', 'salaire_brut', 'taux_horaire'];
 const empRow = e => Object.fromEntries(EMP_FIELDS.map(k => [k, e[k] === '' && k === 'login' ? null : e[k]]));
 
-export const loginVersEmail = id => (id.includes('@') ? id.trim() : `${id.trim().toLowerCase()}@${CONFIG.domaineSalaries}`);
+// Appel de la fonction serveur des comptes salariés
+async function fonctionComptes(corps, jeton) {
+  const r = await fetch(`${CONFIG.supabaseUrl}/functions/v1/compte-salarie`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: CONFIG.supabaseKey, ...(jeton ? { Authorization: `Bearer ${jeton}` } : {}) },
+    body: JSON.stringify(corps),
+  }).catch(() => { throw new Error('Pas de connexion internet.'); });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erreur || 'Service indisponible, réessaie dans un instant.');
+  return j;
+}
 
 function check({ data, error }) {
   if (error) throw new Error(traduire(error.message || String(error)));
@@ -40,18 +50,21 @@ export const db = {
   // ---- Session
   async session() { return (await sb.auth.getSession()).data.session; },
   onAuth(cb) { sb.auth.onAuthStateChange((_e, s) => cb(s)); },
-  async signIn(identifiant, password) { return check(await sb.auth.signInWithPassword({ email: loginVersEmail(identifiant), password })); },
+  // Gérant : e-mail + mot de passe. Salarié : identifiant + mot de passe (vérifié par la fonction serveur).
+  async signIn(identifiant, password) {
+    const id = identifiant.trim();
+    if (id.includes('@')) return check(await sb.auth.signInWithPassword({ email: id, password }));
+    const { session } = await fonctionComptes({ action: 'connexion', login: id.toLowerCase(), password });
+    return check(await sb.auth.setSession(session));
+  },
   async signOut() { await sb.auth.signOut(); },
   async changerMotDePasse(pw) { return check(await sb.auth.updateUser({ password: pw })); },
   async profil() { return check(await sb.rpc('mon_profil')); },
   async activer(login, code, password) {
-    const r = await fetch(`${CONFIG.supabaseUrl}/functions/v1/compte-salarie`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.supabaseKey },
-      body: JSON.stringify({ action: 'activer', login, code, password }),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.erreur || 'Activation impossible.');
-    return j;
+    const { session } = await fonctionComptes({ action: 'activer', login, code, password });
+    if (!session) throw new Error('Mot de passe enregistré : connecte-toi avec ton identifiant.');
+    await sb.auth.signOut({ scope: 'local' }).catch(() => {});
+    return check(await sb.auth.setSession(session));
   },
 
   // ---- Gérant : équipe
@@ -62,10 +75,7 @@ export const db = {
   },
   async deleteEmployee(id) {
     const { data: { session } } = await sb.auth.getSession();
-    await fetch(`${CONFIG.supabaseUrl}/functions/v1/compte-salarie`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.supabaseKey, Authorization: `Bearer ${session.access_token}` },
-      body: JSON.stringify({ action: 'supprimer', employee_id: id }),
-    }).catch(() => {});
+    await fonctionComptes({ action: 'supprimer', employee_id: id }, session.access_token).catch(() => {});
     check(await sb.from('employees').delete().eq('id', id));
   },
   async genererCode(id) { return check(await sb.rpc('generer_code', { p_employee: id })); },
