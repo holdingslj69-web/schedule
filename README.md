@@ -13,7 +13,7 @@ Le gérant crée un identifiant pour chaque salarié et génère un code (valabl
 
 ## Hébergement (gratuit)
 - Fichiers : GitHub Pages.
-- Données : Supabase (offre gratuite, région Paris). `supabase/schema.sql` puis `supabase/v2.sql` à `v13.sql`, dans l'ordre.
+- Données : Supabase (offre gratuite, région Paris). `supabase/schema.sql` puis `supabase/v2.sql` à `v14.sql`, dans l'ordre.
 - Fonction serveur `supabase/functions/compte-salarie` (activation des comptes) : à déployer avec « Verify JWT » désactivé.
 - Paramètres : `js/config.js`.
 
