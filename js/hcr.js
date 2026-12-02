@@ -4,6 +4,8 @@
 // À mettre à jour à chaque nouvel avenant « salaires ».
 
 export const MINIMA_DATE = '1er novembre 2026';
+// Date de la dernière vérification des règles (loi, convention HCR, minima, SMIC, avantage repas) : mise à jour chaque mois
+export const REGLES_VERIFIEES = '2026-12-02';
 const TAUX = {
   'I-1': 12.31, 'I-2': 12.37, 'I-3': 12.47, 'II-1': 12.58, 'II-2': 12.80, 'II-3': 13.43,
   'III-1': 13.59, 'III-2': 13.81, 'III-3': 14.28, 'IV-1': 14.69, 'IV-2': 15.07, 'IV-3': 15.71,

@@ -12,6 +12,7 @@ import { tauxHoraire, brutSemaine, brutVariableSemaine, coutEmployeur, euros } f
 import { compteurs, CONTINGENT_HCR, ancienneteMois, joursFeries } from './compteurs.js';
 import { pauseAuto, textePauses } from './pauses.js';
 import { vueRegistre, ouvrirFicheAdmin } from './registre.js';
+import { REGLES_VERIFIEES, MINIMA_DATE } from './hcr.js';
 
 const S = {
   user: null,
@@ -48,7 +49,11 @@ export async function lancer(user, profil) {
     { icone: '📨', label: 'Demandes à traiter', action: () => aller('demandes') },
     { icone: '⏱️', label: 'Pointages et heures', action: () => aller('heures') },
     { icone: '👥', label: 'Équipe', action: () => aller('equipe') },
-    ...(S.admin ? [{ icone: '🎉', label: 'Jours fériés chômés', action: () => ouvrirFeries(rappelFeriesAnnee() || Number(today().slice(0, 4))) }] : []),
+    ...(S.admin ? [{ icone: '🎉', label: 'Jours fériés chômés', action: async () => {
+      const an = Number(today().slice(0, 4));
+      const encours = await db.feries(an).catch(() => null);
+      ouvrirFeries(!encours ? an : (rappelFeriesAnnee() || an));
+    } }] : []),
     ...(S.admin ? [{ icone: '📒', label: 'Registre du personnel et DPAE', action: () => aller('registre') }] : []),
     ...(S.admin ? [{ icone: '⚙️', label: 'Réglages', action: () => aller('reglages') }] : []),
     { separateur: true },
@@ -128,6 +133,7 @@ function vuePlanning(v) {
     </div>
     ${pub ? '<div class="note">Semaine publiée : tes modifications sont visibles tout de suite par l\'équipe. Préviens les salariés concernés de tout changement et respecte les délais de prévenance (7 jours ouvrés pour un temps partiel, sauf accord prévoyant moins).</div>' : ''}
     ${S.rappelFeries ? `<div class="note">🎉 Choisis les jours fériés chômés de ${S.rappelFeries} et préviens l'équipe (à faire au plus tard le 15 décembre). <a href="#" data-act="feries">Les choisir</a></div>` : ''}
+    ${feriesSansChoix(jours).length ? `<div class="note">🎉 ${feriesSansChoix(jours).map(x => `${esc(x.nom)} (${fmtDayLong(x.d)})`).join(', ')} : les jours fériés chômés de ${[...new Set(feriesSansChoix(jours).map(x => x.d.slice(0, 4)))].join(' et ')} ne sont pas encore choisis, ce jour apparaît donc comme un jour normal. ${S.admin ? '<a href="#" data-act="feries-semaine">Les choisir</a>' : 'Demande à un administrateur de les choisir.'}</div>` : ''}
     ${S.demandesSemaine?.length ? `<div class="note info-note">📨 ${S.demandesSemaine.length} demande(s) en attente sur cette période, <a href="#" data-act="voir-demandes">les traiter</a>.</div>` : ''}
     <div class="grid-wrap"><table class="grid">${emps.length ? grille(emps, jours, analyse, auj) : '<tbody><tr><td class="vide">Commence par ajouter ton équipe dans l\'onglet <strong>Équipe</strong>.</td></tr></tbody>'}</table></div>
     <p class="muted small aide">Touche une case pour ajouter un créneau ou une coupure, ou poser une absence.</p>
@@ -140,6 +146,7 @@ function vuePlanning(v) {
   $('[data-act=envoyer]', v).addEventListener('click', envoyerPlanning);
   $('[data-act=publier]', v).addEventListener('click', publier);
   $('[data-act=feries]', v)?.addEventListener('click', ev => { ev.preventDefault(); ouvrirFeries(S.rappelFeries); });
+  $('[data-act=feries-semaine]', v)?.addEventListener('click', ev => { ev.preventDefault(); ouvrirFeries(Number(feriesSansChoix(jours)[0].d.slice(0, 4))); });
   $('[data-act=voir-demandes]', v)?.addEventListener('click', ev => { ev.preventDefault(); $('#tabs button[data-vue=demandes]').click(); });
   $$('td.cell', v).forEach(td => td.addEventListener('click', ev => {
     const chip = ev.target.closest('.chip');
@@ -791,15 +798,23 @@ async function donnerAcces(e) {
 // Renvoie { 'AAAA-MM-JJ': 'Nom du férié' } pour les jours fériés chômés validés des années demandées
 async function chargerChomes(annees) {
   const res = {};
+  S.feriesNonChoisis = [];
   for (const an of [...new Set(annees.map(Number))]) {
     try {
       const f = await db.feries(an);
-      if (!f) continue;
+      if (!f) { S.feriesNonChoisis.push(an); continue; }
       const noms = Object.fromEntries(joursFeries(an).map(x => [x.d, x.nom]));
       for (const d of f.chomes || []) res[d] = noms[d] || 'Férié';
     } catch { /* pas encore de calendrier */ }
   }
   return res;
+}
+
+// Jours fériés de la semaine dont l'année n'a pas encore de calendrier « chômé / travaillé »
+function feriesSansChoix(jours) {
+  const ans = S.feriesNonChoisis || [];
+  return [...new Set(jours.map(d => Number(d.slice(0, 4))))].filter(an => ans.includes(an))
+    .flatMap(an => joursFeries(an)).filter(x => jours.includes(x.d) && !x.d.endsWith('-05-01'));
 }
 
 // Rappel : à partir du 15 novembre, choisir les fériés chômés de l'année suivante (au plus tard le 15 décembre)
@@ -826,11 +841,16 @@ export async function ouvrirFeries(an) {
   try { f = await db.feries(an); } catch (e) { return toast(e.message); }
   const chomes = new Set(f?.chomes || []);
   const liste = joursFeries(an);
-  const jour = d => new Date(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const jour = d => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const anActuel = Number(today().slice(0, 4));
+  let autreAn = null;
   const { action, form } = await modal({
     titre: `Jours fériés chômés ${an}`,
+    onOpen: (f, d) => $$('[data-an]', f).forEach(b => b.addEventListener('click', () => { autreAn = Number(b.dataset.an); d.dispatchEvent(new Event('cancel')); })),
     sousTitre: f?.valide_le ? `Validé le ${new Date(f.valide_le).toLocaleDateString('fr-FR')}${f.memo_envoye_le ? ` · mémo envoyé le ${new Date(f.memo_envoye_le).toLocaleDateString('fr-FR')}` : ''}` : 'À choisir au plus tard le 15 décembre de l\'année précédente',
-    corps: `<p class="small">Coche les jours où l'établissement est <strong>fermé</strong> (férié chômé). Les autres seront travaillés.</p>
+    corps: `<div class="annees">${[anActuel, anActuel + 1].map(a => `<button type="button" class="btn ${a === an ? 'primary' : ''}" data-an="${a}" ${a === an ? 'disabled' : ''}>${a}${a === anActuel ? ' (cette année)' : ' (l\'an prochain)'}</button>`).join('')}</div>
+      ${!f ? `<p class="alerte">Rien n'est encore choisi pour ${an} : tous les jours fériés de ${an} apparaissent pour l'instant comme des jours normaux.</p>` : ''}
+      <p class="small">Coche les jours où l'établissement est <strong>fermé</strong> (férié chômé) <strong>en ${an}</strong>. Les autres seront travaillés.</p>
       <div class="feries-liste">${liste.map(x => {
         const mai = x.d.endsWith('-05-01');
         return `<label class="check"><input type="checkbox" name="ch" value="${x.d}" ${chomes.has(x.d) || mai ? 'checked' : ''} ${mai ? 'disabled' : ''}> <span><strong>${esc(x.nom)}</strong> · ${jour(x.d)}${mai ? ' <span class="muted">(obligatoirement chômé)</span>' : ''}</span></label>`;
@@ -839,6 +859,7 @@ export async function ouvrirFeries(an) {
     large: true,
     actions: [{ label: 'Annuler', value: 'cancel', submit: false }, { spacer: true }, { label: 'Enregistrer sans envoyer', value: 'brouillon' }, { label: 'Valider et prévenir l\'équipe', value: 'ok', cls: 'primary' }],
   });
+  if (autreAn) return ouvrirFeries(autreAn);
   if (action !== 'ok' && action !== 'brouillon') return;
   const choix = [...$$('input[name=ch]:checked', form).map(i => i.value), `${an}-05-01`];
   const unique = [...new Set(choix)].sort();
@@ -852,7 +873,7 @@ export async function ouvrirFeries(an) {
 
 async function envoyerMemoFeries(an, chomes) {
   const liste = joursFeries(an);
-  const jour = d => new Date(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const jour = d => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const ferme = liste.filter(x => chomes.includes(x.d)), ouvert = liste.filter(x => !chomes.includes(x.d));
   const texte = `Mémo jours fériés ${an} · ${CONFIG.etablissement}\n\nÉtablissement FERMÉ (fériés chômés) :\n${ferme.map(x => `• ${x.nom} : ${jour(x.d)}`).join('\n') || '• aucun'}\n\nÉtablissement OUVERT (fériés travaillés) :\n${ouvert.map(x => `• ${x.nom} : ${jour(x.d)}`).join('\n') || '• aucun'}\n\nLes fériés travaillés ouvrent droit à compensation selon la convention collective HCR. Détail dans l'appli : ${CONFIG.appUrl}`;
   const emps = (S.employees.length ? S.employees : await db.employees()).filter(e => e.active);
@@ -1118,6 +1139,8 @@ function vueReglages(v) {
     <h2>Réglages</h2>
     <div class="card"><h3>Compte gérant</h3><p class="muted">${esc(S.user.email)}</p>
       <div class="boutons"><button class="btn" id="btn-mdp">Changer mon mot de passe</button><button class="btn" id="btn-logout">Se déconnecter</button></div></div>
+    <div class="card"><h3>✅ Règles légales</h3>
+      <p class="small">Code du travail, convention collective HCR, minima conventionnels (au ${MINIMA_DATE}) et RGPD : vérifiés le <strong>${new Date(`${REGLES_VERIFIEES}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</strong>. Une vérification est faite chaque mois et l'appli est mise à jour en cas de changement.</p></div>
     <div class="card"><h3>Masse salariale</h3>
       <label>Taux de charges patronales estimé (%)<input type="number" id="taux-charges" min="0" max="80" step="0.5" value="${Number(S.reglages.taux_charges)}"></label>
       <p class="muted small">Sert à estimer le coût employeur (salaire brut + charges). Avec la réduction générale de cotisations, il est plus faible près du SMIC et plus élevé au-dessus : demande le taux réel moyen à ton cabinet de paie. Les salaires ne sont visibles que par toi, jamais par l'équipe.</p>
