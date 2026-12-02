@@ -280,3 +280,25 @@ textarea.apercu { width: 100%; font: inherit; font-size: .82rem; border: 1px sol
 .grid tfoot tr.point-mort td, .grid tfoot tr.point-mort th { background: #e8f0e9; color: var(--vert); font-size: .8rem; }
 .grid tfoot tr.point-mort .muted { font-size: .72rem; }
 @media print { #print table.planning-simple td, #print table.planning-simple th { text-align: center; } #print table.planning-simple td:first-child { text-align: left; } }
+/* Groupes salle / cuisine */
+.grid tr.groupe th { text-align: left; padding: .4rem .7rem; font-size: .82rem; font-weight: 700; letter-spacing: .02em; position: sticky; left: 0; }
+.grid tr.groupe th span { font-weight: 400; color: var(--gris); margin-left: .4rem; }
+.grid tr.g-salle td.cell, .grid tr.g-salle th.emp { background: #f1f6fb; }
+.grid tr.g-cuisine td.cell, .grid tr.g-cuisine th.emp { background: #fbf3ec; }
+.grid tr.g-direction td.cell, .grid tr.g-direction th.emp { background: #f3f1f8; }
+.grid tr.groupe.g-salle th { background: #dde9f5; color: #24476b; }
+.grid tr.groupe.g-cuisine th { background: #f6e1d0; color: #7a3d14; }
+.grid tr.groupe.g-direction th { background: #e6e2f1; color: #4b3d72; }
+.grid tr.groupe.g-autre th { background: #ece8dc; }
+.grid tr.g-salle td.cell:hover, .grid tr.g-cuisine td.cell:hover, .grid tr.g-direction td.cell:hover { filter: brightness(.97); }
+@media print {
+  #print tr.groupe-print td { font-weight: 700; text-align: left; padding: 1mm 1.5mm; }
+  #print tr.g-salle td { background: #e8f0f8 !important; }
+  #print tr.g-cuisine td { background: #f8eadf !important; }
+  #print tr.g-direction td { background: #ece9f4 !important; }
+  #print tr.groupe-print.g-salle td { background: #c9dcef !important; }
+  #print tr.groupe-print.g-cuisine td { background: #efcfb6 !important; }
+  #print tr.groupe-print.g-direction td { background: #d6d0e8 !important; }
+  #print table { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+@media print { html, body { background: #fff !important; } }

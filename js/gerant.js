@@ -105,7 +105,7 @@ function analyser() {
 
 function vuePlanning(v) {
   const jours = weekDays(S.week), fin = jours[6], auj = today();
-  const emps = S.employees.filter(e => e.active || S.shifts.some(s => s.employee_id === e.id && s.day >= S.week && s.day <= fin));
+  const emps = trierParGroupe(S.employees.filter(e => e.active || S.shifts.some(s => s.employee_id === e.id && s.day >= S.week && s.day <= fin)));
   const analyse = analyser();
   const pub = S.published;
   v.innerHTML = `
@@ -154,9 +154,15 @@ function grille(emps, jours, analyse, auj) {
   let h = '<thead><tr><th class="emp">Équipe</th>';
   jours.forEach((d, i) => { const f = S.feriesChomes?.[d]; h += `<th class="${d === auj ? 'today' : ''} ${f ? 'ferie' : ''}">${JOURS_COURTS[i]}<br>${fmtDay(d)}${f ? `<br><span class="ferie-tag">🎉 ${esc(f)} · fermé</span>` : ''}</th>`; });
   h += '<th>Total</th></tr></thead><tbody>';
+  let groupe = null;
   for (const e of emps) {
     const a = analyse[e.id];
-    h += `<tr><th class="emp"><div class="emp-nom"><span class="pastille" style="background:${esc(e.color)}"></span>${esc(nomCourt(e))}</div><div class="emp-meta">${esc(libellePoste(e))} · ${CONTRATS[e.contract] || e.contract}${e.contract !== 'extra' && e.weekly_hours ? ` ${Number(e.weekly_hours)}h` : ''}${e.is_minor ? ' · mineur' : ''}</div></th>`;
+    if (e.role !== groupe) {
+      groupe = e.role;
+      const n = emps.filter(x => x.role === groupe).length;
+      h += `<tr class="groupe g-${groupe}"><th colspan="${jours.length + 2}">${GROUPES[groupe]?.icone || ''} ${GROUPES[groupe]?.label || POSTES[groupe]} <span>${n} personne${n > 1 ? 's' : ''}</span></th></tr>`;
+    }
+    h += `<tr class="g-${e.role}"><th class="emp"><div class="emp-nom"><span class="pastille" style="background:${esc(e.color)}"></span>${esc(nomCourt(e))}</div><div class="emp-meta">${esc(libellePoste(e))} · ${CONTRATS[e.contract] || e.contract}${e.contract !== 'extra' && e.weekly_hours ? ` ${Number(e.weekly_hours)}h` : ''}${e.is_minor ? ' · mineur' : ''}</div></th>`;
     for (const d of jours) {
       const sh = S.shifts.filter(s => s.employee_id === e.id && s.day === d).sort((x, y) => shiftSpan(x).start - shiftSpan(y).start);
       const abs = absencesDu(e.id, d);
@@ -201,6 +207,12 @@ function grille(emps, jours, analyse, auj) {
       <td><strong>${euros(pm.semaine)}</strong><div class="muted">${euros(pm.semaine * (1 + (Number(r.tva_moyenne) || 0) / 100))} TTC</div></td></tr>`;
   }
   return h + '</tfoot>';
+}
+
+// Regroupement des lignes par équipe (salle, cuisine…)
+const GROUPES = { direction: { label: 'Direction', icone: '🧭', ordre: 0 }, salle: { label: 'Salle', icone: '🍽️', ordre: 1 }, cuisine: { label: 'Cuisine', icone: '👨‍🍳', ordre: 2 }, autre: { label: 'Autres', icone: '•', ordre: 3 } };
+function trierParGroupe(liste) {
+  return liste.slice().sort((a, b) => (GROUPES[a.role]?.ordre ?? 9) - (GROUPES[b.role]?.ordre ?? 9) || a.first_name.localeCompare(b.first_name));
 }
 
 // Point mort : CA HT qui couvre la masse salariale chargée + les charges fixes, compte tenu de la marge sur coûts variables
@@ -1176,7 +1188,7 @@ function libellePublic(type) {
 
 function lignesPlanning() {
   const jours = weekDays(S.week), fin = jours[6];
-  const emps = S.employees.filter(e => S.shifts.some(s => s.employee_id === e.id && s.day >= S.week && s.day <= fin) || (e.active && S.absences.some(a => a.employee_id === e.id && a.date_to >= S.week && a.date_from <= fin)));
+  const emps = trierParGroupe(S.employees.filter(e => S.shifts.some(s => s.employee_id === e.id && s.day >= S.week && s.day <= fin) || (e.active && S.absences.some(a => a.employee_id === e.id && a.date_to >= S.week && a.date_from <= fin))));
   const ligne = (e, d) => S.shifts.filter(s => s.employee_id === e.id && s.day === d).sort((a, b) => shiftSpan(a).start - shiftSpan(b).start);
   const cellule = (e, d) => {
     const abs = absencesDu(e.id, d).map(a => libellePublic(a.type));
@@ -1195,9 +1207,11 @@ function imprimer(decompte = false) {
     // Uniquement le tableau : nom, horaires par jour, total d'heures de la semaine
     h = `<h1>${esc(CONFIG.etablissement)} · Planning semaine ${fmtWeek(S.week)}</h1>
       <table class="planning-simple"><thead><tr><th>Nom</th>${jours.map((d, i) => `<th>${JOURS[i]}<br>${fmtDay(d)}</th>`).join('')}<th>Total</th></tr></thead><tbody>`;
+    let groupe = null;
     for (const e of emps) {
       const total = jours.reduce((t, d) => t + ligne(e, d).reduce((u, s) => u + shiftMinutes(s), 0), 0);
-      h += `<tr><td><strong>${esc(e.first_name)} ${esc(e.last_name || '')}</strong></td>`;
+      if (e.role !== groupe) { groupe = e.role; h += `<tr class="groupe-print g-${groupe}"><td colspan="${jours.length + 2}">${GROUPES[groupe]?.label || POSTES[groupe]}</td></tr>`; }
+      h += `<tr class="g-${e.role}"><td><strong>${esc(e.first_name)} ${esc(e.last_name || '')}</strong></td>`;
       for (const d of jours) h += `<td>${cellule(e, d).join('<br>') || '—'}</td>`;
       h += `<td><strong>${fmtH(total)}</strong></td></tr>`;
     }
