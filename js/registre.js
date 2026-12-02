@@ -37,7 +37,7 @@ function aideQualif(emploi, val) {
     </details>`;
 }
 // Formulaire DPAE de l'Urssaf choisi par l'établissement
-export const NET_ENTREPRISES_DPAE = 'https://www.due.urssaf.fr/declarant/formulaireGuso.jsf';
+export const NET_ENTREPRISES_DPAE = 'https://www.due.urssaf.fr/declarant/index.jsf';
 
 const dateFr = d => d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR') : '';
 const nomComplet = r => `${r.nom.toUpperCase()}${r.nom_usage ? ` (usage : ${r.nom_usage})` : ''} ${r.prenoms}`;
