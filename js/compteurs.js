@@ -1,5 +1,6 @@
 // Compteurs légaux par salarié : heures sup et contingent, repas, jours fériés, heures de nuit, absences.
-import { addDays, mondayOf, fromISO, toISO, shiftSpan, shiftMinutes } from './dates.js';
+import { addDays, mondayOf, fromISO, toISO, shiftSpan, shiftMinutes, tMin } from './dates.js';
+import { CONFIG } from './config.js';
 
 export const CONTINGENT_HCR = 360 * 60; // heures sup par an et par salarié (établissement permanent)
 
@@ -64,9 +65,10 @@ export function compteurs(e, { from, to, shifts, pointages, absences, valeurRepa
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const ivs = intervallesJour(e.id, d, shifts, pointages, jusquA);
     const j0 = debutJour(d);
-    // Repas pris sur place (convention HCR : salarié présent au moment du repas) : midi 12h–13h, soir 19h–20h
-    if (ivs.some(iv => chevauche(iv, j0 + 12 * 60, j0 + 13 * 60) >= 30)) res.repasMidi++;
-    if (ivs.some(iv => chevauche(iv, j0 + 19 * 60, j0 + 20 * 60) >= 30)) res.repasSoir++;
+    // Repas pris sur place : salarié présent pendant le repas du personnel (déjeuner 11h–11h30, dîner 18h–18h30)
+    const [midi, soir] = CONFIG.pausesStaff.map(p => [tMin(p.start), tMin(p.end)]);
+    if (midi && ivs.some(iv => chevauche(iv, j0 + midi[0], j0 + midi[1]) >= (midi[1] - midi[0]))) res.repasMidi++;
+    if (soir && ivs.some(iv => chevauche(iv, j0 + soir[0], j0 + soir[1]) >= (soir[1] - soir[0]))) res.repasSoir++;
     // Heures entre 22 h et 7 h
     res.nuit += ivs.reduce((t, iv) => t + chevauche(iv, j0 - 2 * 60, j0 + 7 * 60) + chevauche(iv, j0 + 22 * 60, j0 + 31 * 60), 0);
     if (feries.has(d) && d <= jusquA) {

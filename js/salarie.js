@@ -4,6 +4,7 @@ import { db } from './data.js';
 import { onglets, badge, deconnexion, changerMdp, menuLogo, ouvrirEspace, aideInstallation } from './app.js';
 import { $, $$, esc, toast, modal, confirmer, POSTES, TYPES_DEMANDE, STATUTS, EVENEMENTS_FAMILIAUX } from './ui.js';
 import { joursFeries } from './compteurs.js';
+import { textePauses } from './pauses.js';
 import { JOURS, addDays, mondayOf, today, weekDays, fmtDay, fmtDayLong, fmtWeek, fmtH, fmtHeure, shiftMinutes, shiftSpan, fromISO } from './dates.js';
 
 const S = { moi: null, week: mondayOf(today()), equipe: false, vue: 'planning' };
@@ -74,7 +75,7 @@ async function vuePlanning(v) {
         <div class="creneaux">
           ${chomes[day] ? `<div class="abs-ligne">🎉 ${esc(chomes[day])} · établissement fermé</div>` : ''}
           ${mesAbs.map(a => `<div class="abs-ligne">${TYPES_DEMANDE[a.type].icone} ${TYPES_DEMANDE[a.type].label}</div>`).join('')}
-          ${mes.length ? mes.map(s => `<div class="moi">${fmtHeure(s.start)} – ${fmtHeure(s.end)}${s.pause ? ` <span class="muted small">(pause ${s.pause} min)</span>` : ''}${s.note ? ` <span class="muted small">· ${esc(s.note)}</span>` : ''}</div>`).join('') + (mes.length > 1 ? '<span class="coupure-tag">coupure</span>' : '') : (mesAbs.length ? '' : `<div class="repos">${publiee ? 'Repos' : '—'}</div>`)}
+          ${mes.length ? mes.map(s => `<div class="moi">${fmtHeure(s.start)} – ${fmtHeure(s.end)}${s.pause ? ` <span class="muted small">(☕ pause ${textePauses(s)})</span>` : ''}${s.note ? ` <span class="muted small">· ${esc(s.note)}</span>` : ''}</div>`).join('') + (mes.length > 1 ? '<span class="coupure-tag">coupure</span>' : '') : (mesAbs.length ? '' : `<div class="repos">${publiee ? 'Repos' : '—'}</div>`)}
           ${S.equipe && (autres.length || absAutres.length) ? `<div class="equipe">${autres.map(s => `<span><i class="pastille" style="background:${esc(s.couleur)}"></i>${esc(s.prenom)} ${fmtHeure(s.start)}–${fmtHeure(s.end)}</span>`).join('')}${absAutres.map(a => `<span class="muted">${esc(a.prenom)} absent(e)</span>`).join('')}</div>` : ''}
         </div></div>`;
     }).join('')}</div>

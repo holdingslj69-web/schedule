@@ -302,3 +302,32 @@ textarea.apercu { width: 100%; font: inherit; font-size: .82rem; border: 1px sol
   #print table { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 @media print { html, body { background: #fff !important; } }
+.chip small.pause { opacity: .85; }
+/* Planning imprimé : même présentation que le tableau en ligne */
+#print .pp-entete { display: flex; align-items: center; gap: 3mm; margin-bottom: 3mm; }
+#print .pp-logo { width: 9mm; height: 9mm; border-radius: 2.5mm; background: #1f3d2f; color: #f7f3ea; display: grid; place-items: center; font: 700 14pt Georgia, serif; }
+#print .pp-titre { font-size: 13pt; font-weight: 700; color: #1f3d2f; }
+#print .pp-sous { font-size: 9.5pt; color: #6b6a63; }
+#print table.pp { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid #e4ddcc; border-radius: 3mm; overflow: hidden; font-size: 8.5pt; }
+#print table.pp th, #print table.pp td { border: 0; border-right: 1px solid #e4ddcc; border-bottom: 1px solid #e4ddcc; padding: 1.6mm; vertical-align: top; text-align: center; }
+#print table.pp th:last-child, #print table.pp td:last-child { border-right: 0; }
+#print table.pp thead th { background: #f3eee2; color: #6b6a63; font-weight: 600; font-size: 8pt; }
+#print table.pp thead th span { color: #1d1d1b; }
+#print table.pp thead th em { font-style: normal; color: #8a3b12; font-size: 7pt; }
+#print table.pp thead th.pp-ferie { background: #fde9dc; }
+#print table.pp .pp-nom { text-align: left; white-space: nowrap; width: 30mm; }
+#print table.pp .pp-total { width: 14mm; background: #fbf8f1; }
+#print .pp-pastille { display: inline-block; width: 2.5mm; height: 2.5mm; border-radius: 50%; margin-right: 1.5mm; vertical-align: middle; }
+#print .pp-chip { color: #fff; border-radius: 1.8mm; padding: 1mm 1.2mm; margin-bottom: 1mm; font-weight: 700; font-size: 8.5pt; }
+#print .pp-chip small { display: block; font-weight: 400; font-size: 7pt; opacity: .95; }
+#print .pp-abs { background: #efe3c8; color: #6b4e12; border-radius: 1.5mm; padding: .8mm 1mm; margin-bottom: 1mm; font-weight: 600; font-size: 7.5pt; }
+#print .pp-repos { color: #b9b3a3; font-size: 7.5pt; }
+#print tr.pp-groupe td { text-align: left; font-weight: 700; font-size: 8.5pt; padding: 1.2mm 2mm; }
+#print tr.pp-groupe.g-salle td { background: #dde9f5; color: #24476b; }
+#print tr.pp-groupe.g-cuisine td { background: #f6e1d0; color: #7a3d14; }
+#print tr.pp-groupe.g-direction td { background: #e6e2f1; color: #4b3d72; }
+#print table.pp tr.g-salle td:not(.pp-total) { background: #f1f6fb; }
+#print table.pp tr.g-cuisine td:not(.pp-total) { background: #fbf3ec; }
+#print table.pp tr.g-direction td:not(.pp-total) { background: #f3f1f8; }
+#print .pp-legende { font-size: 8pt; color: #6b6a63; margin-top: 2.5mm; }
+#print, #print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

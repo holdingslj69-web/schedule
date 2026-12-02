@@ -5,6 +5,11 @@ export const CONFIG = {
   supabaseUrl: 'https://hgxpvmviywaudtrhosdl.supabase.co',
   // Clé publique : faite pour être dans le navigateur, la sécurité est assurée par les règles de la base.
   supabaseKey: 'sb_publishable_sA5e3dexYC4CpD461MWGPQ_NGA6YTee',
+  // Pauses repas du personnel : appliquées automatiquement quand un créneau couvre ces horaires
+  pausesStaff: [
+    { label: 'Déjeuner staff', start: '11:00', end: '11:30' },
+    { label: 'Dîner staff', start: '18:00', end: '18:30' },
+  ],
   // Créneaux rapides proposés dans le formulaire
   creneaux: [
     { label: 'Ouverture', start: '07:30', end: '15:00', pause: 30 },

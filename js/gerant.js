@@ -10,6 +10,7 @@ import {
 } from './dates.js';
 import { tauxHoraire, brutSemaine, brutVariableSemaine, coutEmployeur, euros } from './cout.js';
 import { compteurs, CONTINGENT_HCR, ancienneteMois, joursFeries } from './compteurs.js';
+import { pauseAuto, textePauses } from './pauses.js';
 
 const S = {
   user: null,
@@ -172,7 +173,7 @@ function grille(emps, jours, analyse, auj) {
       for (const x of abs) h += `<span class="abs" data-req="${x.id}">${TYPES_DEMANDE[x.type].icone} ${TYPES_DEMANDE[x.type].court}</span>`;
       for (const x of attente) h += `<span class="abs attente" title="Demande en attente">⏳ ${TYPES_DEMANDE[x.type].court} ?</span>`;
       for (const s of sh) {
-        h += `<span class="chip" data-shift="${s.id}" style="background:${esc(e.color)}">${fmtHeure(s.start)}–${fmtHeure(s.end)}<small>${fmtH(shiftMinutes(s))}${s.pause ? ` · pause ${s.pause}′` : ''}${s.note ? ` · ${esc(s.note)}` : ''}</small></span>`;
+        h += `<span class="chip" data-shift="${s.id}" style="background:${esc(e.color)}">${fmtHeure(s.start)}–${fmtHeure(s.end)}<small>${fmtH(shiftMinutes(s))}${s.note ? ` · ${esc(s.note)}` : ''}</small>${s.pause ? `<small class="pause">☕ ${textePauses(s)}</small>` : ''}</span>`;
       }
       if (sh.length > 1) h += '<span class="coupure-tag">coupure</span>';
       h += `<div class="add ${sh.length || abs.length ? 'petit' : ''}" aria-label="Ajouter">+</div></td>`;
@@ -287,6 +288,7 @@ async function ouvrirShift(clic) {
         </div>
       </fieldset>
       <label>Note<input type="text" name="note" maxlength="80" placeholder="ex. livraison, inventaire…" value="${esc(s.note || '')}"></label>
+      <p class="small" id="pauses-info"></p>
       <p class="muted small" id="duree"></p>
       ${s.id ? '' : `<label class="check"><input type="checkbox" name="repeter"> Répéter les autres jours de la semaine</label><div class="jours-repeat" id="jours-rep" hidden>${autresJours}</div>`}`,
     actions: [
@@ -302,17 +304,33 @@ async function ouvrirShift(clic) {
         const t2 = f.coupure?.checked ? seg(f.start2.value, f.end2.value, f.pause2.value) : 0;
         $('#duree', f).textContent = `Temps de travail : ${fmtH(t1 + t2)}${f.end.value <= f.start.value ? ' · finit après minuit' : ''}`;
       };
+      // Pause staff automatique (déjeuner 11h–11h30, dîner 18h–18h30) tant qu'elle n'est pas modifiée à la main
+      let pauseManuelle = !!s.id, pause2Manuelle = !!autre;
+      f.pause.addEventListener('input', () => { pauseManuelle = true; });
+      f.pause2.addEventListener('input', () => { pause2Manuelle = true; });
+      const auto = () => {
+        if (!pauseManuelle && f.start.value && f.end.value) f.pause.value = pauseAuto(f.start.value, f.end.value);
+        if (!pause2Manuelle && f.start2.value && f.end2.value) f.pause2.value = pauseAuto(f.start2.value, f.end2.value);
+        const pa = textePauses({ start: f.start.value, end: f.end.value, pause: f.pause.value }, true);
+        const pb = f.coupure.checked ? textePauses({ start: f.start2.value, end: f.end2.value, pause: f.pause2.value }, true) : '';
+        $('#pauses-info', f).textContent = [pa, pb].filter(Boolean).length ? `Pause : ${[pa, pb].filter(Boolean).join(' · ')}` : '';
+      };
+      // Si on change les horaires, la pause staff est recalculée
+      ['start', 'end'].forEach(n => f[n].addEventListener('input', () => { pauseManuelle = false; auto(); }));
+      ['start2', 'end2'].forEach(n => f[n].addEventListener('input', () => { pause2Manuelle = false; auto(); }));
+      f.addEventListener('input', auto); f.coupure.addEventListener('change', auto);
       f.addEventListener('input', maj);
       f.coupure?.addEventListener('change', () => { $('#seg2', f).hidden = !f.coupure.checked; maj(); });
       f.repeter?.addEventListener('change', () => { $('#jours-rep', f).hidden = !f.repeter.checked; });
       $$('.preset', f).forEach(b => b.addEventListener('click', () => {
         const c = CONFIG.creneaux[b.dataset.i];
-        f.start.value = c.start; f.end.value = c.end; f.pause.value = c.pause || 0;
+        f.start.value = c.start; f.end.value = c.end; f.pause.value = pauseAuto(c.start, c.end);
         if (f.coupure) {
           f.coupure.checked = !!c.start2; $('#seg2', f).hidden = !c.start2;
-          if (c.start2) { f.start2.value = c.start2; f.end2.value = c.end2; f.pause2.value = c.pause2 || 0; }
+          if (c.start2) { f.start2.value = c.start2; f.end2.value = c.end2; f.pause2.value = pauseAuto(c.start2, c.end2); }
         }
-        maj();
+        pauseManuelle = false; pause2Manuelle = false;
+        auto(); maj();
       }));
       f.valider = act => {
         if (act !== 'ok') return '';
@@ -325,7 +343,7 @@ async function ouvrirShift(clic) {
         }
         return '';
       };
-      maj();
+      auto(); maj();
     },
   });
 
@@ -900,7 +918,7 @@ async function ouvrirCompteurs(e) {
         ${tuile(euros(m.valeurRepas), 'avantage en nature du mois', `<span>${Number(S.reglages.valeur_repas || 4.25).toFixed(2).replace('.', ',')} € par repas${e.contract === 'apprenti' ? ' × 75 %' : ''}</span>`)}
         ${tuile(fmtH(a.minutes), `travaillées en ${an}`)}
       </div>
-      <p class="muted small">Repas comptés quand le salarié est présent de 12 h à 13 h (midi) ou de 19 h à 20 h (soir), d'après les pointages, sinon le planning. Corrige si besoin avant la paie.</p>
+      <p class="muted small">Repas comptés quand le salarié est présent pendant le déjeuner staff (11h–11h30) ou le dîner staff (18h–18h30), d'après les pointages, sinon le planning. Corrige si besoin avant la paie.</p>
       <h4>Jours fériés ${an}</h4>
       <p class="small">${anc != null && anc < 12 ? `Ancienneté de ${anc} mois : les jours fériés HCR (10 par an dont 6 garantis, en plus du 1er mai) s'ouvrent après 1 an.` : 'Droit HCR : 10 jours fériés par an dont 6 garantis, en plus du 1er mai. Un férié garanti travaillé est compensé en repos ou payé ; le 1er mai travaillé est payé double.'}</p>
       <table class="table-mini"><tbody>${a.feries.map(f => `<tr><td>${new Date(f.d).toLocaleDateString('fr-FR')} · ${f.nom}</td><td>${f.travaille ? `<strong>Travaillé</strong>${f.d.endsWith('05-01') ? ' · payé double' : ' · à compenser ou payer'}` : f.absence ? esc(TYPES_DEMANDE[f.absence]?.label || 'Absent') : 'Chômé'}</td></tr>`).join('') || '<tr><td class="muted">Aucun férié passé cette année.</td></tr>'}</tbody></table>
@@ -1202,7 +1220,7 @@ function lignesPlanning() {
   const ligne = (e, d) => S.shifts.filter(s => s.employee_id === e.id && s.day === d).sort((a, b) => shiftSpan(a).start - shiftSpan(b).start);
   const cellule = (e, d) => {
     const abs = absencesDu(e.id, d).map(a => libellePublic(a.type));
-    const sh = ligne(e, d).map(s => `${fmtHeure(s.start)}–${fmtHeure(s.end)}`);
+    const sh = ligne(e, d).map(s => `${fmtHeure(s.start)}–${fmtHeure(s.end)}${s.pause ? ` (pause ${textePauses(s)})` : ''}`);
     return [...new Set(abs), ...sh];
   };
   return { jours, emps, ligne, cellule };
@@ -1213,19 +1231,26 @@ function imprimer(decompte = false) {
   if (!emps.length) return toast('Rien à imprimer cette semaine.');
   let h;
   if (!decompte) {
-    // Planning de l'équipe seul, pour l'affichage
-    // Uniquement le tableau : nom, horaires par jour, total d'heures de la semaine
-    h = `<h1>${esc(CONFIG.etablissement)} · Planning semaine ${fmtWeek(S.week)}</h1>
-      <table class="planning-simple"><thead><tr><th>Nom</th>${jours.map((d, i) => `<th>${JOURS[i]}<br>${fmtDay(d)}</th>`).join('')}<th>Total</th></tr></thead><tbody>`;
+    // Même présentation que le tableau en ligne : groupes salle / cuisine, créneaux colorés, pauses staff, total d'heures
+    h = `<div class="pp-entete"><div class="pp-logo">S</div><div><div class="pp-titre">${esc(CONFIG.etablissement)} · Planning de l'équipe</div><div class="pp-sous">Semaine ${fmtWeek(S.week)}</div></div></div>
+      <table class="pp"><thead><tr><th class="pp-nom">Équipe</th>${jours.map((d, i) => `<th class="${S.feriesChomes?.[d] ? 'pp-ferie' : ''}">${JOURS[i]}<br><span>${fmtDay(d)}</span>${S.feriesChomes?.[d] ? `<br><em>${esc(S.feriesChomes[d])} · fermé</em>` : ''}</th>`).join('')}<th class="pp-total">Total</th></tr></thead><tbody>`;
     let groupe = null;
     for (const e of emps) {
       const total = jours.reduce((t, d) => t + ligne(e, d).reduce((u, s) => u + shiftMinutes(s), 0), 0);
-      if (e.role !== groupe) { groupe = e.role; h += `<tr class="groupe-print g-${groupe}"><td colspan="${jours.length + 2}">${GROUPES[groupe]?.label || POSTES[groupe]}</td></tr>`; }
-      h += `<tr class="g-${e.role}"><td><strong>${esc(e.first_name)} ${esc(e.last_name || '')}</strong></td>`;
-      for (const d of jours) h += `<td>${cellule(e, d).join('<br>') || '—'}</td>`;
-      h += `<td><strong>${fmtH(total)}</strong></td></tr>`;
+      if (e.role !== groupe) {
+        groupe = e.role;
+        h += `<tr class="pp-groupe g-${groupe}"><td colspan="${jours.length + 2}">${GROUPES[groupe]?.icone || ''} ${GROUPES[groupe]?.label || POSTES[groupe]}</td></tr>`;
+      }
+      h += `<tr class="g-${e.role}"><td class="pp-nom"><span class="pp-pastille" style="background:${esc(e.color)}"></span><strong>${esc(e.first_name)} ${esc(e.last_name || '')}</strong></td>`;
+      for (const d of jours) {
+        const abs = [...new Set(absencesDu(e.id, d).map(a => libellePublic(a.type)))];
+        const sh = ligne(e, d);
+        h += `<td>${abs.map(a => `<div class="pp-abs">${a}</div>`).join('')}${sh.map(x => `<div class="pp-chip" style="background:${esc(e.color)}">${fmtHeure(x.start)} – ${fmtHeure(x.end)}${x.pause ? `<small>☕ ${textePauses(x)}</small>` : ''}</div>`).join('')}${!abs.length && !sh.length ? '<span class="pp-repos">Repos</span>' : ''}</td>`;
+      }
+      h += `<td class="pp-total"><strong>${fmtH(total)}</strong></td></tr>`;
     }
-    h += '</tbody></table>';
+    h += `</tbody></table>
+      <p class="pp-legende">☕ Pauses repas : ${CONFIG.pausesStaff.map(p => `${p.label} ${fmtHeure(p.start)}–${fmtHeure(p.end)}`).join(' · ')}${S.published ? ` · Publié le ${new Date(S.published.published_at).toLocaleDateString('fr-FR')}` : ''}</p>`;
   } else {
     // Feuille de décompte hebdomadaire à émarger (HCR)
     const analyse = analyser();
