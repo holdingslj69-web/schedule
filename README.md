@@ -1,6 +1,6 @@
 # Schedule
 
-Planning du personnel des Petits Potins : appli web installable (PWA), 100 % gratuite.
+Planning du personnel du Bistrot : appli web installable (PWA), 100 % gratuite.
 
 **Espace gérant** : planning de la semaine (coupures, créneaux rapides, copie de semaine), contrôles Code du travail + convention HCR, publication, demandes d'absence à valider, équipe et accès des salariés, pointages et récap mensuel pour la paie (export CSV), impression des horaires et de la feuille de décompte.
 

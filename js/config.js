@@ -1,6 +1,6 @@
 // Paramètres de l'appli Schedule.
 export const CONFIG = {
-  etablissement: 'Les Petits Potins',
+  etablissement: 'Le Bistrot',
   appUrl: 'https://holdingslj69-web.github.io/schedule/',
   supabaseUrl: 'https://hgxpvmviywaudtrhosdl.supabase.co',
   // Clé publique : faite pour être dans le navigateur, la sécurité est assurée par les règles de la base.

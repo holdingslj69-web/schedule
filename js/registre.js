@@ -309,7 +309,7 @@ async function ouvrirEmployeur() {
     titre: 'Employeur',
     sousTitre: 'Ces informations figurent sur le registre imprimé et sont demandées par la DPAE.',
     corps: `
-      <label>Raison sociale<input name="raison_sociale" maxlength="120" value="${esc(e.raison_sociale || '')}" placeholder="ex. SAS Les Petits Potins"></label>
+      <label>Raison sociale<input name="raison_sociale" maxlength="120" value="${esc(e.raison_sociale || '')}" placeholder="ex. SAS Le Bistrot"></label>
       <div class="row"><label>SIRET de l'établissement<input name="siret" inputmode="numeric" maxlength="17" value="${esc(e.siret || '')}" placeholder="14 chiffres"></label>
         <label>Code APE<input name="code_ape" maxlength="6" value="${esc(e.code_ape || '')}" placeholder="ex. 5610A"></label></div>
       <label>Adresse de l'établissement<input name="adresse" maxlength="200" value="${esc(e.adresse || '')}" placeholder="10 rue de Sèze, 69006 Lyon"></label>
