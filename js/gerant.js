@@ -942,6 +942,17 @@ async function ouvrirCompteurs(e) {
         ${tuile(`${Number(c.initial ?? 0)} j`, 'Solde de départ saisi')}
       </div>
       <p class="muted small">2,5 jours ouvrables par mois (30 par an), 2 jours par mois entier d'arrêt maladie non professionnel. Congé principal à poser entre le 1er mai et le 31 octobre (HCR).</p>
+      <h4>Absences et retards ${an}</h4>
+      <table class="table-mini"><tbody>${absLignes || '<tr><td class="muted">Aucune absence.</td></tr>'}</tbody></table>
+      ${a.injustifiees ? `<p class="alerte-txt small">${a.injustifiees} jour(s) d'absence injustifiée.</p>` : ''}
+      <h5>Retards</h5>
+      <div class="compteurs">
+        ${tuile(m.nbRetards, 'retard(s) ce mois-ci', `<span>${fmtH(m.minutesRetard)} au total</span>`, m.nbRetards >= 3)}
+        ${tuile(a.nbRetards, `retard(s) en ${an}`, `<span>${fmtH(a.minutesRetard)} au total</span>`)}
+        ${tuile(a.nbRetards ? `${Math.round(a.minutesRetard / a.nbRetards)} min` : '—', 'retard moyen')}
+      </div>
+      ${a.nbRetards ? `<table class="table-mini"><tbody>${a.retards.slice(-10).reverse().map(r => `<tr><td>${fmtDayLong(r.day)}</td><td>${r.minutes} min${r.pointage.modifie_par_gerant ? ' · pointage corrigé ✎' : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+      <p class="muted small">Arrivées pointées plus de ${seuilRetard()} min après le début prévu (seuil réglable dans Réglages › Alertes)${a.nbRetards > 10 ? ' ; les 10 derniers sont listés' : ''}. Avant toute sanction, échange avec le salarié : la retenue sur salaire ne peut porter que sur le temps non travaillé.</p>
       <h4>Heures supplémentaires ${an}</h4>
       <div class="compteurs">
         ${e.contract !== 'extra' && Number(e.weekly_hours) >= 35
@@ -959,21 +970,10 @@ async function ouvrirCompteurs(e) {
         ${tuile(fmtH(a.minutes), `travaillées en ${an}`)}
       </div>
       <p class="muted small">Repas comptés quand le salarié est présent pendant le déjeuner staff (11h–11h30) ou le dîner staff (18h–18h30), d'après les pointages, sinon le planning. Corrige si besoin avant la paie.</p>
-      <h4>Retards</h4>
-      <div class="compteurs">
-        ${tuile(m.nbRetards, 'retard(s) ce mois-ci', `<span>${fmtH(m.minutesRetard)} au total</span>`, m.nbRetards >= 3)}
-        ${tuile(a.nbRetards, `retard(s) en ${an}`, `<span>${fmtH(a.minutesRetard)} au total</span>`)}
-        ${tuile(a.nbRetards ? `${Math.round(a.minutesRetard / a.nbRetards)} min` : '—', 'retard moyen')}
-      </div>
-      ${a.nbRetards ? `<table class="table-mini"><tbody>${a.retards.slice(-10).reverse().map(r => `<tr><td>${fmtDayLong(r.day)}</td><td>${r.minutes} min${r.pointage.modifie_par_gerant ? ' · pointage corrigé ✎' : ''}</td></tr>`).join('')}</tbody></table>` : ''}
-      <p class="muted small">Arrivées pointées plus de ${seuilRetard()} min après le début prévu (seuil réglable dans Réglages › Alertes)${a.nbRetards > 10 ? ' ; les 10 derniers sont listés' : ''}. Avant toute sanction, échange avec le salarié : la retenue sur salaire ne peut porter que sur le temps non travaillé.</p>
       <h4>Jours fériés ${an}</h4>
       <p class="small">${anc != null && anc < 12 ? `Ancienneté de ${anc} mois : les jours fériés HCR (10 par an dont 6 garantis, en plus du 1er mai) s'ouvrent après 1 an.` : 'Droit HCR : 10 jours fériés par an dont 6 garantis, en plus du 1er mai. Un férié garanti travaillé est compensé en repos ou payé ; le 1er mai travaillé est payé double.'}</p>
       <table class="table-mini"><tbody>${a.feries.map(f => `<tr><td>${new Date(f.d).toLocaleDateString('fr-FR')} · ${f.nom}</td><td>${f.travaille ? `<strong>Travaillé</strong>${f.d.endsWith('05-01') ? ' · payé double' : ' · à compenser ou payer'}` : f.absence ? esc(TYPES_DEMANDE[f.absence]?.label || 'Absent') : 'Chômé'}</td></tr>`).join('') || '<tr><td class="muted">Aucun férié passé cette année.</td></tr>'}</tbody></table>
       <p class="muted small">${feriesTrav.length} travaillé(s), ${feriesChom.length} chômé(s) à ce jour.</p>
-      <h4>Absences ${an}</h4>
-      <table class="table-mini"><tbody>${absLignes || '<tr><td class="muted">Aucune absence.</td></tr>'}</tbody></table>
-      ${a.injustifiees ? `<p class="alerte-txt small">${a.injustifiees} jour(s) d'absence injustifiée.</p>` : ''}
       <p class="muted small">Compteurs indicatifs calculés à partir du planning, des pointages et des absences : à rapprocher de tes bulletins de paie.</p>`;
   } catch (err) { html = `<p class="erreur">${esc(err.message)}</p>`; }
   await modal({ titre: `Compteurs · ${esc(e.first_name)} ${esc(e.last_name || '')}`, corps: html, large: true, actions: [{ spacer: true }, { label: 'Fermer', value: 'ok', cls: 'primary' }] });
