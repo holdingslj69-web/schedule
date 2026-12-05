@@ -15,9 +15,17 @@ Le gérant crée un identifiant pour chaque salarié et génère un code (valabl
 
 ## Hébergement (gratuit)
 - Fichiers : GitHub Pages.
-- Données : Supabase (offre gratuite, région Paris). `supabase/schema.sql` puis `supabase/v2.sql` à `v15.sql`, dans l'ordre.
+- Données : Supabase (offre gratuite, région Paris). `supabase/schema.sql` puis `supabase/v2.sql` à `v16.sql`, dans l'ordre.
 - Fonction serveur `supabase/functions/compte-salarie` (activation des comptes) : à déployer avec « Verify JWT » désactivé.
 - Fonction serveur `supabase/functions/notifier` (envoi des notifications) : à déployer avec « Verify JWT » désactivé. Les clés de notification se créent toutes seules au premier appel.
 - Paramètres : `js/config.js`.
 
 L'offre gratuite de Supabase met le projet en pause après 7 jours sans utilisation : le relancer depuis le tableau de bord.
+
+## Qui voit quoi (v16)
+- **Salarié** : son planning et le planning publié de l'équipe (prénom, initiale, horaires, « absent » sans motif), ses demandes et justificatifs, ses pointages, son solde de CP, ses fiches de paie, son code pointeuse. Pointage uniquement sur la tablette.
+- **Manager** : planning, pointages, demandes, compteurs et alertes de l'équipe, sauf ses propres pointages et demandes. Pas de salaires, registre, fiches de paie, réglages ni comptes.
+- **Administrateur** : tout, sauf ses propres pointages, demandes, salaire et niveau d'accès.
+- **Gérant propriétaire** : tout.
+
+Depuis v16, les nouvelles fonctions SQL ne sont plus exécutables par défaut : chaque fonction doit donner ses droits (`grant execute … to authenticated`).
