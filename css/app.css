@@ -429,6 +429,12 @@ input[type=checkbox], input[type=radio] { -webkit-appearance: auto; appearance: 
 .btn-cloche { position: relative; flex: none; width: 2.5rem; height: 2.5rem; border: 0; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; font-size: 1.15rem; cursor: pointer; }
 .btn-cloche:hover { background: rgba(255,255,255,.22); }
 .btn-cloche .badge { position: absolute; top: -.15rem; right: -.25rem; left: auto; margin: 0; }
+/* Grand écran : la cloche se place à droite des onglets au lieu de passer derrière « Équipe » */
+@media (min-width: 900px) {
+  .btn-cloche { position: fixed; top: max(.7rem, env(safe-area-inset-top)); right: 1rem; z-index: 11; }
+  body:has(#btn-alertes:not([hidden])) .tabbar { right: 4.25rem; }
+  .tabbar { padding-top: .75rem; }
+}
 .alertes-liste li { cursor: pointer; align-items: flex-start; gap: .7rem; }
 .alertes-liste li.non-lue { background: #fbf6ea; }
 .alertes-liste li.non-lue strong::before { content: '● '; color: var(--terre); }
