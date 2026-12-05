@@ -949,9 +949,9 @@ async function ouvrirCompteurs(e) {
       <div class="compteurs">
         ${tuile(m.nbRetards, 'retard(s) ce mois-ci', `<span>${fmtH(m.minutesRetard)} au total</span>`, m.nbRetards >= 3)}
         ${tuile(a.nbRetards, `retard(s) en ${an}`, `<span>${fmtH(a.minutesRetard)} au total</span>`)}
-        ${tuile(a.nbRetards ? `${Math.round(a.minutesRetard / a.nbRetards)} min` : '—', 'retard moyen')}
+        ${tuile(a.nbRetards ? fmtH(a.minutesRetard / a.nbRetards) : '—', 'retard moyen')}
       </div>
-      ${a.nbRetards ? `<table class="table-mini"><tbody>${a.retards.slice(-10).reverse().map(r => `<tr><td>${fmtDayLong(r.day)}</td><td>${r.minutes} min${r.pointage.modifie_par_gerant ? ' · pointage corrigé ✎' : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${a.nbRetards ? `<table class="table-mini"><tbody>${a.retards.slice(-10).reverse().map(r => `<tr><td>${fmtDayLong(r.day)}</td><td>${fmtH(r.minutes)}${r.pointage.modifie_par_gerant ? ' · pointage corrigé ✎' : ''}</td></tr>`).join('')}</tbody></table>` : ''}
       <p class="muted small">Arrivées pointées plus de ${seuilRetard()} min après le début prévu (seuil réglable dans Réglages › Alertes)${a.nbRetards > 10 ? ' ; les 10 derniers sont listés' : ''}. Avant toute sanction, échange avec le salarié : la retenue sur salaire ne peut porter que sur le temps non travaillé.</p>
       <h4>Heures supplémentaires ${an}</h4>
       <div class="compteurs">
@@ -1013,7 +1013,7 @@ async function vueHeures(v) {
         ${prevu.length ? `<div class="muted small">Prévu ${prevu.map(s => `${fmtHeure(s.start)}–${fmtHeure(s.end)}`).join(' / ')}</div>` : ''}
         ${manque ? '<div class="small alerte-txt">⚠️ Non pointé</div>' : ''}
         ${reels.map(p => `<span class="chip pointe ${p.end_at ? '' : 'encours'}" data-pt="${p.id}">${heure(p.start_at)}–${p.end_at ? heure(p.end_at) : 'en cours'}${p.modifie_par_gerant ? ' ✎' : ''}</span>`).join('')}
-        ${retards.map(r => `<div class="small alerte-txt">🐢 ${r.minutes} min de retard</div>`).join('')}
+        ${retards.map(r => `<div class="small alerte-txt">🐢 ${fmtH(r.minutes)} de retard</div>`).join('')}
         ${Math.abs(ecart) >= 15 ? `<div class="small ${ecart > 0 ? 'plus' : 'moins'}">${ecart > 0 ? '+' : ''}${fmtH(ecart)}</div>` : ''}
         <div class="add petit">+</div></td>`;
     }
@@ -1150,8 +1150,8 @@ async function recapMois() {
 
 function exporterCSV() {
   const h = m => (m / 60).toFixed(2).replace('.', ',');
-  const lignes = [['Salarié', 'Contrat', 'Heures contrat/sem', 'Prévu (h)', 'Réel pointé (h)', 'HS 10% (h)', 'HS 20% (h)', 'HS 50% (h)', 'Heures compl. (h)', 'Congés payés (j)', 'Maladie / AT (j)', 'Sans solde (j)', 'Absences injustifiées (j)', 'Autres absences (j)', 'Retards (nb)', 'Retards (min)', 'Repas pris', 'Avantage nourriture (€)', 'Brut estimé (€)', 'Coût employeur estimé (€)']];
-  for (const l of S.recap.lignes) lignes.push([`${l.e.first_name} ${l.e.last_name || ''}`.trim(), l.e.contract, String(l.e.weekly_hours).replace('.', ','), h(l.prevu), h(l.reel), h(l.h10), h(l.h20), h(l.h50), h(l.compl), l.cp, l.maladie, l.sansSolde, l.injust, l.autres, l.repas.nbRetards, l.repas.minutesRetard, l.repas.repas, l.repas.valeurRepas.toFixed(2).replace('.', ','), l.brut.toFixed(2).replace('.', ','), l.cout.toFixed(2).replace('.', ',')]);
+  const lignes = [['Salarié', 'Contrat', 'Heures contrat/sem', 'Prévu (h)', 'Réel pointé (h)', 'HS 10% (h)', 'HS 20% (h)', 'HS 50% (h)', 'Heures compl. (h)', 'Congés payés (j)', 'Maladie / AT (j)', 'Sans solde (j)', 'Absences injustifiées (j)', 'Autres absences (j)', 'Retards (nb)', 'Retards (h)', 'Repas pris', 'Avantage nourriture (€)', 'Brut estimé (€)', 'Coût employeur estimé (€)']];
+  for (const l of S.recap.lignes) lignes.push([`${l.e.first_name} ${l.e.last_name || ''}`.trim(), l.e.contract, String(l.e.weekly_hours).replace('.', ','), h(l.prevu), h(l.reel), h(l.h10), h(l.h20), h(l.h50), h(l.compl), l.cp, l.maladie, l.sansSolde, l.injust, l.autres, l.repas.nbRetards, h(l.repas.minutesRetard), l.repas.repas, l.repas.valeurRepas.toFixed(2).replace('.', ','), l.brut.toFixed(2).replace('.', ','), l.cout.toFixed(2).replace('.', ',')]);
   const csv = '﻿' + lignes.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
