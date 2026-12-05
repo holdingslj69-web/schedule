@@ -9,7 +9,9 @@ import {
   fmtH, fmtHeure, shiftMinutes, shiftSpan, fromISO, toISO,
 } from './dates.js';
 import { tauxHoraire, brutSemaine, brutVariableSemaine, coutEmployeur, euros } from './cout.js';
-import { compteurs, CONTINGENT_HCR, ancienneteMois, joursFeries } from './compteurs.js';
+import { compteurs, retardsJour, CONTINGENT_HCR, ancienneteMois, joursFeries } from './compteurs.js';
+
+const seuilRetard = () => Number(S.reglages?.seuil_retard) || 15;
 import { pauseAuto, textePauses } from './pauses.js';
 import { vueRegistre, ouvrirFicheAdmin } from './registre.js';
 import { REGLES_VERIFIEES, MINIMA_DATE } from './hcr.js';
@@ -921,7 +923,7 @@ async function ouvrirCompteurs(e) {
     const [shs, pts, reqs, cp] = await Promise.all([db.shifts(debut, fin), db.pointages(debut, fin), db.requests(debut, fin), db.compteursCp()]);
     const sh = shs.filter(s => s.employee_id === e.id), pt = pts.filter(p => p.employee_id === e.id);
     const abs = reqs.filter(r => r.employee_id === e.id && r.status === 'acceptee');
-    const opt = { shifts: sh, pointages: pt, absences: abs, valeurRepas: Number(S.reglages.valeur_repas) || 4.25, aujourdhui: auj };
+    const opt = { shifts: sh, pointages: pt, absences: abs, valeurRepas: Number(S.reglages.valeur_repas) || 4.25, aujourdhui: auj, seuilRetard: seuilRetard() };
     const a = compteurs(e, { ...opt, from: debut, to: fin });
     const m = compteurs(e, { ...opt, from: debutMois, to: auj });
     const c = cp[e.id] || {};
@@ -957,6 +959,14 @@ async function ouvrirCompteurs(e) {
         ${tuile(fmtH(a.minutes), `travaillées en ${an}`)}
       </div>
       <p class="muted small">Repas comptés quand le salarié est présent pendant le déjeuner staff (11h–11h30) ou le dîner staff (18h–18h30), d'après les pointages, sinon le planning. Corrige si besoin avant la paie.</p>
+      <h4>Retards</h4>
+      <div class="compteurs">
+        ${tuile(m.nbRetards, 'retard(s) ce mois-ci', `<span>${fmtH(m.minutesRetard)} au total</span>`, m.nbRetards >= 3)}
+        ${tuile(a.nbRetards, `retard(s) en ${an}`, `<span>${fmtH(a.minutesRetard)} au total</span>`)}
+        ${tuile(a.nbRetards ? `${Math.round(a.minutesRetard / a.nbRetards)} min` : '—', 'retard moyen')}
+      </div>
+      ${a.nbRetards ? `<table class="table-mini"><tbody>${a.retards.slice(-10).reverse().map(r => `<tr><td>${fmtDayLong(r.day)}</td><td>${r.minutes} min${r.pointage.modifie_par_gerant ? ' · pointage corrigé ✎' : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+      <p class="muted small">Arrivées pointées plus de ${seuilRetard()} min après le début prévu (seuil réglable dans Réglages › Alertes)${a.nbRetards > 10 ? ' ; les 10 derniers sont listés' : ''}. Avant toute sanction, échange avec le salarié : la retenue sur salaire ne peut porter que sur le temps non travaillé.</p>
       <h4>Jours fériés ${an}</h4>
       <p class="small">${anc != null && anc < 12 ? `Ancienneté de ${anc} mois : les jours fériés HCR (10 par an dont 6 garantis, en plus du 1er mai) s'ouvrent après 1 an.` : 'Droit HCR : 10 jours fériés par an dont 6 garantis, en plus du 1er mai. Un férié garanti travaillé est compensé en repos ou payé ; le 1er mai travaillé est payé double.'}</p>
       <table class="table-mini"><tbody>${a.feries.map(f => `<tr><td>${new Date(f.d).toLocaleDateString('fr-FR')} · ${f.nom}</td><td>${f.travaille ? `<strong>Travaillé</strong>${f.d.endsWith('05-01') ? ' · payé double' : ' · à compenser ou payer'}` : f.absence ? esc(TYPES_DEMANDE[f.absence]?.label || 'Absent') : 'Chômé'}</td></tr>`).join('') || '<tr><td class="muted">Aucun férié passé cette année.</td></tr>'}</tbody></table>
@@ -979,7 +989,7 @@ async function vueHeures(v) {
   const absSem = reqs.filter(r => r.status === 'acceptee');
   S.absHeures = absSem;
   const auj = today();
-  let nonPointes = 0;
+  let nonPointes = 0, nbRetards = 0;
   const empsVus = emps.filter(e => e.active || pts.some(p => p.employee_id === e.id));
   const heure = iso => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const duree = p => (p.end_at ? Math.max(0, (new Date(p.end_at) - new Date(p.start_at)) / 60000 - (p.pause || 0)) : 0);
@@ -996,11 +1006,14 @@ async function vueHeures(v) {
       const abs = absSem.filter(a => a.employee_id === e.id && d >= a.date_from && d <= a.date_to);
       const manque = prevu.length && !reels.length && !abs.some(a => a.type !== 'soiree') && d < auj;
       if (manque) nonPointes++;
+      const retards = retardsJour(e.id, d, shs, pts, seuilRetard());
+      nbRetards += retards.length;
       lignes += `<td class="cell pt ${manque ? 'err non-pointe' : ''}" data-emp="${e.id}" data-day="${d}">
         ${abs.map(a => `<span class="abs ${a.justifiee === false || a.type === 'injustifiee' ? 'injust' : ''}" data-abs="${a.id}">${TYPES_DEMANDE[a.type].icone} ${TYPES_DEMANDE[a.type].court}${a.justifiee === false ? ' · injustifiée' : ''}${a.justificatif ? ' 📎' : ''}</span>`).join('')}
         ${prevu.length ? `<div class="muted small">Prévu ${prevu.map(s => `${fmtHeure(s.start)}–${fmtHeure(s.end)}`).join(' / ')}</div>` : ''}
         ${manque ? '<div class="small alerte-txt">⚠️ Non pointé</div>' : ''}
         ${reels.map(p => `<span class="chip pointe ${p.end_at ? '' : 'encours'}" data-pt="${p.id}">${heure(p.start_at)}–${p.end_at ? heure(p.end_at) : 'en cours'}${p.modifie_par_gerant ? ' ✎' : ''}</span>`).join('')}
+        ${retards.map(r => `<div class="small alerte-txt">🐢 ${r.minutes} min de retard</div>`).join('')}
         ${Math.abs(ecart) >= 15 ? `<div class="small ${ecart > 0 ? 'plus' : 'moins'}">${ecart > 0 ? '+' : ''}${fmtH(ecart)}</div>` : ''}
         <div class="add petit">+</div></td>`;
     }
@@ -1011,6 +1024,7 @@ async function vueHeures(v) {
     <div class="weekbar"><button class="icon-btn" data-sem="-7">‹</button><div class="weektitle"><strong>Pointages · semaine ${fmtWeek(S.semHeures)}</strong></div><button class="icon-btn" data-sem="7">›</button></div>
     <div class="grid-wrap"><table class="grid"><thead><tr><th class="emp">Équipe</th>${jours.map((d, i) => `<th>${JOURS_COURTS[i]}<br>${fmtDay(d)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${lignes || '<tr><td class="vide">Aucun salarié.</td></tr>'}</tbody></table></div>
     ${nonPointes ? `<div class="note">⚠️ ${nonPointes} journée(s) prévue(s) sans pointage cette semaine : touche la case pour indiquer un oubli de pointage, une absence justifiée ou injustifiée.</div>` : ''}
+    ${nbRetards ? `<div class="note">🐢 ${nbRetards} retard(s) cette semaine (arrivée plus de ${seuilRetard()} min après l'heure prévue, seuil réglable dans Réglages › Alertes).</div>` : ''}
     <p class="muted small aide">Les salariés pointent sur la tablette pointeuse de l'établissement (à installer dans Réglages). Touche une case pour corriger un pointage (marqué ✎) ou déclarer une absence.</p>
     <div class="card">
       <div class="vue-head"><h3>Récap du mois pour la paie</h3><input type="month" id="mois" value="${S.moisHeures}"></div>
@@ -1116,14 +1130,15 @@ async function recapMois() {
       return { e, prevu, reel, h10, h20, h50, compl, cp: compte('conges'), maladie: compte('maladie') + compte('at'), sansSolde: compte('sans_solde'),
         injust: abs.filter(a => a.type === 'injustifiee' || a.justifiee === false).reduce((n, a) => { let k = 0; for (let d = a.date_from; d <= a.date_to; d = addDays(d, 1)) if (d >= debutMois && d <= finMois) k++; return n + k; }, 0),
         autres: ['maternite', 'paternite', 'naissance', 'naissance_supp', 'parental', 'familial', 'enfant_malade', 'formation', 'recuperation', 'autre'].reduce((n, t) => n + compte(t), 0),
-        repas: compteurs(e, { from: debutMois, to: finMois, shifts: shs, pointages: pts, absences: abs, valeurRepas: Number(S.reglages.valeur_repas) || 4.25, aujourdhui: today() }),
+        repas: compteurs(e, { from: debutMois, to: finMois, shifts: shs, pointages: pts, absences: abs, valeurRepas: Number(S.reglages.valeur_repas) || 4.25, aujourdhui: today(), seuilRetard: seuilRetard() }),
         brut: renseigne ? brut : 0, cout: renseigne ? coutEmployeur(brut, S.reglages.taux_charges) : 0, renseigne };
     });
     S.recap = { lignes, mois: S.moisHeures };
-    zone.innerHTML = `<div class="grid-wrap"><table class="grid recap"><thead><tr><th class="emp">Salarié</th><th>Prévu</th><th>Réel pointé</th><th>HS 10 %</th><th>HS 20 %</th><th>HS 50 %</th><th>H. compl.</th><th>CP (j)</th><th>Maladie / AT (j)</th><th>Sans solde (j)</th><th>Injustifiées (j)</th><th>Autres abs. (j)</th><th>Repas</th><th>Brut estimé</th><th>Coût employeur</th>${S.admin ? '<th>Paie</th>' : ''}</tr></thead><tbody>
-      ${lignes.map((l, i) => `<tr><th class="emp">${esc(l.e.first_name)} ${esc(l.e.last_name || '')}</th><td>${fmtH(l.prevu)}</td><td>${l.reel ? fmtH(l.reel) : '—'}</td><td>${l.h10 ? fmtH(l.h10) : '—'}</td><td>${l.h20 ? fmtH(l.h20) : '—'}</td><td>${l.h50 ? fmtH(l.h50) : '—'}</td><td>${l.compl ? fmtH(l.compl) : '—'}</td><td>${l.cp || '—'}</td><td>${l.maladie || '—'}</td><td>${l.sansSolde || '—'}</td><td>${l.injust ? `<span class="alerte-txt">${l.injust}</span>` : '—'}</td><td>${l.autres || '—'}</td><td>${l.repas.repas || '—'}</td><td>${l.renseigne ? euros(l.brut) : '<span class="muted">salaire ?</span>'}</td><td>${l.renseigne ? `<strong>${euros(l.cout)}</strong>` : '—'}</td>${S.admin ? `<td class="paie-actions"><button class="btn petit" data-tese="${i}">TESE</button><button class="btn petit" data-depot="${l.e.id}" title="Déposer la fiche de paie">🔒</button></td>` : ''}</tr>`).join('')}
-      </tbody><tfoot><tr><th class="emp">Masse salariale</th><td colspan="12"></td><td><strong>${euros(lignes.reduce((t, l) => t + l.brut, 0))}</strong></td><td><strong>${euros(lignes.reduce((t, l) => t + l.cout, 0))}</strong></td>${S.admin ? '<td></td>' : ''}</tr></tfoot></table></div>
+    zone.innerHTML = `<div class="grid-wrap"><table class="grid recap"><thead><tr><th class="emp">Salarié</th><th>Prévu</th><th>Réel pointé</th><th>HS 10 %</th><th>HS 20 %</th><th>HS 50 %</th><th>H. compl.</th><th>CP (j)</th><th>Maladie / AT (j)</th><th>Sans solde (j)</th><th>Injustifiées (j)</th><th>Autres abs. (j)</th><th>Retards</th><th>Repas</th><th>Brut estimé</th><th>Coût employeur</th>${S.admin ? '<th>Paie</th>' : ''}</tr></thead><tbody>
+      ${lignes.map((l, i) => `<tr><th class="emp">${esc(l.e.first_name)} ${esc(l.e.last_name || '')}</th><td>${fmtH(l.prevu)}</td><td>${l.reel ? fmtH(l.reel) : '—'}</td><td>${l.h10 ? fmtH(l.h10) : '—'}</td><td>${l.h20 ? fmtH(l.h20) : '—'}</td><td>${l.h50 ? fmtH(l.h50) : '—'}</td><td>${l.compl ? fmtH(l.compl) : '—'}</td><td>${l.cp || '—'}</td><td>${l.maladie || '—'}</td><td>${l.sansSolde || '—'}</td><td>${l.injust ? `<span class="alerte-txt">${l.injust}</span>` : '—'}</td><td>${l.autres || '—'}</td><td>${l.repas.nbRetards ? `<span class="alerte-txt">${l.repas.nbRetards}</span><div class="muted small">${fmtH(l.repas.minutesRetard)}</div>` : '—'}</td><td>${l.repas.repas || '—'}</td><td>${l.renseigne ? euros(l.brut) : '<span class="muted">salaire ?</span>'}</td><td>${l.renseigne ? `<strong>${euros(l.cout)}</strong>` : '—'}</td>${S.admin ? `<td class="paie-actions"><button class="btn petit" data-tese="${i}">TESE</button><button class="btn petit" data-depot="${l.e.id}" title="Déposer la fiche de paie">🔒</button></td>` : ''}</tr>`).join('')}
+      </tbody><tfoot><tr><th class="emp">Masse salariale</th><td colspan="13"></td><td><strong>${euros(lignes.reduce((t, l) => t + l.brut, 0))}</strong></td><td><strong>${euros(lignes.reduce((t, l) => t + l.cout, 0))}</strong></td>${S.admin ? '<td></td>' : ''}</tr></tfoot></table></div>
       <p class="muted small">Masse salariale estimée : salaire brut mensuel + heures sup ou complémentaires majorées (+ heures des extras avec 10 % d'indemnité de congés payés), charges patronales estimées à ${Number(S.reglages.taux_charges)} % (modifiable dans Réglages). Hors primes, avantages en nature repas et aides : à faire valider par ton cabinet de paie.</p>
+      <p class="muted small">Retards : arrivées pointées plus de ${seuilRetard()} min après le début prévu du créneau (seuil réglable dans Réglages › Alertes), avec le total des minutes. Les heures réellement travaillées sont déjà comptées dans le réel pointé : un retard ne justifie pas à lui seul une retenue supplémentaire sur salaire (sanction pécuniaire interdite).</p>
       <p class="muted small">Heures sup calculées semaine par semaine (une semaine compte dans le mois où tombe son jeudi), sur les heures pointées quand il y en a, sinon sur le prévu. À faire valider par ton cabinet de paie.</p>
       ${S.admin ? '<p class="muted small">Colonne <strong>Paie</strong> : « TESE » prépare la saisie de la fiche sur le service gratuit de l\'Urssaf à partir de ces chiffres ; 🔒 dépose la fiche de paie (PDF) dans le coffre-fort du salarié.</p>' : ''}
       <button class="btn" id="btn-csv">Télécharger pour le comptable (CSV)</button>`;
@@ -1135,8 +1150,8 @@ async function recapMois() {
 
 function exporterCSV() {
   const h = m => (m / 60).toFixed(2).replace('.', ',');
-  const lignes = [['Salarié', 'Contrat', 'Heures contrat/sem', 'Prévu (h)', 'Réel pointé (h)', 'HS 10% (h)', 'HS 20% (h)', 'HS 50% (h)', 'Heures compl. (h)', 'Congés payés (j)', 'Maladie / AT (j)', 'Sans solde (j)', 'Absences injustifiées (j)', 'Autres absences (j)', 'Repas pris', 'Avantage nourriture (€)', 'Brut estimé (€)', 'Coût employeur estimé (€)']];
-  for (const l of S.recap.lignes) lignes.push([`${l.e.first_name} ${l.e.last_name || ''}`.trim(), l.e.contract, String(l.e.weekly_hours).replace('.', ','), h(l.prevu), h(l.reel), h(l.h10), h(l.h20), h(l.h50), h(l.compl), l.cp, l.maladie, l.sansSolde, l.injust, l.autres, l.repas.repas, l.repas.valeurRepas.toFixed(2).replace('.', ','), l.brut.toFixed(2).replace('.', ','), l.cout.toFixed(2).replace('.', ',')]);
+  const lignes = [['Salarié', 'Contrat', 'Heures contrat/sem', 'Prévu (h)', 'Réel pointé (h)', 'HS 10% (h)', 'HS 20% (h)', 'HS 50% (h)', 'Heures compl. (h)', 'Congés payés (j)', 'Maladie / AT (j)', 'Sans solde (j)', 'Absences injustifiées (j)', 'Autres absences (j)', 'Retards (nb)', 'Retards (min)', 'Repas pris', 'Avantage nourriture (€)', 'Brut estimé (€)', 'Coût employeur estimé (€)']];
+  for (const l of S.recap.lignes) lignes.push([`${l.e.first_name} ${l.e.last_name || ''}`.trim(), l.e.contract, String(l.e.weekly_hours).replace('.', ','), h(l.prevu), h(l.reel), h(l.h10), h(l.h20), h(l.h50), h(l.compl), l.cp, l.maladie, l.sansSolde, l.injust, l.autres, l.repas.nbRetards, l.repas.minutesRetard, l.repas.repas, l.repas.valeurRepas.toFixed(2).replace('.', ','), l.brut.toFixed(2).replace('.', ','), l.cout.toFixed(2).replace('.', ',')]);
   const csv = '﻿' + lignes.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));

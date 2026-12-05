@@ -2,7 +2,7 @@
 
 Planning du personnel du Bistrot : appli web installable (PWA), 100 % gratuite.
 
-**Espace gérant** : planning de la semaine (coupures, créneaux rapides, copie de semaine), contrôles Code du travail + convention HCR, publication, demandes d'absence à valider, équipe et accès des salariés, pointages et récap mensuel pour la paie (export CSV), impression des horaires et de la feuille de décompte.
+**Espace gérant** : planning de la semaine (coupures, créneaux rapides, copie de semaine), contrôles Code du travail + convention HCR, publication, demandes d'absence à valider, équipe et accès des salariés, pointages, comptage des retards (semaine, mois, année) et récap mensuel pour la paie (export CSV), impression des horaires et de la feuille de décompte.
 
 **Espace salarié** : planning publié (le sien et celui de l'équipe), ajout à l'agenda, demandes ouvertes par l'administrateur + absences de droit, justificatifs, compteurs (CP…), code PIN de pointage, changement de mot de passe.
 

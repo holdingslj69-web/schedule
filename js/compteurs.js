@@ -33,13 +33,30 @@ export function intervallesJour(empId, day, shifts, pointages, jusquA) {
   return shifts.filter(s => s.employee_id === empId && s.day === day).map(s => ({ ...shiftSpan(s), pause: Number(s.pause) || 0 }));
 }
 
+// ---------------------------------------------------------------- Retards
+// Chaque arrivée pointée est rattachée au créneau prévu le plus proche du jour (2 créneaux en cas de coupure),
+// seule la première arrivée d'un créneau compte. Retard = arrivée plus de `seuil` minutes après le début prévu.
+export function retardsJour(empId, day, shifts, pointages, seuil = 15) {
+  const prevus = shifts.filter(s => s.employee_id === empId && s.day === day).map(s => shiftSpan(s).start);
+  if (!prevus.length) return [];
+  const premiers = new Map();
+  for (const p of pointages.filter(p => p.employee_id === empId && p.day === day)) {
+    const arrivee = Math.round(new Date(p.start_at).getTime() / 60000);
+    let k = 0;
+    prevus.forEach((d, i) => { if (Math.abs(arrivee - d) < Math.abs(arrivee - prevus[k])) k = i; });
+    if (!premiers.has(k) || arrivee < premiers.get(k).arrivee) premiers.set(k, { arrivee, pointage: p });
+  }
+  return [...premiers].map(([k, { arrivee, pointage }]) => ({ day, pointage, minutes: arrivee - prevus[k] }))
+    .filter(r => r.minutes > seuil);
+}
+
 const debutJour = iso => fromISO(iso).getTime() / 60000;
 const chevauche = (iv, a, b) => Math.max(0, Math.min(iv.end, b) - Math.max(iv.start, a));
 
 // ---------------------------------------------------------------- Calcul complet pour une période
-export function compteurs(e, { from, to, shifts, pointages, absences, valeurRepas = 4.25, aujourdhui }) {
+export function compteurs(e, { from, to, shifts, pointages, absences, valeurRepas = 4.25, aujourdhui, seuilRetard = 15 }) {
   const jusquA = aujourdhui < to ? aujourdhui : to;
-  const res = { minutes: 0, hs: 0, hs10: 0, hs20: 0, hs50: 0, compl: 0, nuit: 0, repasMidi: 0, repasSoir: 0, feries: [], absences: {} };
+  const res = { minutes: 0, hs: 0, hs10: 0, hs20: 0, hs50: 0, compl: 0, nuit: 0, repasMidi: 0, repasSoir: 0, feries: [], absences: {}, retards: [], minutesRetard: 0 };
 
   // Semaines entières (rattachées à la période par leur jeudi)
   const contrat = Math.round((Number(e.weekly_hours) || 0) * 60);
@@ -71,11 +88,14 @@ export function compteurs(e, { from, to, shifts, pointages, absences, valeurRepa
     if (soir && ivs.some(iv => chevauche(iv, j0 + soir[0], j0 + soir[1]) >= (soir[1] - soir[0]))) res.repasSoir++;
     // Heures entre 22 h et 7 h
     res.nuit += ivs.reduce((t, iv) => t + chevauche(iv, j0 - 2 * 60, j0 + 7 * 60) + chevauche(iv, j0 + 22 * 60, j0 + 31 * 60), 0);
+    if (d <= jusquA) res.retards.push(...retardsJour(e.id, d, shifts, pointages, seuilRetard));
     if (feries.has(d) && d <= jusquA) {
       const abs = absences.find(a => d >= a.date_from && d <= a.date_to);
       res.feries.push({ d, nom: feries.get(d), travaille: ivs.length > 0, absence: abs?.type || null });
     }
   }
+  res.nbRetards = res.retards.length;
+  res.minutesRetard = res.retards.reduce((t, r) => t + r.minutes, 0);
   const repas = res.repasMidi + res.repasSoir;
   res.repas = repas;
   res.valeurRepas = repas * valeurRepas * (e.contract === 'apprenti' ? 0.75 : 1);
