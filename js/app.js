@@ -3,6 +3,7 @@ import { CONFIG } from './config.js';
 import { db } from './data.js';
 import { $, $$, toast, modal, boutonsMotDePasse } from './ui.js';
 import { arreterAlertes, oublierAppareil } from './alertes.js';
+import { APPLIS } from './applis.js';
 
 let espace = null;
 
@@ -100,8 +101,9 @@ export async function ouvrirEspace(nom) {
   }
 }
 
-// Menu ouvert en touchant le logo « S »
+// Menu ouvert en touchant le logo « S » : actions de Schedule, puis les autres applis du Bistrot
 export function menuLogo(items) {
+  items = [...items, { separateur: true }, ...APPLIS.filter(a => a.id !== 'schedule').map(a => ({ icone: a.lettre, label: a.nom, action: () => { location.href = a.href; } }))];
   const brand = $('.topbar .brand');
   brand.classList.add('cliquable');
   brand.setAttribute('role', 'button');

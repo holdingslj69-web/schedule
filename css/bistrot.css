@@ -1,0 +1,129 @@
+/* =====================================================================
+   Style bistrot commun à toutes les applis du Bistrot (repris des Fidèles du Sèze)
+   moutarde soleil, zinc, rouge tomate, brun café ; Big Shoulders (enseigne) + Inter.
+   Même fichier dans Schedule et dans la caisse : chargé en dernier, il ne touche
+   qu'aux couleurs, aux polices et aux en-têtes (aucune fonction ne change).
+   Les polices et le menu des applis sont dans applis.css (chargé aussi par Brigade).
+   ===================================================================== */
+@import url(applis.css);
+:root {
+  --b-fond: #fffaf2; --b-papier: #fdeedb; --b-carte: #fffdf9; --b-zinc: #f7d6a6; --b-soleil: #f6b73c;
+  --b-encre: #2b1a12; --b-doux: #7a5a46; --b-tomate: #d9482b; --b-tomate-2: #b93a20; --b-tomate-fond: #ffe3d6;
+  --b-ok: #2f7a3d; --b-ligne: #ecc9a0; --b-or: #a8580f;
+  --b-titre: "Big Shoulders Display", Impact, "Arial Narrow", sans-serif;
+  --b-texte: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Variables de Schedule et de la caisse (mêmes noms dans les deux) */
+  --vert: var(--b-tomate); --vert-2: var(--b-or); --creme: var(--b-fond); --papier: var(--b-carte);
+  --encre: var(--b-encre); --gris: var(--b-doux); --ligne: var(--b-ligne); --terre: var(--b-tomate);
+  --ok: var(--b-ok); --warn: var(--b-or); --err: #b3261e; --info: #3b6ea8;
+  --font: var(--b-texte);
+  /* Teintes douces de la caisse */
+  --menthe: #fde6bd; --peche: var(--b-tomate-fond); --beurre: var(--b-papier); --rose: #ffe0d6;
+  --ombre: 0 2px 0 var(--b-ligne);
+  /* Palette de l'écran de caisse (marge.css) */
+  --mp-foret: var(--b-tomate); --mp-foret-2: var(--b-tomate-2); --mp-sauge: #e8a23a; --mp-clair: var(--b-papier);
+  --mp-ivoire: var(--b-fond); --mp-texte: var(--b-encre); --mp-texte-2: var(--b-doux); --mp-ligne: var(--b-ligne);
+  --mp-orange: var(--b-soleil); --mp-orange-fond: #fde6bd; --mp-rouge: #e9765c; --mp-rouge-fond: var(--b-tomate-fond);
+  --mp-ombre: 0 2px 0 var(--b-ligne); --mp-ombre-forte: 0 14px 36px rgba(43, 26, 18, .16);
+}
+html, body { background: var(--b-fond); color: var(--b-encre); font-family: var(--b-texte); }
+h1, h2, .b-enseigne { font-family: var(--b-titre); font-weight: 800; letter-spacing: 0; line-height: 1.05; }
+h2 { font-size: clamp(1.6rem, 3.4vw, 2.1rem); }
+:focus-visible { outline: 3px solid var(--b-tomate); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- En-tête : bandeau moutarde + nappe à carreaux */
+.topbar, .k-haut { background: var(--b-soleil) !important; color: var(--b-encre) !important; border-bottom: 0 !important; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.topbar, .k-haut { padding-bottom: calc(.55rem + 10px) !important; }
+.k-haut { position: relative; }
+.topbar::after, .k-haut::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 10px; pointer-events: none;
+  background: repeating-conic-gradient(var(--b-tomate) 0 25%, transparent 0 50%) 0 0 / 10px 10px; opacity: .85; }
+.topbar .brand strong, .k-haut .brand strong { font-family: var(--b-titre); font-weight: 800; font-size: 1.45rem; line-height: 1; letter-spacing: .01em; color: var(--b-encre); }
+.topbar .brand small, .k-haut small { color: var(--b-encre) !important; opacity: .75; }
+.b-nappe { height: 10px; background: repeating-conic-gradient(var(--b-tomate) 0 25%, transparent 0 50%) 0 0 / 10px 10px; opacity: .85; }
+
+/* Logo : tampon brun café, lettre d'enseigne moutarde */
+.logo, .logo.sm, .brand .logo, .k-haut .brand .logo { background: var(--b-encre) !important; color: var(--b-soleil) !important; font-family: var(--b-titre) !important; font-weight: 800; border-radius: 12px; }
+.logo { font-size: 2rem; }
+.logo.sm { font-size: 1.35rem; }
+.brand.cliquable { cursor: pointer; }
+
+/* ---------------------------------------------------------------- Boutons, champs */
+.btn, .mp-btn { border-radius: 10px; border: 1.5px solid var(--b-encre); background: var(--b-fond); color: var(--b-encre); box-shadow: none; font-weight: 600; }
+.btn.primary, .mp-btn.primaire, .btn-pointer { background: var(--b-tomate); border-color: var(--b-tomate); color: #fff; box-shadow: none; }
+.btn.primary:hover { background: var(--b-tomate-2); }
+.btn.ghost, .lien { background: transparent; border-color: transparent; color: var(--b-doux); text-decoration: underline; text-underline-offset: 3px; }
+.btn.danger { background: var(--b-tomate-fond); border-color: var(--b-tomate); color: var(--err); }
+.mp-btn.clair, .mp-btn.contour { background: var(--b-fond); border-color: var(--b-ligne); }
+.mp-btn.doux { background: var(--b-papier); border-color: var(--b-zinc); color: var(--b-encre); }
+input, select, textarea { border: 1.5px solid var(--b-ligne); border-radius: 10px; background: var(--b-fond); color: var(--b-encre); }
+input:focus, select:focus, textarea:focus { outline: 3px solid var(--b-tomate); outline-offset: 0; border-color: var(--b-tomate); }
+.puce { border-color: var(--b-ligne); background: var(--b-fond); }
+.puce.actif { background: var(--b-zinc); color: var(--b-encre); border-color: var(--b-zinc); }
+
+/* ---------------------------------------------------------------- Cartes : papier, filet zinc en haut */
+.card, .ctrl-card, .liste li, .carte-msg, .login-card, .bloc, .k-info { background: var(--b-carte); border: 1.5px solid var(--b-ligne); border-top: 4px solid var(--b-zinc); border-radius: 12px; box-shadow: none; }
+.note, .bandeau { background: var(--b-tomate-fond); border-color: #f5c3b0; color: var(--b-encre); }
+.modale, dialog { background: var(--b-fond); border-radius: 16px; box-shadow: 0 20px 60px rgba(43, 26, 18, .35); }
+.modale-fond { background: rgba(43, 26, 18, .5); backdrop-filter: none; -webkit-backdrop-filter: none; }
+#toast { background: var(--b-encre); color: var(--b-fond); border-radius: 10px; font-weight: 600; }
+.badge { background: var(--b-tomate); }
+
+/* ---------------------------------------------------------------- Connexion (même carte dans toutes les applis) */
+.login-card h1, .carte-msg h1 { font-size: 2.4rem; margin-bottom: .2rem; }
+.login-card label, .carte-msg label { color: var(--b-doux); font-weight: 600; text-align: left; }
+
+/* ---------------------------------------------------------------- Onglets */
+.tabbar { background: var(--b-carte); border-top: 1.5px solid var(--b-ligne); }
+.tabbar button { color: var(--b-doux); }
+.tabbar button.active, .tabbar button.actif { color: var(--b-tomate); background: transparent; font-weight: 700; }
+
+
+/* ---------------------------------------------------------------- Écran cuisine : bandeau moutarde, mode sombre « café » */
+body.kds { --fond: var(--b-fond); --carte: #fff; --texte: var(--b-encre); --doux: var(--b-doux); --trait: var(--b-ligne); }
+body.kds.sombre { --fond: #1d1410; --carte: #2b1e17; --texte: #fbeee0; --doux: #d2b49c; --trait: #5a3f2e; }
+body.kds.sombre .btn, body.kds.sombre .puce { background: #3a281e; border-color: var(--trait); color: var(--texte); }
+body.kds.sombre .puce.actif { background: #f6b73c; color: #2b1a12; border-color: #f6b73c; }
+.kds-tete { background: var(--b-soleil); color: var(--b-encre); border-bottom: 0; padding-bottom: calc(.6rem + 10px); }
+body.kds.sombre .kds-tete { background: #5a3a1c; color: #fbeee0; }
+.kds-tete::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: repeating-conic-gradient(var(--b-tomate) 0 25%, transparent 0 50%) 0 0 / 10px 10px; opacity: .85; pointer-events: none; }
+.kds-marque { display: flex; align-items: center; gap: .5rem; }
+.kds-marque strong { font-family: var(--b-titre); font-weight: 800; font-size: 1.5rem; line-height: 1; }
+.kds-heure { font-family: var(--b-titre); font-weight: 800; font-size: 1.7rem; }
+.kc.a_faire { background: var(--b-tomate-fond); color: #8a2a14; } .kc.en_cours { background: #fde6bd; color: #6e4a0c; } .kc.pret { background: #dcefdc; color: #1f5a2b; }
+.mp-enseigne { font-family: var(--b-titre) !important; font-style: normal !important; font-weight: 800 !important; letter-spacing: .01em; }
+
+/* ---------------------------------------------------------------- Espace gérant : onglets comme Schedule (en bas sur téléphone) */
+@media (max-width: 899px) {
+  body.gestion #ecran-app > .tabbar { position: fixed; top: auto; bottom: 0; left: 0; right: 0; z-index: 10; gap: 0; padding: 0 0 env(safe-area-inset-bottom);
+    background: var(--b-carte); border-top: 1.5px solid var(--b-ligne); border-bottom: 0; overflow-x: auto; }
+  body.gestion #ecran-app > .tabbar button { flex: 1 0 auto; min-width: 64px; flex-direction: column; align-items: center; gap: .1rem; padding: .5rem .35rem .55rem; font-size: .72rem; border-radius: 0; background: none; }
+  body.gestion #ecran-app > .tabbar button span { font-size: 1.2rem; }
+  body.gestion #ecran-app > main { padding-bottom: 6rem; }
+  /* les liens vers les autres applis passent dans le menu du logo */
+  body.gestion #ecran-app .liens-tete { display: none !important; }
+}
+@media (min-width: 900px) {
+  /* Onglets en intercalaires sous le bandeau, comme les Fidèles */
+  body.gestion #ecran-app > .tabbar { top: 61px; background: var(--b-fond); border-bottom: 1.5px solid var(--b-ligne); }
+  body.gestion #ecran-app > .tabbar button.actif { background: var(--b-papier); color: var(--b-tomate); }
+}
+.btn-caisse { background: var(--b-fond) !important; color: var(--b-encre) !important; border: 1.5px solid var(--b-encre); border-radius: 999px !important; }
+
+/* ---------------------------------------------------------------- Schedule : planning, pointeuse */
+#menu-logo button span:first-child { font-family: var(--b-titre); font-weight: 800; font-size: 1.15rem; }
+.grid thead th, .grid thead th.emp, .grid tfoot td, .grid tfoot th, .presets button, .seg-ctrl { background: var(--b-papier); }
+.grid thead th.today { background: var(--b-zinc); color: var(--b-encre); }
+.grid td.cell:hover { background: #fff3e2; }
+.grid td.total { background: #fff6ea; }
+.statut.brouillon, .pill { background: var(--b-papier); color: var(--b-doux); }
+.statut.publie { background: #dcefdc; color: var(--b-ok); }
+.add { color: #d9b48a; }
+.horloge, .k-heure strong { font-family: var(--b-titre); font-weight: 800; color: var(--b-encre); }
+.k-tuile { border: 1.5px solid var(--b-ligne); border-top: 4px solid var(--b-zinc); background: var(--b-carte); }
+.k-tuile strong { font-family: var(--b-titre); font-size: 1.5rem; font-weight: 800; }
+.btn-cloche { color: var(--b-encre); }
+@media (min-width: 900px) {
+  .tabbar button { color: rgba(43, 26, 18, .75); }
+  .tabbar button.active { color: var(--b-tomate); background: var(--b-fond); border-radius: 10px; }
+}
