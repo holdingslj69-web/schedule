@@ -47,3 +47,17 @@ export function brancherMenuApplis(cible, actuelle, extras) {
   el.addEventListener('click', ouvrir);
   el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') ouvrir(e); });
 }
+
+// Variante pour les écrans redessinés souvent (caisse, cuisine) : un seul écouteur sur la page,
+// tout élément correspondant au sélecteur ouvre le menu des applis.
+export function menuParLogo(selecteur, actuelle, extras) {
+  const viser = e => e.target.closest?.(selecteur);
+  document.addEventListener('click', e => {
+    const el = viser(e); if (!el) return;
+    e.preventDefault(); e.stopPropagation();
+    ouvrirMenuApplis(actuelle, el, typeof extras === 'function' ? extras() : extras || []);
+  }, true);
+  document.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && viser(e)) { e.preventDefault(); ouvrirMenuApplis(actuelle, viser(e), []); }
+  });
+}
