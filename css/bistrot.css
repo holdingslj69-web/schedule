@@ -81,9 +81,12 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--f-or); outl
 .login-card label, .carte-msg label { color: var(--f-gris); font-weight: 600; text-align: left; }
 
 /* ---------------------------------------------------------------- Onglets : actif souligné d'or */
-.tabbar { background: var(--f-carte); border-top: 1px solid var(--f-ligne); }
-.tabbar button { color: var(--f-gris); }
-.tabbar button.active, .tabbar button.actif { color: var(--f-vert); background: transparent; font-weight: 700; box-shadow: inset 0 -3px 0 var(--f-or); }
+.tabbar button.active, .tabbar button.actif { font-weight: 700; }
+@media (max-width: 899px) {
+  .tabbar { background: var(--f-carte); border-top: 1px solid var(--f-ligne); }
+  .tabbar button { color: var(--f-gris); }
+  .tabbar button.active, .tabbar button.actif { color: var(--f-vert); background: transparent; box-shadow: inset 0 3px 0 var(--f-or); }
+}
 
 /* ---------------------------------------------------------------- Écran cuisine : bandeau vert, mode sombre vert nuit */
 body.kds { --fond: var(--f-creme); --carte: #fff; --texte: var(--f-vert); --doux: var(--f-gris); --trait: var(--f-ligne); }
@@ -130,6 +133,24 @@ body.kds.sombre .kds-tete { background: #0c120e; }
 .k-tuile strong { font-family: var(--b-titre); font-size: 1.5rem; font-weight: 400; }
 .btn-cloche { color: var(--f-creme); }
 @media (min-width: 900px) {
-  .tabbar button { color: var(--f-gris); }
-  .tabbar button.active { color: var(--f-vert); background: var(--f-carte); border-radius: 10px; }
+  /* Sur grand écran, les onglets de Schedule sont dans le bandeau vert */
+  .topbar ~ .tabbar, .topbar .tabbar { background: transparent; border: 0; }
+  .tabbar button { color: rgba(245, 239, 228, .75); }
+  .tabbar button.active { color: var(--f-creme); background: rgba(245, 239, 228, .12); border-radius: 8px; box-shadow: inset 0 -2px 0 var(--f-or); }
+  body.gestion #ecran-app > .tabbar button { color: var(--f-gris); }
+  body.gestion #ecran-app > .tabbar button.actif { box-shadow: inset 0 -3px 0 var(--f-or); }
 }
+
+/* ---------------------------------------------------------------- Caisse : colonne d'actions de la commande en vert bouteille */
+.rail { background: var(--f-vert) !important; }
+.rail-x { background: var(--f-creme); color: var(--f-vert); }
+.rail-serveur, .rail-serveur small, .rail-serveur b { color: var(--f-creme); }
+.rail-serveur small { color: var(--f-or); }
+.rail-table { background: rgba(245, 239, 228, .1); color: var(--f-creme); }
+.rail-chips i { background: rgba(245, 239, 228, .16); color: var(--f-creme); }
+.rail-btn { background: rgba(245, 239, 228, .08); color: var(--f-creme); }
+.rail-btn.primaire { background: var(--f-or); color: var(--f-vert); box-shadow: none; }
+.rail-btn.client-ok { background: var(--f-creme); color: var(--f-vert); }
+.rail-btn.addition-faite { background: var(--f-or-fond); color: var(--f-vert); }
+.rail-btn.a-reclamer { background: var(--f-or-fond); color: #6e4f12; box-shadow: 0 0 0 2px var(--f-or) inset; }
+.lt-plus { background: var(--f-ok-fond); color: var(--f-vert); }
