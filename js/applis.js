@@ -8,8 +8,8 @@ export const APPLIS = [
   { id: 'gestion', lettre: 'C', nom: 'Caisse · Gestion', sous: 'Carte, plan de salle, ventes, réglages', href: CAISSE },
   { id: 'caisse', lettre: 'C', nom: 'Caisse', sous: 'Prise de commande et encaissement', href: CAISSE + 'caisse.html' },
   { id: 'cuisine', lettre: 'K', nom: 'Écran cuisine', sous: 'Bons à préparer en cuisine et au bar', href: CAISSE + 'cuisine.html' },
-  { id: 'brigade', lettre: 'M', nom: 'MARGE+ · Brigade', sous: 'Factures, prix, inventaire, food cost', href: CAISSE + 'brigade/' },
-  { id: 'fideles', lettre: 'F', nom: 'Les Fidèles', sous: 'Fidélité et abonnement café', href: 'https://fideles-du-seze.pages.dev/' },
+  { id: 'brigade', lettre: 'B', nom: 'Brigade', sous: 'Factures, prix, inventaire, food cost', href: CAISSE + 'brigade/' },
+  { id: 'fideles', lettre: 'F', nom: 'Les Fidèles du Bistrot', sous: 'Fidélité et abonnement café', href: 'https://fideles-du-seze.pages.dev/' },
 ];
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

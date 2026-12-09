@@ -1,19 +1,17 @@
-/* Polices du style bistrot (hébergées ici : la caisse marche hors ligne) et menu des applis.
+/* Thème des Fidèles du Bistrot (variables de base) et menu des applis.
    Chargé par toutes les applis, Brigade compris. Polices sous licence SIL OFL. */
-@font-face { font-family: "Big Shoulders Display"; src: url(polices/big-shoulders.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "Inter"; src: url(polices/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 
-:root { --b-fond: #fffaf2; --b-papier: #fdeedb; --b-zinc: #f7d6a6; --b-soleil: #f6b73c; --b-encre: #2b1a12; --b-doux: #7a5a46; --b-tomate: #d9482b; --b-ligne: #ecc9a0;
-  --b-titre: "Big Shoulders Display", Impact, "Arial Narrow", sans-serif; --b-texte: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+:root { --b-fond: #f5efe4; --b-papier: #ece4d6; --b-carte: #fffdf8; --b-zinc: #c8a45c; --b-soleil: #1f2a24; --b-encre: #1f2a24; --b-doux: #5a6660; --b-tomate: #1f2a24; --b-ligne: #ddd2c0; --b-or: #c8a45c;
+  --b-titre: Georgia, "Times New Roman", serif; --b-texte: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 /* ---------------------------------------------------------------- Menu des applis (toucher le logo) */
-#menu-applis, #menu-logo { position: fixed; top: 64px; left: .8rem; z-index: 60; background: var(--b-fond); border: 1.5px solid var(--b-ligne); border-top: 4px solid var(--b-zinc);
-  border-radius: 14px; box-shadow: 0 18px 44px rgba(43, 26, 18, .22); padding: .4rem; min-width: 270px; max-width: calc(100vw - 1.6rem); max-height: calc(100vh - 90px); overflow: auto; display: grid; color: var(--b-encre); }
+#menu-applis, #menu-logo { position: fixed; top: 64px; left: .8rem; z-index: 60; background: var(--b-fond); border: 1.5px solid var(--b-ligne); border-top: 4px solid var(--b-encre);
+  border-radius: 14px; box-shadow: 0 18px 44px rgba(31, 42, 36, .22); padding: .4rem; min-width: 270px; max-width: calc(100vw - 1.6rem); max-height: calc(100vh - 90px); overflow: auto; display: grid; color: var(--b-encre); }
 #menu-applis .ma-titre { margin: .3rem .6rem .2rem; font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--b-doux); font-weight: 700; }
 #menu-applis .ma-ligne { display: flex; gap: .7rem; align-items: center; padding: .5rem .6rem; border-radius: 10px; text-decoration: none; color: inherit; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; min-height: 48px; }
 #menu-applis a.ma-ligne:hover, #menu-applis button.ma-ligne:hover { background: var(--b-papier); }
 #menu-applis .ma-ligne.ici { background: var(--b-papier); }
-#menu-applis .ma-ligne > i { font-style: normal; width: 34px; height: 34px; flex: none; border-radius: 9px; display: grid; place-items: center; background: var(--b-encre); color: var(--b-soleil); font-family: var(--b-titre); font-weight: 800; font-size: 1.25rem; }
-#menu-applis .ma-ligne.ici > i { background: var(--b-tomate); color: #fff; }
+#menu-applis .ma-ligne > i { font-style: normal; width: 34px; height: 34px; flex: none; border-radius: 9px; display: grid; place-items: center; background: var(--b-encre); color: var(--b-or); font-family: var(--b-titre); font-weight: 400; font-size: 1.25rem; }
+#menu-applis .ma-ligne.ici > i { background: var(--b-or); color: var(--b-encre); }
 #menu-applis .ma-ligne b { display: block; font-weight: 700; }
 #menu-applis .ma-ligne small { display: block; color: var(--b-doux); font-size: .8rem; }
 #menu-applis .ma-ligne.danger { color: #b3261e; }
