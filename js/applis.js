@@ -1,6 +1,6 @@
 // Menu commun à toutes les applis du Bistrot (comme le menu du logo de Schedule) :
 // toucher le logo ouvre la liste des applis pour passer de l'une à l'autre.
-// Schedule et la caisse sont sur le même site (holdingslj69-web.github.io) : liens depuis la racine.
+// Schedule et la caisse sont sur le même site (le-bistrot.pages.dev, ou holdingslj69-web.github.io en secours) : liens depuis la racine.
 // Même fichier dans les deux dépôts.
 const CAISSE = '/caisse/';
 export const APPLIS = [
@@ -11,6 +11,10 @@ export const APPLIS = [
   { id: 'brigade', lettre: 'B', nom: 'Brigade', sous: 'Factures, prix, inventaire, food cost', href: CAISSE + 'brigade/' },
   { id: 'fideles', lettre: 'F', nom: 'Les Fidèles du Bistrot', sous: 'Fidélité et abonnement café', href: 'https://fideles-du-seze.pages.dev/' },
 ];
+// Sur le site Cloudflare, la page d'accueil réunit toutes les applis
+if (typeof location !== 'undefined' && !location.hostname.endsWith('github.io')) {
+  APPLIS.unshift({ id: 'accueil', lettre: '⌂', nom: 'Toutes les applis', sous: 'Page d\'accueil du Bistrot', href: '/' });
+}
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 

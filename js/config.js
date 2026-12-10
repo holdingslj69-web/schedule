@@ -1,7 +1,7 @@
 // Paramètres de l'appli Schedule.
 export const CONFIG = {
   etablissement: 'Le Bistrot',
-  appUrl: 'https://holdingslj69-web.github.io/schedule/',
+  appUrl: location.origin + '/schedule/',   // même site que la caisse (Cloudflare, ou GitHub en secours)
   supabaseUrl: 'https://hgxpvmviywaudtrhosdl.supabase.co',
   // Clé publique : faite pour être dans le navigateur, la sécurité est assurée par les règles de la base.
   supabaseKey: 'sb_publishable_sA5e3dexYC4CpD461MWGPQ_NGA6YTee',
