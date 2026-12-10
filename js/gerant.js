@@ -109,6 +109,62 @@ async function chargerPlanning() {
   S.absences = abs.filter(r => r.status === 'acceptee');
   S.feriesChomes = await chargerChomes([S.week.slice(0, 4), addDays(S.week, 6).slice(0, 4)]);
   S.demandesSemaine = abs.filter(r => r.status === 'attente');
+  [S.horairesTypes, S.joursInfos] = await Promise.all([db.horairesRestaurant().catch(() => null), db.planningJours(S.week, addDays(S.week, 6)).catch(() => null)]);
+}
+
+// ================================================================ Horaires du restaurant et commentaires du jour (lignes du haut du planning)
+const jourSemaine = d => { const n = new Date(d + 'T12:00').getDay(); return n === 0 ? 7 : n; };
+const NOMS_JOURS_PLURIEL = { 1: 'lundis', 2: 'mardis', 3: 'mercredis', 4: 'jeudis', 5: 'vendredis', 6: 'samedis', 7: 'dimanches' };
+const infosActives = () => S.horairesTypes != null && S.joursInfos != null;
+// Horaires affichés pour un jour : ceux du jour s'ils ont été changés, sinon les horaires habituels ; « Fermé » un férié chômé
+function horairesDu(d) {
+  const propre = S.joursInfos?.[d]?.horaires || '';
+  if (propre) return { texte: propre, change: true };
+  if (S.feriesChomes?.[d]) return { texte: 'Fermé', change: false };
+  return { texte: S.horairesTypes?.[jourSemaine(d)] || '', change: false };
+}
+const commentaireDu = d => S.joursInfos?.[d]?.commentaire || '';
+
+function lignesInfos(jours, auj) {
+  if (!infosActives()) return '';
+  const cell = (d, contenu, champ) => `<td class="info-jour info-${champ} ${d === auj ? 'today' : ''}" data-day="${d}">${contenu}</td>`;
+  return `<tbody class="infos-jours">
+    <tr class="ligne-horaires"><th class="emp"><div class="emp-nom">🕐 Restaurant</div><div class="emp-meta">Horaires d'ouverture</div></th>${jours.map(d => {
+      const h = horairesDu(d);
+      return cell(d, h.texte ? `<span class="${h.change ? 'change' : ''}" title="${h.change ? 'Horaires changés pour ce jour' : 'Horaires habituels'}">${esc(h.texte)}</span>` : '<span class="ajout-info">+ horaires</span>', 'horaires');
+    }).join('')}<td></td></tr>
+    <tr class="ligne-commentaire"><th class="emp"><div class="emp-nom">📝 Infos du jour</div><div class="emp-meta">Événements, fêtes, groupes</div></th>${jours.map(d => {
+      const c = commentaireDu(d);
+      return cell(d, c ? `<span>${esc(c)}</span>` : '<span class="ajout-info">+</span>', 'commentaire');
+    }).join('')}<td></td></tr>
+  </tbody>`;
+}
+
+async function ouvrirInfoJour(d) {
+  const n = jourSemaine(d), type = S.horairesTypes?.[n] || '', propre = S.joursInfos?.[d]?.horaires || '';
+  const { action, form } = await modal({
+    titre: fmtDayLong(d),
+    sousTitre: 'Lignes du haut du planning, visibles par l\'équipe quand la semaine est publiée.',
+    corps: `<label>🕐 Horaires du restaurant ce jour-là
+        <input name="horaires" maxlength="80" value="${esc(propre || type)}" placeholder="ex. 12h–14h30 · 19h–22h30, ou Fermé"></label>
+      <label class="check"><input type="checkbox" name="habituel" ${!propre ? 'checked' : ''}> Ce sont les horaires habituels de tous les ${NOMS_JOURS_PLURIEL[n]}</label>
+      <p class="muted small">${type ? `Horaires habituels des ${NOMS_JOURS_PLURIEL[n]} : ${esc(type)}.` : `Pas encore d'horaires habituels pour les ${NOMS_JOURS_PLURIEL[n]}.`} Décoche la case pour changer seulement ce jour (fermeture exceptionnelle, ouverture en continu…).</p>
+      <label>📝 Infos du jour (événement, fête, groupe…)
+        <textarea name="commentaire" maxlength="300" rows="3" placeholder="ex. Groupe de 25 à 20h · Fête de la musique · Match au bar">${esc(commentaireDu(d))}</textarea></label>
+      <p class="muted small">Évite d'écrire le nom des clients : « Groupe de 12, anniversaire » suffit.</p>`,
+    actions: [{ label: 'Annuler', value: 'cancel', submit: false }, { label: 'Enregistrer', value: 'ok', cls: 'primary' }],
+  });
+  if (action !== 'ok') return;
+  const horaires = form.horaires.value.trim(), commentaire = form.commentaire.value.trim();
+  try {
+    let propreNouveau = horaires;
+    if (form.habituel.checked) { if (horaires !== type) { await db.saveHoraireType(n, horaires); S.horairesTypes[n] = horaires; } propreNouveau = ''; }
+    else if (horaires === type) propreNouveau = '';
+    const r = await db.savePlanningJour(d, propreNouveau, commentaire);
+    if (r) S.joursInfos[d] = r; else delete S.joursInfos[d];
+    toast('Enregistré');
+    rendre();
+  } catch (e) { toast('Erreur : ' + e.message); }
 }
 
 function analyser() {
@@ -146,7 +202,8 @@ function vuePlanning(v) {
     ${feriesSansChoix(jours).length ? `<div class="note">🎉 ${feriesSansChoix(jours).map(x => `${esc(x.nom)} (${fmtDayLong(x.d)})`).join(', ')} : les jours fériés chômés de ${[...new Set(feriesSansChoix(jours).map(x => x.d.slice(0, 4)))].join(' et ')} ne sont pas encore choisis, ce jour apparaît donc comme un jour normal. ${S.admin ? '<a href="#" data-act="feries-semaine">Les choisir</a>' : 'Demande à un administrateur de les choisir.'}</div>` : ''}
     ${S.demandesSemaine?.length ? `<div class="note info-note">📨 ${S.demandesSemaine.length} demande(s) en attente sur cette période, <a href="#" data-act="voir-demandes">les traiter</a>.</div>` : ''}
     <div class="grid-wrap"><table class="grid">${emps.length ? grille(emps, jours, analyse, auj) : '<tbody><tr><td class="vide">Commence par ajouter ton équipe dans l\'onglet <strong>Équipe</strong>.</td></tr></tbody>'}</table></div>
-    <p class="muted small aide">Touche une case pour ajouter un créneau ou une coupure, ou poser une absence.</p>
+    ${!infosActives() && S.admin ? '<div class="note">🕐 Pour afficher les horaires du restaurant et les infos du jour en haut du planning, exécute une fois <code>supabase/v17.sql</code> dans Supabase › SQL Editor.</div>' : ''}
+    <p class="muted small aide">Touche une case pour ajouter un créneau ou une coupure, ou poser une absence. Touche les lignes du haut pour les horaires du restaurant et les infos du jour.</p>
     <div class="controles">${controles(emps, analyse)}</div>`;
 
   $$('[data-nav]', v).forEach(b => b.addEventListener('click', () => { S.week = addDays(S.week, Number(b.dataset.nav)); rendre(); }));
@@ -158,6 +215,7 @@ function vuePlanning(v) {
   $('[data-act=feries]', v)?.addEventListener('click', ev => { ev.preventDefault(); ouvrirFeries(S.rappelFeries); });
   $('[data-act=feries-semaine]', v)?.addEventListener('click', ev => { ev.preventDefault(); ouvrirFeries(Number(feriesSansChoix(jours)[0].d.slice(0, 4))); });
   $('[data-act=voir-demandes]', v)?.addEventListener('click', ev => { ev.preventDefault(); $('#tabs button[data-vue=demandes]').click(); });
+  $$('td.info-jour', v).forEach(td => td.addEventListener('click', () => ouvrirInfoJour(td.dataset.day)));
   $$('td.cell', v).forEach(td => td.addEventListener('click', ev => {
     const chip = ev.target.closest('.chip');
     if (chip) return ouvrirShift(S.shifts.find(s => s.id === chip.dataset.shift));
@@ -174,7 +232,7 @@ function absencesDu(empId, day) {
 function grille(emps, jours, analyse, auj) {
   let h = '<thead><tr><th class="emp">Équipe</th>';
   jours.forEach((d, i) => { const f = S.feriesChomes?.[d]; h += `<th class="${d === auj ? 'today' : ''} ${f ? 'ferie' : ''}">${JOURS_COURTS[i]}<br>${fmtDay(d)}${f ? `<br><span class="ferie-tag">🎉 ${esc(f)} · fermé</span>` : ''}</th>`; });
-  h += '<th>Total</th></tr></thead><tbody>';
+  h += '<th>Total</th></tr></thead>' + lignesInfos(jours, auj) + '<tbody>';
   let groupe = null;
   for (const e of emps) {
     const a = analyse[e.id];
@@ -1306,6 +1364,10 @@ function imprimer(decompte = false) {
     // Même présentation que le tableau en ligne : groupes salle / cuisine, créneaux colorés, pauses staff, total d'heures
     h = `<div class="pp-entete"><div class="pp-logo">S</div><div><div class="pp-titre">${esc(CONFIG.etablissement)} · Planning de l'équipe</div><div class="pp-sous">Semaine ${fmtWeek(S.week)}</div></div></div>
       <table class="pp"><thead><tr><th class="pp-nom">Équipe</th>${jours.map((d, i) => `<th class="${S.feriesChomes?.[d] ? 'pp-ferie' : ''}">${JOURS[i]}<br><span>${fmtDay(d)}</span>${S.feriesChomes?.[d] ? `<br><em>${esc(S.feriesChomes[d])} · fermé</em>` : ''}</th>`).join('')}<th class="pp-total">Total</th></tr></thead><tbody>`;
+    if (infosActives()) {
+      h += `<tr class="pp-infos"><td class="pp-nom">🕐 <strong>Restaurant</strong></td>${jours.map(d => `<td>${esc(horairesDu(d).texte)}</td>`).join('')}<td></td></tr>`;
+      if (jours.some(commentaireDu)) h += `<tr class="pp-infos pp-com"><td class="pp-nom">📝 <strong>Infos du jour</strong></td>${jours.map(d => `<td>${esc(commentaireDu(d))}</td>`).join('')}<td></td></tr>`;
+    }
     let groupe = null;
     for (const e of emps) {
       const total = jours.reduce((t, d) => t + ligne(e, d).reduce((u, s) => u + shiftMinutes(s), 0), 0);
@@ -1347,6 +1409,10 @@ function textePlanning() {
   jours.forEach((d, i) => {
     const qui = emps.map(e => { const c = cellule(e, d); return c.length ? `${e.first_name} ${c.join(' / ')}` : ''; }).filter(Boolean);
     t += `\n${JOURS[i]} ${fmtDay(d)} : ${qui.length ? qui.join(' · ') : 'fermé / personne'}`;
+    if (infosActives()) {
+      const h = horairesDu(d).texte, c = commentaireDu(d);
+      if (h || c) t += `\n   ${[h && `🕐 ${h}`, c && `📝 ${c}`].filter(Boolean).join(' · ')}`;
+    }
   });
   const { ligne } = lignesPlanning();
   t += '\n\nTotal de la semaine :';

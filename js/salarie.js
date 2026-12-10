@@ -51,7 +51,10 @@ async function rendre() {
 // ================================================================ PLANNING
 async function vuePlanning(v) {
   const jours = weekDays(S.week), auj = today();
-  const d = await db.planningEquipe(S.week, jours[6]);
+  const [d, infos] = await Promise.all([db.planningEquipe(S.week, jours[6]), db.infosJours(S.week, jours[6])]);
+  // Horaires du restaurant et infos du jour (semaines publiées)
+  const info = Object.fromEntries(infos.map(x => [x.day, x]));
+  d.infos = info;
   const chomes = {};
   for (const an of new Set([S.week.slice(0, 4), jours[6].slice(0, 4)])) {
     const f = await db.feriesPublies(Number(an)).catch(() => null);
@@ -83,6 +86,8 @@ async function vuePlanning(v) {
         <div class="date">${JOURS[i].slice(0, 3)}.<small>${fmtDay(day)}</small></div>
         <div class="creneaux">
           ${chomes[day] ? `<div class="abs-ligne">🎉 ${esc(chomes[day])} · établissement fermé</div>` : ''}
+          ${info[day]?.horaires && !chomes[day] ? `<div class="info-resto">🕐 ${esc(info[day].horaires)}</div>` : ''}
+          ${info[day]?.commentaire ? `<div class="info-com">📝 ${esc(info[day].commentaire)}</div>` : ''}
           ${mesAbs.map(a => `<div class="abs-ligne">${TYPES_DEMANDE[a.type].icone} ${TYPES_DEMANDE[a.type].label}</div>`).join('')}
           ${mes.length ? mes.map(s => `<div class="moi">${fmtHeure(s.start)} – ${fmtHeure(s.end)}${s.pause ? ` <span class="muted small">(☕ pause ${textePauses(s)})</span>` : ''}${s.note ? ` <span class="muted small">· ${esc(s.note)}</span>` : ''}</div>`).join('') + (mes.length > 1 ? '<span class="coupure-tag">coupure</span>' : '') : (mesAbs.length ? '' : `<div class="repos">${publiee ? 'Repos' : '—'}</div>`)}
           ${S.equipe && (autres.length || absAutres.length) ? `<div class="equipe">${autres.map(s => `<span><i class="pastille" style="background:${esc(s.couleur)}"></i>${esc(s.prenom)} ${fmtHeure(s.start)}–${fmtHeure(s.end)}</span>`).join('')}${absAutres.map(a => `<span class="muted">${esc(a.prenom)} absent(e)</span>`).join('')}</div>` : ''}
@@ -93,6 +98,16 @@ async function vuePlanning(v) {
   $$('[data-eq]', v).forEach(b => b.addEventListener('click', () => { S.equipe = b.dataset.eq === '1'; vuePlanning(v); }));
   $$('[data-aff]', v).forEach(b => b.addEventListener('click', () => { S.affichage = b.dataset.aff; garderAffichage(S.affichage); vuePlanning(v); }));
   $('#btn-ics', v)?.addEventListener('click', () => exporterICS(miens));
+}
+
+// Lignes du haut du tableau : horaires du restaurant et infos du jour
+function lignesInfosSalarie(info, jours, chomes, auj) {
+  const avecH = jours.some(j => info[j]?.horaires || chomes[j]), avecC = jours.some(j => info[j]?.commentaire);
+  if (!avecH && !avecC) return '';
+  return `<tbody class="infos-jours">
+    ${avecH ? `<tr class="ligne-horaires"><th class="emp"><div class="emp-nom">🕐 Restaurant</div></th>${jours.map(j => `<td class="info-jour ${j === auj ? 'today' : ''}">${chomes[j] ? 'Fermé' : esc(info[j]?.horaires || '')}</td>`).join('')}<td></td></tr>` : ''}
+    ${avecC ? `<tr class="ligne-commentaire"><th class="emp"><div class="emp-nom">📝 Infos du jour</div></th>${jours.map(j => `<td class="info-jour ${j === auj ? 'today' : ''}">${esc(info[j]?.commentaire || '')}</td>`).join('')}<td></td></tr>` : ''}
+  </tbody>`;
 }
 
 // Planning de l'équipe façon tableur : une ligne par personne, une colonne par jour, groupé salle / cuisine
@@ -135,6 +150,7 @@ function tableauEquipe(d, jours, chomes, auj, publiee) {
   }
   return `<div class="grid-wrap"><table class="grid grid-salarie">
     <thead><tr><th class="emp">Équipe</th>${jours.map((day, i) => `<th class="${day === auj ? 'today' : ''} ${chomes[day] ? 'ferie' : ''}">${JOURS[i].slice(0, 3)}.<br><span>${fmtDay(day)}</span>${chomes[day] ? '<br><em>fermé</em>' : ''}</th>`).join('')}<th>Total</th></tr></thead>
+    ${lignesInfosSalarie(d.infos || {}, jours, chomes, auj)}
     <tbody>${corps || '<tr><td colspan="9" class="vide">Personne au planning cette semaine.</td></tr>'}</tbody>
   </table></div>`;
 }

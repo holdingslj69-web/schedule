@@ -449,3 +449,19 @@ input[type=checkbox], input[type=radio] { -webkit-appearance: auto; appearance: 
 .push-zone p { margin: 0 0 .5rem; }
 .alertes-liste li { flex-wrap: nowrap; }
 .alertes-choix label.check input { flex: none; margin-top: .25rem; }
+
+/* Lignes du haut du planning : horaires du restaurant et infos du jour (v17) */
+.grid tbody.infos-jours th.emp, .grid tbody.infos-jours td { background: #fbf6ea; }
+.grid tbody.infos-jours td.info-jour { background: #fbf6ea; font-size: .78rem; text-align: center; padding: .35rem .3rem; line-height: 1.25; color: var(--encre); }
+.grid tbody.infos-jours td.info-jour.today { background: #eef3ec; }
+.grid tbody.infos-jours tr.ligne-commentaire td.info-jour { font-style: italic; color: #7a5313; }
+.grid tbody.infos-jours tr.ligne-commentaire td.info-jour, .grid tbody.infos-jours tr.ligne-commentaire th { border-bottom: 2px solid #c8a45c; }
+#vue .grid tbody.infos-jours td.info-jour { cursor: pointer; }
+.grid-salarie tbody.infos-jours td.info-jour { cursor: default; }
+.grid td.info-jour .change { font-weight: 700; color: #8a3b12; }
+.grid td.info-jour .ajout-info { color: var(--gris); opacity: .55; }
+.grid td.info-jour:hover .ajout-info { opacity: 1; }
+.jour .info-resto { font-size: .82rem; color: var(--gris); }
+.jour .info-com { font-size: .82rem; color: #7a5313; font-style: italic; }
+#print table.pp tr.pp-infos td { background: #fbf6ea; font-size: 7.5pt; text-align: center; }
+#print table.pp tr.pp-com td { font-style: italic; color: #7a5313; }

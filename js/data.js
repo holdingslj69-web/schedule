@@ -210,6 +210,28 @@ export const db = {
     d.shifts = (d.shifts || []).map(s => ({ ...s, start: hhmm(s.start), end: hhmm(s.end) }));
     return d;
   },
+  // Horaires du restaurant et commentaires du jour (v17) ; sans le script v17, renvoient null
+  async horairesRestaurant() {
+    const r = await sb.from('horaires_restaurant').select('jour_semaine,horaires');
+    if (r.error) return null;
+    return Object.fromEntries(r.data.map(x => [x.jour_semaine, x.horaires]));
+  },
+  async planningJours(from, to) {
+    const r = await sb.from('planning_jours').select('day,horaires,commentaire').gte('day', from).lte('day', to);
+    if (r.error) return null;
+    return Object.fromEntries(r.data.map(x => [x.day, x]));
+  },
+  async saveHoraireType(jour, horaires) {
+    check(await sb.from('horaires_restaurant').upsert({ jour_semaine: jour, horaires: horaires || '', updated_at: new Date().toISOString() }));
+  },
+  async savePlanningJour(day, horaires, commentaire) {
+    if (!horaires && !commentaire) { check(await sb.from('planning_jours').delete().eq('day', day)); return null; }
+    return check(await sb.from('planning_jours').upsert({ day, horaires: horaires || '', commentaire: commentaire || '', updated_at: new Date().toISOString() }).select().single());
+  },
+  async infosJours(from, to) {
+    const r = await sb.rpc('planning_infos_jours', { p_from: from, p_to: to });
+    return r.error || !Array.isArray(r.data) ? [] : r.data;
+  },
   async typesAutorises() { const d = (await sb.rpc('types_demande_autorises')).data; return Array.isArray(d) ? d : null; },
   async mesDemandes() { return check(await sb.rpc('mes_demandes')); },
   async creerDemande(type, from, to, motif, sousType = '') { return check(await sb.rpc('creer_demande', { p_type: type, p_from: from, p_to: to, p_motif: motif, p_sous_type: sousType })); },
