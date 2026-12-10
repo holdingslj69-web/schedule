@@ -1,5 +1,5 @@
 // Cache de l'interface pour un chargement rapide ; les données passent toujours par le réseau.
-const CACHE = 'schedule-v42';
+const CACHE = 'schedule-v43';
 const FICHIERS = ['./', 'index.html', 'pointeuse.html', 'css/pointeuse.css', 'js/pointeuse.js', 'css/app.css', 'css/bistrot.css', 'css/applis.css', 'js/applis.js', 'js/app.js', 'js/alertes.js', 'js/gerant.js', 'js/salarie.js', 'js/ui.js', 'js/cout.js', 'js/compteurs.js', 'js/pauses.js', 'js/registre.js', 'js/hcr.js', 'js/coffre.js', 'js/zip.js', 'js/data.js', 'js/dates.js', 'js/rules.js', 'js/config.js', 'js/vendor/supabase.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())); });
