@@ -12,7 +12,25 @@ export const APPLIS = [
   { id: 'carte', lettre: 'L', nom: 'La Carte', sous: 'Carte des clients : QR code et papier', href: CAISSE + 'carte/' },
   { id: 'macom', lettre: 'M', nom: 'Ma Com\'', sous: 'Réseaux sociaux, avis clients, idées', href: CAISSE + 'macom/' },
   { id: 'fideles', lettre: 'F', nom: 'Les Fidèles du Bistrot', sous: 'Fidélité et abonnement café', href: 'https://fideles-du-seze.pages.dev/' },
+  { id: 'aide', lettre: '?', nom: 'Mode d\'emploi', sous: 'Pose ta question, signale un problème', href: CAISSE + 'aide/' },
 ];
+
+// Journal des erreurs techniques, sur cet appareil seulement : joint aux problèmes signalés depuis le mode d'emploi
+// pour trouver la cause. 20 au plus, gardées 3 jours ; e-mails et numéros retirés des messages.
+if (typeof window !== 'undefined' && !window.__bistrotErreurs) {
+  window.__bistrotErreurs = true;
+  const noter = (message, ou = '') => {
+    try {
+      const m = String(message || 'Erreur inconnue').replace(/[^\s@]+@[^\s@]+/g, '[e-mail]').replace(/\+?\d[\d .-]{7,}\d/g, '[numéro]').slice(0, 300);
+      const l = JSON.parse(localStorage.getItem('bistrot-erreurs') || '[]').filter(x => Date.now() - x.t < 3 * 864e5);
+      if (l.length && l[l.length - 1].m === m) return;
+      l.push({ t: Date.now(), p: location.pathname, m, s: String(ou).slice(0, 120) });
+      localStorage.setItem('bistrot-erreurs', JSON.stringify(l.slice(-20)));
+    } catch { /* stockage indisponible */ }
+  };
+  window.addEventListener('error', e => noter(e.message, e.filename ? `${e.filename.split('/').pop()}:${e.lineno}` : ''));
+  window.addEventListener('unhandledrejection', e => noter(e.reason?.message || e.reason));
+}
 // Sur le site Cloudflare, la page d'accueil réunit toutes les applis
 if (typeof location !== 'undefined' && !location.hostname.endsWith('github.io')) {
   APPLIS.unshift({ id: 'accueil', lettre: '⌂', nom: 'Toutes les applis', sous: 'Page d\'accueil du Bistrot', href: '/' });

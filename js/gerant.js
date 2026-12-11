@@ -1356,9 +1356,21 @@ function lignesPlanning() {
   return { jours, emps, ligne, cellule };
 }
 
-function imprimer(decompte = false) {
+async function imprimer(decompte = false) {
   const { jours, emps, ligne, cellule } = lignesPlanning();
   if (!emps.length) return toast('Rien à imprimer cette semaine.');
+  // Feuille de décompte : heures réelles reprises des pointages de la semaine (pause déduite)
+  let pts = [];
+  if (decompte) {
+    try { pts = await db.pointages(jours[0], jours[6]); }
+    catch { toast('Pointages illisibles (connexion ?) : la colonne « réel » reste à remplir à la main.'); }
+  }
+  const reel = (empId, d) => {
+    const l = pts.filter(p => p.employee_id === empId && p.day === d);
+    if (!l.length) return null;
+    if (l.some(p => !p.end_at)) return { encours: true, m: 0 };
+    return { m: l.reduce((t, p) => t + Math.max(0, Math.round((new Date(p.end_at) - new Date(p.start_at)) / 60000) - (Number(p.pause) || 0)), 0) };
+  };
   let h;
   if (!decompte) {
     // Même présentation que le tableau en ligne : groupes salle / cuisine, créneaux colorés, pauses staff, total d'heures
@@ -1389,12 +1401,18 @@ function imprimer(decompte = false) {
     // Feuille de décompte hebdomadaire à émarger (HCR)
     const analyse = analyser();
     h = `<h1>Décompte hebdomadaire de la durée du travail, semaine ${fmtWeek(S.week)}</h1>
-      <p>${esc(CONFIG.etablissement)} · À compléter avec les heures réellement effectuées et à faire signer par chaque salarié (convention collective HCR). À conserver au moins 1 an.</p>
+      <p>${esc(CONFIG.etablissement)} · Heures réelles reprises de la pointeuse (pauses déduites) ; un jour sans pointage reste à compléter à la main. À vérifier et faire signer par chaque salarié (convention collective HCR). À conserver au moins 1 an.</p>
       <table><thead><tr><th>Salarié</th>${jours.map((d, i) => `<th>${JOURS_COURTS[i]} ${fmtDay(d)}<br>prévu / réel</th>`).join('')}<th>Total prévu</th><th>Total réel</th><th class="sign">Signature</th></tr></thead><tbody>`;
     for (const e of emps) {
       h += `<tr><td>${esc(e.first_name)} ${esc(e.last_name || '')}</td>`;
-      for (const d of jours) { const m = ligne(e, d).reduce((t, s) => t + shiftMinutes(s), 0); h += `<td>${m ? fmtH(m) : '—'} / ______</td>`; }
-      h += `<td>${fmtH(analyse[e.id].total)}</td><td></td><td class="sign"></td></tr>`;
+      let totalReel = 0, complet = true;
+      for (const d of jours) {
+        const m = ligne(e, d).reduce((t, s) => t + shiftMinutes(s), 0), r = reel(e.id, d);
+        if (r && !r.encours) totalReel += r.m;
+        if ((!r && m) || r?.encours) complet = false;
+        h += `<td>${m ? fmtH(m) : '—'} / ${r ? (r.encours ? 'en cours' : fmtH(r.m)) : (m ? '______' : '—')}</td>`;
+      }
+      h += `<td>${fmtH(analyse[e.id].total)}</td><td>${totalReel || complet ? fmtH(totalReel) + (complet ? '' : ' + ____') : ''}</td><td class="sign"></td></tr>`;
     }
     h += '</tbody></table>';
   }

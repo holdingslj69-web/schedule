@@ -25,6 +25,9 @@ export const TYPES_ALERTES = [
     { id: 'titre_sejour', icone: '🪪', label: 'Titre de travail qui expire', aide: '60, 30 et 7 jours avant, puis à l\'expiration (registre du personnel).', defaut: true, admin: true },
     { id: 'fin_contrat', icone: '📄', label: 'Fin de CDD, d\'apprentissage ou de stage', aide: '15 jours avant la date de fin prévue au registre.', defaut: true, admin: true },
   ] },
+  { groupe: 'Mode d\'emploi', types: [
+    { id: 'probleme', icone: '🛟', label: 'Problème signalé dans le mode d\'emploi', aide: 'Avec la solution proposée par l\'assistant : à régler dans l\'espace gérant › Problèmes.', defaut: true },
+  ] },
 ];
 const TOUS = TYPES_ALERTES.flatMap(g => g.types);
 const icone = t => TOUS.find(x => x.id === t)?.icone || '🔔';
@@ -62,6 +65,7 @@ export function arreterAlertes() {
 
 // Vue à ouvrir : un onglet de l'espace, sinon la liste des alertes
 export function allerVers(vue) {
+  if (vue === 'probleme') { location.href = '/caisse/#problemes'; return; }   // problèmes du mode d'emploi : espace gérant
   if (vue && $(`#tabs button[data-vue="${vue}"]`)) A.aller?.(vue);
   else ouvrirAlertes();
 }
