@@ -48,7 +48,7 @@ export async function lancer(user, profil) {
     { icone: '📅', label: 'Planning de cette semaine', action: () => { S.week = mondayOf(today()); aller('planning'); } },
     { icone: '📤', label: 'Envoyer le planning à l\'équipe', action: async () => { if (S.vue !== 'planning') { aller('planning'); await new Promise(r => setTimeout(r, 400)); } envoyerPlanning(); } },
     { icone: '🖨️', label: 'Imprimer le planning (affichage)', action: async () => { if (S.vue !== 'planning') { aller('planning'); await new Promise(r => setTimeout(r, 400)); } imprimer(); } },
-    { icone: '✍️', label: 'Imprimer la feuille de décompte à signer', action: async () => { if (S.vue !== 'planning') { aller('planning'); await new Promise(r => setTimeout(r, 400)); } imprimer(true); } },
+    { icone: '✍️', label: 'Relevés d\'heures (imprimer, faire signer)', action: () => ouvrirReleves() },
     { separateur: true },
     { icone: '🔔', label: 'Alertes', action: ouvrirAlertes },
     { icone: '📨', label: 'Demandes à traiter', action: () => aller('demandes') },
@@ -1078,7 +1078,7 @@ async function vueHeures(v) {
     lignes += `<td class="total"><strong>${fmtH(totR)}</strong> réel<div class="muted">${fmtH(totP)} prévu</div></td></tr>`;
   }
   v.innerHTML = `
-    <h2>Heures</h2>
+    <div class="vue-head"><h2>Heures</h2><button class="btn" data-act="releves">✍️ Relevés d'heures à signer</button></div>
     <div class="weekbar"><button class="icon-btn" data-sem="-7">‹</button><div class="weektitle"><strong>Pointages · semaine ${fmtWeek(S.semHeures)}</strong></div><button class="icon-btn" data-sem="7">›</button></div>
     <div class="grid-wrap"><table class="grid"><thead><tr><th class="emp">Équipe</th>${jours.map((d, i) => `<th>${JOURS_COURTS[i]}<br>${fmtDay(d)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${lignes || '<tr><td class="vide">Aucun salarié.</td></tr>'}</tbody></table></div>
     ${nonPointes ? `<div class="note">⚠️ ${nonPointes} journée(s) prévue(s) sans pointage cette semaine : touche la case pour indiquer un oubli de pointage, une absence justifiée ou injustifiée.</div>` : ''}
@@ -1089,6 +1089,7 @@ async function vueHeures(v) {
       <div id="recap" class="muted">Calcul…</div>
     </div>`;
   $$('[data-sem]', v).forEach(b => b.addEventListener('click', () => { S.semHeures = addDays(S.semHeures, Number(b.dataset.sem)); rendre(); }));
+  $('[data-act=releves]', v)?.addEventListener('click', () => ouvrirReleves(S.semHeures < mondayOf(today()) ? S.semHeures : undefined));
   $$('td.pt', v).forEach(td => td.addEventListener('click', ev => {
     const c = ev.target.closest('[data-pt]');
     if (c) return ouvrirPointage(pts.find(p => p.id === c.dataset.pt));
@@ -1462,4 +1463,109 @@ async function envoyerPlanning() {
       $('#env-copier', f).addEventListener('click', async () => { try { await navigator.clipboard.writeText(texte); toast('Planning copié.'); } catch { toast('Copie impossible.'); } });
     },
   });
+}
+
+// ================================================================ RELEVÉS D'HEURES (décompte hebdomadaire signé)
+// Calculés en direct depuis la pointeuse (ils se remplissent au fil de la semaine). Chaque lundi matin, le relevé de la
+// semaine précédente part à chaque salarié pour signature électronique ; l'employeur contresigne. Rien ne s'efface.
+const fmtMin = m => `${Math.floor((m || 0) / 60)} h ${String((m || 0) % 60).padStart(2, '0')}`;
+const dateHeureFr = iso => new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const memeContenu = (a, b) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+
+function etatReleve(x) {
+  const r = x.releve;
+  const aJour = r && memeContenu(r.contenu, x.direct);
+  if (!x.compte) return { cl: 'papier', t: 'Pas de compte Schedule : signature sur papier' };
+  if (!r) return { cl: '', t: 'Pas encore envoyé' };
+  if (r.statut === 'signe') return aJour ? { cl: 'ok', t: `✓ Signé le ${dateHeureFr(r.signe_le)}` } : { cl: 'warn', t: 'Heures modifiées après signature : à renvoyer' };
+  if (r.statut === 'conteste') return { cl: 'err', t: `⚠️ Contesté le ${dateHeureFr(r.signe_le)} : « ${esc(r.commentaire)} »` };
+  if (!aJour) return { cl: 'warn', t: 'Heures mises à jour depuis l\'envoi : à renvoyer' };
+  return { cl: 'attente', t: r.envoye_le ? `Envoyé le ${dateHeureFr(r.envoye_le)} · en attente de signature` : 'Prêt, pas encore envoyé' };
+}
+
+async function ouvrirReleves(semaine) {
+  const lundi = mondayOf(today());
+  let sem = semaine || addDays(lundi, -7);
+  const semaines = Array.from({ length: 27 }, (_, i) => addDays(lundi, -7 * i));
+  let liste = [];
+  await modal({
+    titre: '✍️ Relevés d\'heures',
+    sousTitre: 'Les heures pointées de chacun, semaine par semaine. Chaque lundi matin, le relevé de la semaine passée part à chaque salarié pour qu\'il le signe sur son téléphone. Tu peux aussi l\'imprimer et le faire signer à la main.',
+    large: true,
+    corps: `<label>Semaine <select data-semaine>${semaines.map(s => `<option value="${s}" ${s === sem ? 'selected' : ''}>${s === lundi ? 'Cette semaine (en cours) · ' : ''}${fmtWeek(s)}</option>`).join('')}</select></label>
+      <div class="releves-actions"><button type="button" class="btn primary" data-r="imprimer">🖨 Imprimer la feuille</button>
+        <button type="button" class="btn" data-r="envoyer">✉️ Envoyer pour signature maintenant</button>
+        <button type="button" class="btn" data-r="contresigner">✍️ Contresigner les relevés signés</button></div>
+      <div data-releves class="releves-liste"><p class="muted">Chargement…</p></div>
+      <p class="muted small">Signature électronique simple (art. 1366 et 1367 du Code civil) : le salarié signe avec son compte personnel et son code pointeuse, le contenu est scellé (empreinte) et ne peut plus être modifié. Une heure corrigée après signature crée une nouvelle version à signer ; l'ancienne reste en archive. À garder au moins 1 an (inspection du travail).</p>`,
+    actions: [{ label: 'Fermer', value: 'cancel', submit: false }],
+    onOpen: form => {
+      const zone = $('[data-releves]', form);
+      const rendreListe = async () => {
+        zone.innerHTML = '<p class="muted">Chargement…</p>';
+        try { liste = await db.relevesSemaine(sem); } catch (e) {
+          zone.innerHTML = `<p class="erreur">${esc(/releves_semaine/.test(e.message) ? 'Mise à jour de la base à faire : exécuter supabase/v18.sql.' : e.message)}</p>`; return;
+        }
+        $('[data-r=envoyer]', form).disabled = sem >= lundi;
+        $('[data-r=envoyer]', form).title = sem >= lundi ? 'La semaine n\'est pas finie : elle partira lundi prochain' : '';
+        zone.innerHTML = liste.length ? `<table class="tab-rel releves"><thead><tr><th>Salarié</th><th>Heures pointées</th><th>Prévu</th><th>Signature</th><th>Employeur</th></tr></thead><tbody>
+          ${liste.map(x => { const e = etatReleve(x), r = x.releve;
+            return `<tr><td>${esc(x.nom)}</td><td><b>${fmtMin(x.direct?.total_reel)}</b>${x.direct?.en_cours ? ' <small>(en cours)</small>' : ''}</td><td>${fmtMin(x.direct?.total_prevu)}</td>
+              <td class="etat-releve ${e.cl}">${e.t}${x.versions > 1 ? ` <small>(version ${r.version})</small>` : ''}</td>
+              <td>${r?.contresigne_le ? `✓ ${esc(r.contresigne_nom)}<br><small>${dateHeureFr(r.contresigne_le)}</small>` : (r && ['signe', 'conteste'].includes(r.statut) ? `<button type="button" class="btn small" data-contre="${r.id}">Contresigner</button>` : '—')}</td></tr>`; }).join('')}
+          </tbody></table>` : '<p class="muted">Personne n\'a travaillé cette semaine-là.</p>';
+        $$('[data-contre]', zone).forEach(b => b.addEventListener('click', async () => {
+          try { await db.releveContresigner(b.dataset.contre); toast('Contresigné ✓'); rendreListe(); } catch (e) { form.erreur(e.message); }
+        }));
+      };
+      $('[data-semaine]', form).addEventListener('change', ev => { sem = ev.target.value; form.erreur(''); rendreListe(); });
+      $('[data-r=imprimer]', form).addEventListener('click', () => imprimerReleves(sem, liste));
+      $('[data-r=envoyer]', form).addEventListener('click', async ev => {
+        ev.target.disabled = true;
+        try { const n = await db.relevesEnvoyer(sem); toast(n ? `${n} relevé(s) envoyé(s) pour signature` : 'Rien de nouveau à envoyer'); await rendreListe(); }
+        catch (e) { form.erreur(e.message); ev.target.disabled = false; }
+      });
+      $('[data-r=contresigner]', form).addEventListener('click', async () => {
+        const a = liste.filter(x => x.releve && ['signe', 'conteste'].includes(x.releve.statut) && !x.releve.contresigne_le);
+        if (!a.length) return toast('Aucun relevé signé à contresigner.');
+        if (!await confirmer('Contresigner les relevés ?', `${a.length} relevé(s) signé(s) par les salariés. Ta signature d'employeur sera ajoutée (date et nom).`, 'Contresigner')) return;
+        try { for (const x of a) await db.releveContresigner(x.releve.id); toast('Relevés contresignés ✓'); rendreListe(); } catch (e) { form.erreur(e.message); }
+      });
+      rendreListe();
+    },
+  });
+}
+
+// Feuille imprimable : une fiche par salarié (heures de la pointeuse, signatures électroniques ou cases à signer)
+function imprimerReleves(sem, liste) {
+  if (!liste.length) return toast('Rien à imprimer pour cette semaine.');
+  const jours = weekDays(sem);
+  const bloc = x => {
+    const c = x.direct || x.releve?.contenu, r = x.releve, aJour = r && memeContenu(r.contenu, x.direct);
+    const signeSal = r && aJour && ['signe', 'conteste'].includes(r.statut)
+      ? `${r.statut === 'signe' ? 'Signé' : 'Contesté'} électroniquement le ${dateHeureFr(r.signe_le)} (compte et code personnels)${r.statut === 'conteste' ? ` : « ${esc(r.commentaire)} »` : ''}<br><small>Empreinte ${r.empreinte.slice(0, 16)}…</small>`
+      : '<span class="ligne-sign"></span>';
+    const signeEmp = r && aJour && r.contresigne_le ? `Contresigné électroniquement le ${dateHeureFr(r.contresigne_le)} par ${esc(r.contresigne_nom)}` : '<span class="ligne-sign"></span>';
+    return `<section class="rel">
+      <h2>${esc(c.salarie)}${c.poste ? ` <small>· ${esc(POSTES[c.poste] || c.poste)}</small>` : ''}</h2>
+      <table><thead><tr><th>Jour</th><th>Arrivée – départ (pointeuse)</th><th>Pause</th><th>Heures</th><th>Prévu</th><th>Absence</th></tr></thead><tbody>
+      ${c.jours.map((j, i) => `<tr><td>${JOURS_COURTS[i]} ${fmtDay(jours[i])}</td>
+        <td>${j.pointages.length ? j.pointages.map(p => `${p.debut} – ${p.fin || 'en cours'}${p.corrige ? ' ✎' : ''}`).join('<br>') : (j.prevu && !j.absence ? '______' : '—')}</td>
+        <td>${j.pointages.reduce((t, p) => t + (p.pause || 0), 0) ? fmtMin(j.pointages.reduce((t, p) => t + (p.pause || 0), 0)) : ''}</td>
+        <td><b>${j.reel ? fmtMin(j.reel) : (j.pointages.length || !j.prevu ? '—' : '______')}</b></td><td>${j.prevu ? fmtMin(j.prevu) : '—'}</td><td>${esc(j.absence || '')}</td></tr>`).join('')}
+      <tr class="tot"><td>Total</td><td></td><td></td><td><b>${fmtMin(c.total_reel)}</b>${c.en_cours ? ' (en cours)' : ''}</td><td>${fmtMin(c.total_prevu)}</td><td></td></tr></tbody></table>
+      <div class="signes"><div><b>Signature du salarié</b><br>${signeSal}</div><div><b>Signature de l'employeur</b><br>${signeEmp}</div></div>
+    </section>`;
+  };
+  $('#print').innerHTML = `<style>
+      #print .rel { break-inside: avoid; page-break-inside: avoid; margin: 0 0 7mm; }
+      #print h1 { font-size: 15pt; margin: 0 0 2mm; } #print h2 { font-size: 12pt; margin: 4mm 0 1.5mm; }
+      #print table { width: 100%; border-collapse: collapse; font-size: 9.5pt; } #print th, #print td { border: 1px solid #999; padding: 1.2mm 2mm; text-align: left; vertical-align: top; }
+      #print tr.tot td { background: #f1f1f1; } #print .signes { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; margin-top: 2mm; font-size: 9pt; }
+      #print .ligne-sign { display: block; height: 12mm; border-bottom: 1px solid #333; }
+    </style>
+    <h1>Décompte hebdomadaire de la durée du travail · semaine ${fmtWeek(sem)}</h1>
+    <p>${esc(CONFIG.etablissement)} · Heures réellement effectuées, reprises de la pointeuse (pauses déduites ; ✎ = pointage corrigé par un responsable). Émargé par le salarié et l'employeur (convention HCR), tenu à la disposition de l'inspection du travail, à conserver au moins 1 an.</p>
+    ${liste.map(bloc).join('')}`;
+  window.print();
 }

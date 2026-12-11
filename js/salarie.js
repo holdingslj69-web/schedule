@@ -6,6 +6,7 @@ import { $, $$, esc, toast, modal, confirmer, POSTES, TYPES_DEMANDE, STATUTS, EV
 import { joursFeries } from './compteurs.js';
 import { textePauses } from './pauses.js';
 import { vueCoffreSalarie } from './coffre.js';
+import { etatPush, activerPush } from './alertes.js';
 import { JOURS, addDays, mondayOf, today, weekDays, fmtDay, fmtDayLong, fmtWeek, fmtH, fmtHeure, shiftMinutes, shiftSpan, fromISO } from './dates.js';
 
 const S = { moi: null, week: mondayOf(today()), equipe: false, vue: 'planning', affichage: lireAffichage() };
@@ -20,6 +21,7 @@ export function lancer(employe, niveau = 'employe') {
   const aller = onglets([
     { id: 'planning', icone: '📅', label: 'Planning' },
     { id: 'demandes', icone: '📨', label: 'Demandes' },
+    { id: 'releves', icone: '✍️', label: 'Relevés' },
     { id: 'paie', icone: '🔒', label: 'Fiches de paie' },
     { id: 'compte', icone: '👤', label: 'Compte' },
   ], vue => { S.vue = vue; rendre(); });
@@ -28,6 +30,7 @@ export function lancer(employe, niveau = 'employe') {
     { icone: '👥', label: 'Planning de l\'équipe', action: () => { S.equipe = true; aller('planning'); } },
     { icone: '🌴', label: 'Demander un congé ou une absence', action: () => { aller('demandes'); setTimeout(nouvelleDemande, 300); } },
     { icone: '📨', label: 'Mes demandes', action: () => aller('demandes') },
+    { icone: '✍️', label: 'Mes relevés d\'heures à signer', action: () => aller('releves') },
     { icone: '🔒', label: 'Mes fiches de paie', action: () => aller('paie') },
     { icone: '🔢', label: 'Mon code pointeuse', action: () => { aller('compte'); setTimeout(definirPin, 300); } },
     { separateur: true },
@@ -36,6 +39,11 @@ export function lancer(employe, niveau = 'employe') {
     { icone: '📲', label: 'Installer l\'appli sur mon téléphone', action: aideInstallation },
     { icone: '🚪', label: 'Se déconnecter', action: deconnexion, danger: true },
   ]);
+  compterReleves();
+  // Ouverture depuis la notification du lundi (lien direct) ou quand l'appli est déjà ouverte
+  const vueInit = sessionStorage.getItem('schedule-vue-init');
+  if (vueInit === 'releves') { sessionStorage.removeItem('schedule-vue-init'); setTimeout(() => aller('releves'), 200); }
+  navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'alerte' && e.data.vue === 'releves') aller('releves'); });
 }
 
 async function rendre() {
@@ -43,6 +51,7 @@ async function rendre() {
   try {
     if (S.vue === 'planning') await vuePlanning(v);
     if (S.vue === 'demandes') await vueDemandes(v);
+    if (S.vue === 'releves') await vueReleves(v);
     if (S.vue === 'compte') await vueCompte(v);
     if (S.vue === 'paie') await vueCoffreSalarie(v, S.moi.prenom);
   } catch (e) { v.innerHTML = `<p class="erreur">${esc(e.message)}</p>`; }
@@ -358,4 +367,81 @@ async function definirPin() {
   if (action !== 'ok') return;
   try { await db.definirCodePointeuse(form.p1.value); S.moi.code_pointeuse = true; toast('Code pointeuse enregistré.'); rendre(); }
   catch (e) { toast(e.message); }
+}
+
+// ================================================================ MES RELEVÉS D'HEURES (signature électronique)
+const fmtMinS = m => `${Math.floor((m || 0) / 60)} h ${String((m || 0) % 60).padStart(2, '0')}`;
+const STATUT_REL = { a_signer: ['À signer', 'attente'], signe: ['Signé ✓', 'ok'], conteste: ['Contesté', 'err'], remplace: ['Remplacé', ''] };
+async function compterReleves() {
+  try { const l = await db.mesReleves(); badge('releves', l.filter(r => r.statut === 'a_signer').length); } catch { /* base pas encore à jour */ }
+}
+async function vueReleves(v) {
+  let liste;
+  try { liste = await db.mesReleves(); } catch (e) {
+    v.innerHTML = `<h2>Mes relevés d'heures</h2><p class="muted">${esc(/mes_releves/.test(e.message) ? 'Bientôt disponible.' : e.message)}</p>`; return;
+  }
+  db.marquerRelevesLus().catch(() => {});
+  badge('releves', liste.filter(r => r.statut === 'a_signer').length);
+  const push = await etatPush().catch(() => 'non');
+  const actuels = liste.filter(r => r.statut !== 'remplace');
+  v.innerHTML = `<h2>Mes relevés d'heures</h2>
+    <p class="muted small">Chaque lundi, le relevé de tes heures de la semaine passée (pris sur la pointeuse) arrive ici. Vérifie-le et signe-le : c'est obligatoire chaque semaine (convention HCR).</p>
+    ${push !== 'actif' ? `<div class="card note-push"><b>🔔 Être prévenu chaque lundi</b>
+      <p class="small">${push === 'ios' ? 'Sur iPhone : installe d\'abord Schedule sur l\'écran d\'accueil (Safari › Partager › « Sur l\'écran d\'accueil »), ouvre-la depuis son icône, puis reviens ici.' : push === 'refuse' ? 'Les notifications sont bloquées : autorise-les dans les réglages du téléphone (Notifications › Schedule).' : 'Active les notifications sur ce téléphone : tu recevras un lien direct pour signer.'}</p>
+      ${['inactif', 'non'].includes(push) && push !== 'non' ? '<button class="btn primary" data-act="push">Activer les notifications</button>' : ''}</div>` : ''}
+    ${actuels.length ? `<div class="liste-releves">${actuels.map(r => `<button class="card releve-l ${r.statut}" data-rel="${r.id}">
+        <span><b>Semaine ${fmtWeek(r.semaine)}</b><small>${fmtMinS(r.contenu.total_reel)} pointées${r.version > 1 ? ` · version ${r.version}` : ''}</small></span>
+        <span class="statut-rel ${STATUT_REL[r.statut][1]}">${STATUT_REL[r.statut][0]}</span></button>`).join('')}</div>`
+      : '<p class="muted">Aucun relevé pour l\'instant : le premier arrivera le lundi qui suit ta première semaine pointée.</p>'}`;
+  $('[data-act=push]', v)?.addEventListener('click', async ev => {
+    ev.target.disabled = true;
+    try { await activerPush(); toast('Notifications activées ✓'); rendre(); } catch (e) { toast(e.message); ev.target.disabled = false; }
+  });
+  $$('[data-rel]', v).forEach(b => b.addEventListener('click', () => ouvrirReleveSalarie(liste.find(r => r.id === b.dataset.rel), liste)));
+  const aOuvrir = sessionStorage.getItem('schedule-releve');
+  if (aOuvrir) { sessionStorage.removeItem('schedule-releve'); const r = liste.find(x => x.id === aOuvrir); if (r) ouvrirReleveSalarie(r, liste); }
+}
+
+async function ouvrirReleveSalarie(r, liste) {
+  const c = r.contenu, jours = weekDays(r.semaine);
+  const anciennes = liste.filter(x => x.semaine === r.semaine && x.statut === 'remplace');
+  const signable = r.statut === 'a_signer';
+  await modal({
+    titre: `Relevé · semaine ${fmtWeek(r.semaine)}`, large: true,
+    corps: `<table class="tab-rel releve-sal"><thead><tr><th>Jour</th><th>Pointages</th><th>Heures</th></tr></thead><tbody>
+      ${c.jours.map((j, i) => `<tr><td>${JOURS[i].slice(0, 3)} ${fmtDay(jours[i])}</td>
+        <td>${j.pointages.map(p => `${p.debut} – ${p.fin || 'en cours'}${p.pause ? `<br><small>pause ${p.pause} min</small>` : ''}${p.corrige ? ' ✎' : ''}`).join('<br>') || esc(j.absence || '—')}${j.pointages.length && j.absence ? `<br><small>${esc(j.absence)}</small>` : ''}</td>
+        <td><b>${j.reel ? fmtMinS(j.reel) : '—'}</b></td></tr>`).join('')}
+      <tr class="tot"><td>Total</td><td></td><td><b>${fmtMinS(c.total_reel)}</b></td></tr></tbody></table>
+      <p class="small muted">Prévu au planning : ${fmtMinS(c.total_prevu)}. ✎ = pointage corrigé par un responsable.</p>
+      ${signable ? `<div class="signature-bloc">
+        <label class="check"><input type="checkbox" name="certifie"> Je certifie que ce relevé correspond aux heures que j'ai réellement effectuées.</label>
+        <label>Ton code pointeuse (pour signer)<input type="password" name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></label>
+        <div class="row-btns"><button type="button" class="btn primary" data-signer>✍️ Signer</button><button type="button" class="btn" data-pas-accord>Je ne suis pas d'accord</button></div>
+        <div data-contest hidden><label>Qu'est-ce qui ne va pas ?<textarea name="commentaire" rows="3" maxlength="1000" placeholder="Ex. : mardi je suis parti à 23 h 30, pas à 23 h"></textarea></label>
+          <button type="button" class="btn danger" data-contester>Envoyer ma contestation</button></div>
+        <p class="small muted">Ta signature électronique a la même valeur qu'une signature sur papier (articles 1366 et 1367 du Code civil) : ton compte personnel et ton code pointeuse t'identifient, et le relevé est scellé, il ne peut plus être modifié. Ne signe que si les heures sont exactes ; sinon, dis ce qui ne va pas : ton responsable est prévenu.</p>
+      </div>` : `<p class="${r.statut === 'signe' ? 'ok-rel' : 'err-rel'}">${r.statut === 'signe' ? '✓ Signé' : r.statut === 'conteste' ? '⚠️ Contesté' : 'Remplacé par une version plus récente'}${r.signe_le ? ` le ${new Date(r.signe_le).toLocaleString('fr-FR')}` : ''}${r.commentaire ? ` : « ${esc(r.commentaire)} »` : ''}${r.contresigne_le ? `<br>Contresigné par ${esc(r.contresigne_nom)} le ${new Date(r.contresigne_le).toLocaleString('fr-FR')}` : ''}</p>`}
+      ${anciennes.length ? `<p class="small muted">${anciennes.length} ancienne(s) version(s) gardée(s) (heures corrigées après signature).</p>` : ''}`,
+    actions: [{ label: 'Fermer', value: 'cancel', submit: false }],
+    onOpen: (form, d) => {
+      if (!signable) return;
+      const appareil = `${/iPhone|iPad/.test(navigator.userAgent) ? 'iPhone/iPad' : /Android/.test(navigator.userAgent) ? 'Android' : 'Ordinateur'} · ${new Date().toLocaleString('fr-FR')}`;
+      const envoyer = async (accord, bouton) => {
+        form.erreur('');
+        if (!/^\d{4}$/.test(form.pin.value)) return form.erreur('Tape ton code pointeuse (4 chiffres).');
+        if (accord && !form.certifie.checked) return form.erreur('Coche la case « Je certifie… » pour signer.');
+        if (!accord && form.commentaire.value.trim().length < 3) return form.erreur('Explique ce qui ne va pas.');
+        bouton.disabled = true;
+        try {
+          await db.releveSigner(r.id, accord, r.empreinte, form.pin.value, accord ? '' : form.commentaire.value.trim(), appareil);
+          toast(accord ? 'Relevé signé ✓' : 'Contestation envoyée à ton responsable');
+          d.close(); d.remove(); rendre();
+        } catch (e) { form.erreur(e.message); bouton.disabled = false; if (/mis à jour|a changé/.test(e.message)) setTimeout(() => { d.close(); d.remove(); rendre(); }, 2500); }
+      };
+      $('[data-signer]', form).addEventListener('click', ev => envoyer(true, ev.target));
+      $('[data-pas-accord]', form).addEventListener('click', () => { $('[data-contest]', form).hidden = false; form.commentaire.focus(); });
+      $('[data-contester]', form).addEventListener('click', ev => envoyer(false, ev.target));
+    },
+  });
 }

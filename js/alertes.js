@@ -25,6 +25,9 @@ export const TYPES_ALERTES = [
     { id: 'titre_sejour', icone: '🪪', label: 'Titre de travail qui expire', aide: '60, 30 et 7 jours avant, puis à l\'expiration (registre du personnel).', defaut: true, admin: true },
     { id: 'fin_contrat', icone: '📄', label: 'Fin de CDD, d\'apprentissage ou de stage', aide: '15 jours avant la date de fin prévue au registre.', defaut: true, admin: true },
   ] },
+  { groupe: 'Relevés d\'heures', types: [
+    { id: 'releve_conteste', icone: '⚠️', label: 'Relevé d\'heures contesté par un salarié', aide: 'Le salarié n\'est pas d\'accord avec ses heures de la semaine : son explication est dans l\'alerte.', defaut: true },
+  ] },
   { groupe: 'Mode d\'emploi', types: [
     { id: 'probleme', icone: '🛟', label: 'Problème signalé dans le mode d\'emploi', aide: 'Avec la solution proposée par l\'assistant : à régler dans l\'espace gérant › Problèmes.', defaut: true },
   ] },
@@ -66,6 +69,11 @@ export function arreterAlertes() {
 // Vue à ouvrir : un onglet de l'espace, sinon la liste des alertes
 export function allerVers(vue) {
   if (vue === 'probleme') { location.href = '/caisse/#problemes'; return; }   // problèmes du mode d'emploi : espace gérant
+  if (vue === 'releves') {   // mon propre relevé à signer : dans mon espace salarié
+    sessionStorage.setItem('schedule-vue-init', 'releves');
+    import('./app.js').then(m => m.ouvrirEspace('perso'));
+    return;
+  }
   if (vue && $(`#tabs button[data-vue="${vue}"]`)) A.aller?.(vue);
   else ouvrirAlertes();
 }
@@ -108,7 +116,8 @@ export async function ouvrirAlertes() {
         const ouvrir = () => {
           const a = liste[Number(li.dataset.i)];
           d.querySelector('button[value=ok]').click();
-          if (a.vue && $(`#tabs button[data-vue="${a.vue}"]`)) setTimeout(() => A.aller?.(a.vue), 50);
+          if (['probleme', 'releves'].includes(a.vue)) setTimeout(() => allerVers(a.vue), 50);
+          else if (a.vue && $(`#tabs button[data-vue="${a.vue}"]`)) setTimeout(() => A.aller?.(a.vue), 50);
         };
         li.addEventListener('click', ouvrir);
         li.addEventListener('keydown', ev => { if (ev.key === 'Enter') ouvrir(); });
@@ -154,13 +163,13 @@ async function abonnementActuel() {
   return reg ? reg.pushManager.getSubscription() : null;
 }
 
-async function etatPush() {
+export async function etatPush() {
   if (!pushPossible()) return estIos() && !estInstallee() ? 'ios' : 'non';
   if (Notification.permission === 'denied') return 'refuse';
   return Notification.permission === 'granted' && await abonnementActuel() ? 'actif' : 'inactif';
 }
 
-async function activerPush() {
+export async function activerPush() {
   if (!pushPossible()) throw new Error(estIos() ? 'Sur iPhone, installe d\'abord Schedule sur l\'écran d\'accueil (Safari → Partager → « Sur l\'écran d\'accueil »), puis ouvre-la depuis son icône.' : 'Ce navigateur ne gère pas les notifications : utilise Chrome, Safari ou Edge.');
   // La demande d'autorisation doit partir directement du geste (iPhone)
   const perm = await Notification.requestPermission();

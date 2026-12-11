@@ -193,7 +193,21 @@ export const db = {
     const { data: { session } } = await sb.auth.getSession();
     check(await sb.from('alertes_prefs').upsert({ user_id: session.user.id, prefs, updated_at: new Date().toISOString() }));
   },
-  async clePush() { return (await fonctionServeur('notifier', { action: 'cle' })).cle; },
+  // Clé publique des notifications : lue dans la base (v18), sinon par la fonction serveur
+  async clePush() {
+    const { data, error } = await sb.rpc('push_cle');
+    if (!error && data) return data;
+    return (await fonctionServeur('notifier', { action: 'cle' })).cle;
+  },
+  // ---- Relevés d'heures signés (v18)
+  async relevesSemaine(semaine) { return check(await sb.rpc('releves_semaine', { p_semaine: semaine })) || []; },
+  async relevesEnvoyer(semaine) { return check(await sb.rpc('releves_envoyer', { p_semaine: semaine })); },
+  async releveContresigner(id) { check(await sb.rpc('releve_contresigner', { p_id: id })); },
+  async mesReleves() { return check(await sb.rpc('mes_releves')) || []; },
+  async releveSigner(id, accord, empreinte, pin, commentaire, appareil) {
+    return check(await sb.rpc('releve_signer', { p_id: id, p_accord: accord, p_empreinte: empreinte, p_pin: pin, p_commentaire: commentaire || '', p_appareil: appareil || '' }));
+  },
+  async marquerRelevesLus() { await sb.from('alertes_equipe').update({ lu_le: new Date().toISOString() }).eq('type', 'releve').is('lu_le', null); },
   async abonnerPush(abo, appareil) {
     const j = abo.toJSON();
     check(await sb.rpc('push_abonner', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_appareil: appareil || '' }));

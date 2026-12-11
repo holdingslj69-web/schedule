@@ -13,6 +13,7 @@ Toujours **répondre en français**, simplement. Yannis n'est pas développeur :
 - **GitHub Pages** en secours : https://holdingslj69-web.github.io/schedule/
 - **Base** : Supabase projet `schedule` (hgxpvmviywaudtrhosdl), partagé avec la caisse et Brigade. Scripts SQL dans `supabase/`.
 - Pointeuse : `pointeuse.html`, uniquement sur la tablette fixe du Bistrot.
+- Relevés d'heures signés (v18) : table `releves` (scellée, jamais supprimée), signature salarié (compte + code pointeuse) et contresignature employeur, envoi automatique le lundi 8 h (pg_cron `schedule-releves`). Ne jamais permettre de modifier un relevé signé.
 
 ## Organisation du code
 - Vanilla JS (modules ES), sans étape de construction : `js/app.js`, `js/gerant.js`, `js/salarie.js`, `js/pointeuse.js`…
