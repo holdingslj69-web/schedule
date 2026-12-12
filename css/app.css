@@ -533,3 +533,8 @@ table.detail-salaire tr.total td { font-weight: 700; border-top: 2px solid rgba(
   #print .doc-contrat table.detail-salaire td:first-child, #print .doc-contrat table.detail-salaire th:first-child { text-align: left; }
   #print .doc-contrat table.detail-salaire tr.total td { font-weight: 700; }
 }
+
+/* Mutuelle d'entreprise (Réglages) */
+.mut-salarie { border: 1px solid var(--bord, #ddd); border-radius: 10px; padding: .55rem .7rem; margin-bottom: .5rem; }
+.mut-tete { margin-bottom: .3rem; }
+.mut-info:empty { display: none; }

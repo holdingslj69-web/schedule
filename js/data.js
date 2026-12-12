@@ -105,6 +105,19 @@ export const db = {
   },
   async feriesPublies(annee) { return check(await sb.rpc('feries_publies', { p_annee: annee })); },
 
+  // ---- Mutuelle d'entreprise (administrateurs). Avant le script v20 : rien (l'appli continue sans).
+  async mutuelle() { const r = await sb.from('mutuelle').select('*').maybeSingle(); return r.error ? null : (r.data || {}); },
+  async saveMutuelle(x) {
+    const { owner_id, updated_at, ...champs } = x;
+    return check(await sb.from('mutuelle').upsert({ ...champs, ...(owner_id ? { owner_id } : {}), updated_at: new Date().toISOString() }).select().single());
+  },
+  async mutuelleSalaries() { const r = await sb.from('mutuelle_salaries').select('*'); return r.error ? [] : r.data; },
+  async saveMutuelleSalarie(x) {
+    const { owner_id, updated_at, ...champs } = x;
+    return check(await sb.from('mutuelle_salaries').upsert({ ...champs, updated_at: new Date().toISOString() }).select().single());
+  },
+  async relevesMois(from, to) { const r = await sb.from('releves').select('employee_id,semaine,statut').gte('semaine', from).lte('semaine', to).neq('statut', 'remplace'); return r.error ? [] : r.data; },
+
   // ---- Registre unique du personnel et DPAE (administrateurs)
   async employeur() { return check(await sb.from('employeur').select('*').maybeSingle()) || {}; },
   async saveEmployeur(x) {

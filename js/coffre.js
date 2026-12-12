@@ -145,13 +145,18 @@ export async function assistantTese(l, mois, valeurRepas) {
   const nb = x => x ? String(x) : '';
   const mensuel = !extra && Number(e.weekly_hours) ? h(Math.round(Number(e.weekly_hours) * 52 / 12 * 60)) : '';
   const repas = l.repas?.repas || 0;
+  const eu = x => x ? `${Number(x).toFixed(2).replace('.', ',')} €` : '';
   const groupes = [
     ['Salarié', [['Nom', `${e.last_name || ''} ${e.first_name}`.trim()], ['Période', moisFr(mois)], ['Contrat', { CDI: 'CDI', CDD: 'CDD', extra: 'Extra (CDD d\'usage)', apprenti: 'Apprentissage' }[e.contract] || e.contract],
-      ...(extra ? [] : [['Heures mensuelles du contrat', mensuel], ['Salaire de base brut', Number(e.salaire_brut) ? `${Number(e.salaire_brut).toFixed(2).replace('.', ',')} €` : '']])]],
+      ...(extra ? [] : [['Heures mensuelles du contrat', mensuel], ['Salaire mensuel brut du contrat', Number(e.salaire_brut) ? `${Number(e.salaire_brut).toFixed(2).replace('.', ',')} €` : '']])]],
     ['Heures', [[extra ? 'Heures travaillées' : 'Heures réellement travaillées', h(l.reel || l.prevu)], ...(extra && Number(e.taux_horaire) ? [['Taux horaire brut', `${Number(e.taux_horaire).toFixed(2).replace('.', ',')} €`]] : []),
-      ['Heures sup majorées à 10 %', h(l.h10)], ['Heures sup majorées à 20 %', h(l.h20)], ['Heures sup majorées à 50 %', h(l.h50)], ['Heures complémentaires', h(l.compl)]]],
+      ...(!extra && Number(e.weekly_hours) > 35 ? [['Heures sup prévues au contrat (déjà dans le salaire de base)', h(Math.round((Number(e.weekly_hours) - 35) * 52 / 12 * 60))]] : []),
+      ['Heures sup en plus, majorées à 10 %', h(l.h10)], ['Heures sup en plus, majorées à 20 %', h(l.h20)], ['Heures sup en plus, majorées à 50 %', h(l.h50)], ['Heures complémentaires', h(l.compl)]]],
     ['Absences du mois', [['Congés payés (jours)', nb(l.cp)], ['Maladie / accident du travail (jours)', nb(l.maladie)], ['Congé sans solde (jours)', nb(l.sansSolde)], ['Absences injustifiées (jours)', nb(l.injust)], ['Autres absences (jours)', nb(l.autres)]]],
-    ['Avantage nourriture', [['Repas fournis', nb(repas)], ['Valeur d\'un repas', `${Number(valeurRepas).toFixed(2).replace('.', ',')} €`], ['Total avantage en nature', repas ? `${(repas * valeurRepas).toFixed(2).replace('.', ',')} €` : '']]],
+    ['Avantage nourriture', [['Repas fournis', nb(repas)], ['Valeur d\'un repas', `${Number(valeurRepas).toFixed(2).replace('.', ',')} €`], ['Total avantage en nature', l.repas?.valeurRepas ? `${l.repas.valeurRepas.toFixed(2).replace('.', ',')} €` : '']]],
+    ['Retenue pour absence (estimation)', [['Jours non payés (sans solde, injustifiés)', nb(l.joursNonPayes)], ['Retenue estimée', eu(l.retenue)]]],
+    ['Mutuelle', [['Part salarié', eu(l.mut?.salarie)], ['Part employeur', eu(l.mut?.employeur)], ['Versement santé (contrat court)', eu(l.mut?.versement)]]],
+    ['Estimation (à comparer à la fiche du TESE)', [['Salaire brut du mois', eu(l.paie?.brut)], ['Net avant impôt', eu(l.paie?.net)], ['Relevés d\'heures signés', l.releves ? `${l.releves.signes} semaine(s) sur ${l.releves.total}` : '']]],
   ];
   const { action } = await modal({
     titre: `Saisie TESE · ${e.first_name} · ${moisFr(mois)}`,

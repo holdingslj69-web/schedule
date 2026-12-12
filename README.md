@@ -15,7 +15,7 @@ Le gérant crée un identifiant pour chaque salarié et génère un code (valabl
 
 ## Hébergement (gratuit)
 - Fichiers : GitHub Pages.
-- Données : Supabase (offre gratuite, région Paris). `supabase/schema.sql` puis `supabase/v2.sql` à `v19.sql`, dans l'ordre.
+- Données : Supabase (offre gratuite, région Paris). `supabase/schema.sql` puis `supabase/v2.sql` à `v20.sql`, dans l'ordre.
 - Fonction serveur `supabase/functions/compte-salarie` (activation des comptes) : à déployer avec « Verify JWT » désactivé.
 - Fonction serveur `supabase/functions/notifier` (envoi des notifications) : à déployer avec « Verify JWT » désactivé. Les clés de notification se créent toutes seules au premier appel.
 - Paramètres : `js/config.js`.
@@ -29,6 +29,11 @@ L'offre gratuite de Supabase met le projet en pause après 7 jours sans utilisat
 - **Gérant propriétaire** : tout.
 
 Depuis v16, les nouvelles fonctions SQL ne sont plus exécutables par défaut : chaque fonction doit donner ses droits (`grant execute … to authenticated`).
+
+## Mutuelle et préparation de la paie (v20)
+- **Réglages › 🩺 Mutuelle d'entreprise** (`js/mutuelle.js`, tables `mutuelle` et `mutuelle_salaries`, administrateurs) : organisme, cotisation (€ ou % du PMSS), part employeur (50 % minimum, L911-7), option famille ; situation de chaque salarié (affilié seul / famille, dispensé avec motif légal, demande écrite et justificatif, versement santé pour un contrat court) ; points à régler signalés.
+- **Heures › Récap du mois** : repas comptés automatiquement depuis les heures pointées (celles des relevés signés) et valorisés (avantage en nature HCR), retenue estimée des absences sans solde ou injustifiées, part salariale de mutuelle, brut et net estimés, relevés signés de la semaine. Colonnes HS : seulement les heures en plus du contrat. Repris dans l'assistant TESE et le CSV.
+- **Fiche salarié** : net estimé avant impôt sous le brut, avec la mutuelle réelle (`js/salaire.js`, `paieMois`).
 
 ## Période d'essai, contrats et courriers (v19)
 - **Alerte `periode_essai`** (administrateurs, tâche `schedule-essais` toutes les heures à partir de 9 h) : 1 semaine avant la fin de l'essai (renouvellement à faire signer ou lettre de fin), et 1 semaine avant le dernier jour pour prévenir quand le délai de prévenance est de 2 semaines ou 1 mois (L1221-25). Rappel aussi dans Registre › « À compléter ».

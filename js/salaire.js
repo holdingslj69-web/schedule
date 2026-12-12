@@ -49,24 +49,72 @@ export function contingent(heures, effectif = 20) {
 
 // Estimation du net avant impôt (salarié non cadre, 2026) : cotisations salariales d'environ 22 % du brut
 // (vieillesse 7,30 %, retraite complémentaire 4,01 %, CSG-CRDS 9,58 %, mutuelle et prévoyance ≈ 1 %).
-// Sur les heures supplémentaires, réduction de cotisations salariales de 11,31 % (art. L241-17 CSS) : ≈ 10,7 %.
-// Indicatif : hors avantage en nature repas, part réelle de mutuelle et prévoyance, absences.
+// Quand la mutuelle est renseignée : 21,5 % (prévoyance comprise) + part salariale réelle de la mutuelle
+// + CSG-CRDS (9,7 %) sur la part payée par l'employeur.
+// Sur les heures supplémentaires et complémentaires, réduction de cotisations salariales de 11,31 % (art. L241-17 CSS).
+// Avantage en nature repas : ajouté au brut (cotisations), puis retiré du net (le repas a été fourni).
+// Indicatif : la paie réelle (maintien de salaire en maladie, primes, plafonds) peut différer.
 export const TAUX_SALARIAL = 0.22;
-export const TAUX_SALARIAL_HS = 0.22 - 0.1131;
-export function netEstime(d) {
-  const r = l => l.coef > 1 ? TAUX_SALARIAL_HS : TAUX_SALARIAL;
-  return r2(d.lignes.reduce((s, l) => s + l.montant * (1 - r(l)), 0));
+export const TAUX_SALARIAL_HORS_MUTUELLE = 0.215;
+export const REDUCTION_HS = 0.1131;
+export const TAUX_CSG_CRDS = 0.097;
+export const TAUX_SALARIAL_HS = TAUX_SALARIAL - REDUCTION_HS;
+
+// Paie d'un mois : brut, cotisations salariales estimées, net avant impôt
+// fixe : salaire mensuel du contrat ; hsFixe : sa part d'heures sup structurelles ; hsVariable : heures sup / compl. majorées du mois ;
+// variable : autre paie à l'heure (extras) ; an : avantage repas ; retenue : absences non payées ; mut : cotisationMutuelle()
+export function paieMois({ fixe = 0, hsFixe = 0, hsVariable = 0, variable = 0, an = 0, retenue = 0, mut = null }) {
+  const brut = r2(Math.max(0, fixe - retenue) + hsVariable + variable + an + (mut?.versement || 0));
+  const partHS = Math.min(brut, hsFixe + hsVariable);
+  const taux = mut?.renseignee ? TAUX_SALARIAL_HORS_MUTUELLE : TAUX_SALARIAL;
+  const cot = r2((brut - partHS - (mut?.versement || 0)) * taux + partHS * (taux - REDUCTION_HS)
+    + (mut?.renseignee ? mut.salarie + (mut.employeur + (mut.versement || 0)) * TAUX_CSG_CRDS : 0));
+  return { brut, cotisations: cot, net: r2(brut - cot - an) };
+}
+// Net du salaire mensuel du contrat (fiche salarié)
+export function netEstime(d, mut = null) {
+  const hsFixe = d.lignes.filter(l => l.coef > 1).reduce((s, l) => s + l.montant, 0);
+  return paieMois({ fixe: d.total, hsFixe, mut }).net;
+}
+
+// ---------------------------------------------------------------- Mutuelle d'entreprise
+export const STATUTS_MUTUELLE = { a_definir: 'À définir', isole: 'Affilié (seul)', famille: 'Affilié (famille)', dispense: 'Dispensé', versement_sante: 'Versement santé (contrat court)' };
+export const MOTIFS_DISPENSE = {
+  cdd_court: 'CDD ou mission de moins de 3 mois, déjà couvert par une mutuelle responsable',
+  cdd_long_individuel: 'CDD d\'au moins 12 mois, couvert par une mutuelle individuelle',
+  temps_partiel_10: 'Temps partiel ou apprenti : sa part dépasserait 10 % de son salaire brut',
+  c2s: 'Bénéficiaire de la Complémentaire santé solidaire (C2S)',
+  contrat_individuel: 'Déjà couvert par une mutuelle individuelle à l\'embauche (jusqu\'à son échéance)',
+  ayant_droit: 'Couvert par la mutuelle obligatoire de son conjoint ou d\'un parent',
+  autre_employeur: 'Couvert par la mutuelle obligatoire d\'un autre employeur',
+  presence_avant_mise_en_place: 'Déjà salarié quand la mutuelle a été mise en place par décision de l\'employeur',
+};
+// Justificatif à redemander chaque année (couverture par ailleurs)
+export const JUSTIF_ANNUEL = ['ayant_droit', 'autre_employeur', 'cdd_long_individuel', 'c2s'];
+export const mutuelleRenseignee = m => !!(m && Number(m.cotisation_isole) > 0);
+
+// Cotisation mensuelle d'un salarié : totale, part salariale, part employeur (et versement santé pour un contrat court)
+export function cotisationMutuelle(m, ms) {
+  const vide = { total: 0, salarie: 0, employeur: 0, versement: 0, renseignee: mutuelleRenseignee(m), statut: ms?.statut || 'a_definir' };
+  if (!mutuelleRenseignee(m)) return vide;
+  const montant = x => m.mode === 'pmss' ? r2(Number(x) / 100 * Number(m.pmss)) : r2(Number(x));
+  const isole = montant(m.cotisation_isole), part = Number(m.part_employeur) / 100;
+  if (ms?.statut === 'versement_sante') return { ...vide, versement: r2(isole * part * 1.25) };   // D911-8 : 125 % pour un CDD
+  if (!['isole', 'famille'].includes(ms?.statut)) return vide;
+  const total = ms.statut === 'famille' ? Math.max(isole, montant(m.cotisation_famille)) : isole;
+  const employeur = r2(isole * part + (ms.statut === 'famille' && m.employeur_famille ? (total - isole) * part : 0));
+  return { ...vide, total, employeur, salarie: r2(total - employeur) };
 }
 
 export const euros = x => `${Number(x).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 export const heuresTxt = x => `${Number(x).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} h`;
 
 // Tableau du détail (fiche salarié et contrat)
-export function tableauSalaire(d, taux, esc = s => s, { net = false } = {}) {
+export function tableauSalaire(d, taux, esc = s => s, { net = false, mut = null } = {}) {
   if (!d.lignes.length) return '';
   return `<table class="detail-salaire"><thead><tr><th>Élément</th><th>Heures / mois</th><th>Taux</th><th>Montant brut</th></tr></thead><tbody>
     ${d.lignes.map(l => `<tr><td>${esc(l.label)}</td><td>${heuresTxt(l.heures)}</td><td>${euros(taux * l.coef)}</td><td>${euros(l.montant)}</td></tr>`).join('')}
     <tr class="total"><td>Salaire mensuel brut</td><td>${heuresTxt(d.heuresMois)}</td><td></td><td>${euros(d.total)}</td></tr>
-    ${net ? `<tr class="net"><td>Net estimé avant impôt <small>(environ)</small></td><td></td><td></td><td>≈ ${euros(netEstime(d))}</td></tr>` : ''}</tbody></table>
-    ${net ? `<p class="muted small">Estimation : environ 22 % de cotisations salariales, 10,7 % seulement sur les heures supplémentaires (réduction de cotisations). Le net exact dépend de la mutuelle, de la prévoyance, des repas et des absences : seul le bulletin de paie fait foi. Le contrat, lui, n'indique que le brut.</p>` : ''}`;
+    ${net ? `<tr class="net"><td>Net estimé avant impôt <small>(environ)</small></td><td></td><td></td><td>≈ ${euros(netEstime(d, mut))}</td></tr>` : ''}</tbody></table>
+    ${net ? `<p class="muted small">Estimation : environ ${mut?.renseignee ? `21,5 % de cotisations salariales et ${euros(mut.salarie)} de mutuelle` : '22 % de cotisations salariales'}, moins sur les heures supplémentaires (réduction de cotisations). Le net exact dépend aussi de la prévoyance, des repas et des absences du mois : seul le bulletin de paie fait foi. Le contrat, lui, n'indique que le brut.</p>` : ''}`;
 }
