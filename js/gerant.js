@@ -814,7 +814,7 @@ async function ouvrirEmp(e) {
           ? `<span class="erreur">Taux sous le minimum de la convention HCR : ${eur(min)} de l'heure au moins (${rep ? `${esc(rep.nom)}, ` : ''}${libelleQualif(rep?.min || 'I-1')}, minima au ${MINIMA_DATE}).</span>`
           : `Minimum de la convention pour ce poste : ${eur(min)} de l'heure (${libelleQualif(rep?.min || 'I-1')}) ✓`}`;
         const c = contingent(h);
-        $('#detail-salaire', f).innerHTML = extra || !d.lignes.length ? '' : `${tableauSalaire(d, t, esc)}
+        $('#detail-salaire', f).innerHTML = extra || !d.lignes.length ? '' : `${tableauSalaire(d, t, esc, { net: true })}
           ${h > 35 ? `<p class="muted small">Les ${h - 35} heures supplémentaires par semaine sont écrites dans le contrat (forfait en heures), avec leur majoration : environ ${Math.round(c.annuel)} heures par an.</p>` : ''}
           ${c.depasse > 0 ? `<p class="alerte small">Au-delà de ${360} heures supplémentaires par an (contingent HCR) : environ ${Math.round(c.depasse)} h de dépassement, qui donnent droit en plus à un repos obligatoire (50 % de ces heures jusqu'à 20 salariés, soit environ ${Math.round(c.cor)} h de repos par an). Une base de 42 h ou moins reste sous le contingent.</p>` : ''}`;
       };

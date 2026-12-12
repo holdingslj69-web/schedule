@@ -47,13 +47,26 @@ export function contingent(heures, effectif = 20) {
   return { annuel: hs, depasse, cor: r2(depasse * (effectif > 20 ? 1 : 0.5)) };
 }
 
+// Estimation du net avant impôt (salarié non cadre, 2026) : cotisations salariales d'environ 22 % du brut
+// (vieillesse 7,30 %, retraite complémentaire 4,01 %, CSG-CRDS 9,58 %, mutuelle et prévoyance ≈ 1 %).
+// Sur les heures supplémentaires, réduction de cotisations salariales de 11,31 % (art. L241-17 CSS) : ≈ 10,7 %.
+// Indicatif : hors avantage en nature repas, part réelle de mutuelle et prévoyance, absences.
+export const TAUX_SALARIAL = 0.22;
+export const TAUX_SALARIAL_HS = 0.22 - 0.1131;
+export function netEstime(d) {
+  const r = l => l.coef > 1 ? TAUX_SALARIAL_HS : TAUX_SALARIAL;
+  return r2(d.lignes.reduce((s, l) => s + l.montant * (1 - r(l)), 0));
+}
+
 export const euros = x => `${Number(x).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 export const heuresTxt = x => `${Number(x).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} h`;
 
 // Tableau du détail (fiche salarié et contrat)
-export function tableauSalaire(d, taux, esc = s => s) {
+export function tableauSalaire(d, taux, esc = s => s, { net = false } = {}) {
   if (!d.lignes.length) return '';
   return `<table class="detail-salaire"><thead><tr><th>Élément</th><th>Heures / mois</th><th>Taux</th><th>Montant brut</th></tr></thead><tbody>
     ${d.lignes.map(l => `<tr><td>${esc(l.label)}</td><td>${heuresTxt(l.heures)}</td><td>${euros(taux * l.coef)}</td><td>${euros(l.montant)}</td></tr>`).join('')}
-    <tr class="total"><td>Salaire mensuel brut</td><td>${heuresTxt(d.heuresMois)}</td><td></td><td>${euros(d.total)}</td></tr></tbody></table>`;
+    <tr class="total"><td>Salaire mensuel brut</td><td>${heuresTxt(d.heuresMois)}</td><td></td><td>${euros(d.total)}</td></tr>
+    ${net ? `<tr class="net"><td>Net estimé avant impôt <small>(environ)</small></td><td></td><td></td><td>≈ ${euros(netEstime(d))}</td></tr>` : ''}</tbody></table>
+    ${net ? `<p class="muted small">Estimation : environ 22 % de cotisations salariales, 10,7 % seulement sur les heures supplémentaires (réduction de cotisations). Le net exact dépend de la mutuelle, de la prévoyance, des repas et des absences : seul le bulletin de paie fait foi. Le contrat, lui, n'indique que le brut.</p>` : ''}`;
 }

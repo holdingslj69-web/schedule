@@ -525,6 +525,7 @@ table.detail-salaire { width: 100%; border-collapse: collapse; font-size: .85rem
 table.detail-salaire th, table.detail-salaire td { padding: .3rem .4rem; border-bottom: 1px solid rgba(0,0,0,.08); text-align: right; }
 table.detail-salaire th:first-child, table.detail-salaire td:first-child { text-align: left; }
 table.detail-salaire td:not(:first-child), table.detail-salaire th:not(:first-child) { white-space: nowrap; }
+table.detail-salaire tr.net td { color: var(--vert, #2f6b4f); font-weight: 600; }
 table.detail-salaire tr.total td { font-weight: 700; border-top: 2px solid rgba(0,0,0,.25); }
 @media print {
   #print .doc-contrat table.detail-salaire { font-size: 9.5pt; margin: 1mm 0 3mm; }
