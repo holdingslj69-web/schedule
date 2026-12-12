@@ -18,6 +18,7 @@ function pondere(h) {
 // Taux horaire brut de base d'un salarié
 export function tauxHoraire(e) {
   if (e.contract === 'extra') return Number(e.taux_horaire) || 0;
+  if (Number(e.taux_horaire) > 0 && Number(e.weekly_hours) > 0) return Number(e.taux_horaire);   // taux choisi dans la fiche
   const brut = Number(e.salaire_brut) || 0, h = Number(e.weekly_hours) || 0;
   if (!brut || !h) return 0;
   return h >= 35 ? brut / (pondere(h) * SEM_PAR_MOIS) : brut / (h * SEM_PAR_MOIS);

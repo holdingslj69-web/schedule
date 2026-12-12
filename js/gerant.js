@@ -14,7 +14,8 @@ import { compteurs, retardsJour, CONTINGENT_HCR, ancienneteMois, joursFeries } f
 const seuilRetard = () => Number(S.reglages?.seuil_retard) || 15;
 import { pauseAuto, textePauses } from './pauses.js';
 import { vueRegistre, ouvrirFicheAdmin } from './registre.js';
-import { REGLES_VERIFIEES, MINIMA_DATE } from './hcr.js';
+import { REGLES_VERIFIEES, MINIMA_DATE, repereDe, tauxMinimum, libelleQualif } from './hcr.js';
+import { BASES_HORAIRES, detailSalaire, tauxDepuisBrut, contingent, tableauSalaire, euros as eur } from './salaire.js';
 import { coffreAdmin, coffreEmploye, assistantTese } from './coffre.js';
 import { initAlertes, allerVers, carteAlertes, ouvrirAlertes } from './alertes.js';
 
@@ -751,11 +752,15 @@ async function ouvrirEmp(e) {
         <label>Contrat<select name="contract">${Object.entries(CONTRATS).map(([k, l]) => `<option value="${k}" ${v.contract === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label>Heures / sem.<input type="number" name="weekly_hours" min="0" max="48" step="0.5" value="${Number(v.weekly_hours) || 0}"></label>
       </div>
+      <div class="bases-horaires" id="bloc-bases"><span class="lbl">Base horaire du contrat</span>
+        ${BASES_HORAIRES.map(b => `<button type="button" class="btn petit" data-base="${b}">${b} h</button>`).join('')}
+        <span class="muted small">ou un autre nombre d'heures (temps partiel)</span></div>
       <div class="row">
-        <label id="lbl-brut">Salaire brut mensuel (€)<input type="number" name="salaire_brut" min="0" max="20000" step="0.01" value="${Number(v.salaire_brut) || ''}" placeholder="ex. 2300"></label>
-        <label id="lbl-taux">Taux horaire brut (€)<input type="number" name="taux_horaire" min="0" max="200" step="0.01" value="${Number(v.taux_horaire) || ''}" placeholder="ex. 12,50"></label>
+        <label id="lbl-taux">Taux horaire brut de base (€)<input type="number" name="taux_horaire" min="0" max="200" step="0.01" value="${Number(v.taux_horaire) || (v.contract !== 'extra' && Number(v.salaire_brut) ? tauxDepuisBrut(v.weekly_hours, v.salaire_brut) : '') || ''}" placeholder="ex. 12,50"></label>
+        <label id="lbl-brut">Salaire brut mensuel (€)<input type="number" name="salaire_brut" min="0" max="20000" step="0.01" value="${Number(v.salaire_brut) || ''}" placeholder="calculé"></label>
       </div>
       <p class="muted small" id="info-taux"></p>
+      <div id="detail-salaire"></div>
       <div class="row">
         <label>Date d'entrée<input type="date" name="date_entree" value="${esc(v.date_entree || today())}"></label>
       </div>
@@ -793,13 +798,32 @@ async function ouvrirEmp(e) {
       const prop = () => { if (!e?.user_id) f.login.value = f.first_name.value ? loginPropose(f.first_name.value, f.last_name.value, e?.id) : ''; };
       f.first_name.addEventListener('input', prop); f.last_name.addEventListener('input', prop);
       if (!v.login) prop();
-      const majPaie = () => {
-        const extra = f.contract.value === 'extra';
-        $('#lbl-brut', f).hidden = extra; $('#lbl-taux', f).hidden = !extra;
-        const t = tauxHoraire({ contract: f.contract.value, salaire_brut: f.salaire_brut.value, taux_horaire: f.taux_horaire.value, weekly_hours: f.weekly_hours.value });
-        $('#info-taux', f).textContent = t ? `Taux horaire brut de base : ${t.toFixed(2).replace('.', ',')} €${extra ? ' (+10 % d\'indemnité de congés payés)' : ''}` : '';
+      // Salaire : taux horaire de base × base horaire (35, 39, 42, 43 h ou temps partiel), heures sup majorées HCR
+      const majPaie = (source) => {
+        const extra = f.contract.value === 'extra', h = Number(f.weekly_hours.value) || 0;
+        $('#lbl-brut', f).hidden = extra; $('#bloc-bases', f).hidden = extra;
+        $$('[data-base]', f).forEach(b => b.classList.toggle('primary', Number(b.dataset.base) === h));
+        if (!extra && source === 'brut') f.taux_horaire.value = tauxDepuisBrut(h, f.salaire_brut.value) || '';
+        const t = Number(f.taux_horaire.value) || 0;
+        const d = extra ? null : detailSalaire(h, t);
+        if (!extra && source !== 'brut' && t && h) f.salaire_brut.value = d.total.toFixed(2);
+        const rep = repereDe(f.intitule.value === '__autre' ? f.poste_libre.value : f.intitule.value);
+        const min = tauxMinimum(rep?.min || 'I-1');
+        const bas = t && t + 0.005 < min;
+        $('#info-taux', f).innerHTML = !t ? '' : `${extra ? 'Plus 10 % d\'indemnité de congés payés à chaque mission. ' : ''}${bas
+          ? `<span class="erreur">Taux sous le minimum de la convention HCR : ${eur(min)} de l'heure au moins (${rep ? `${esc(rep.nom)}, ` : ''}${libelleQualif(rep?.min || 'I-1')}, minima au ${MINIMA_DATE}).</span>`
+          : `Minimum de la convention pour ce poste : ${eur(min)} de l'heure (${libelleQualif(rep?.min || 'I-1')}) ✓`}`;
+        const c = contingent(h);
+        $('#detail-salaire', f).innerHTML = extra || !d.lignes.length ? '' : `${tableauSalaire(d, t, esc)}
+          ${h > 35 ? `<p class="muted small">Les ${h - 35} heures supplémentaires par semaine sont écrites dans le contrat (forfait en heures), avec leur majoration : environ ${Math.round(c.annuel)} heures par an.</p>` : ''}
+          ${c.depasse > 0 ? `<p class="alerte small">Au-delà de ${360} heures supplémentaires par an (contingent HCR) : environ ${Math.round(c.depasse)} h de dépassement, qui donnent droit en plus à un repos obligatoire (50 % de ces heures jusqu'à 20 salariés, soit environ ${Math.round(c.cor)} h de repos par an). Une base de 42 h ou moins reste sous le contingent.</p>` : ''}`;
       };
-      f.addEventListener('input', majPaie); f.contract.addEventListener('change', majPaie); majPaie();
+      $$('[data-base]', f).forEach(b => b.addEventListener('click', () => { f.weekly_hours.value = b.dataset.base; majPaie('heures'); }));
+      f.salaire_brut.addEventListener('input', () => majPaie('brut'));
+      f.salaire_brut.addEventListener('change', () => majPaie('heures'));   // arrondi : le brut suit le taux retenu
+      ['taux_horaire', 'weekly_hours'].forEach(n => f[n].addEventListener('input', () => majPaie('heures')));
+      f.contract.addEventListener('change', () => majPaie()); f.intitule.addEventListener('change', () => majPaie());
+      majPaie(Number(v.taux_horaire) ? 'heures' : 'brut');
     },
   });
   try {

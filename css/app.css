@@ -517,3 +517,18 @@ table.releve-sal td:last-child, table.releve-sal th:last-child { text-align: rig
   #print .doc-contrat .cadre-salarie .modele { font-style: italic; }
   #print .doc-contrat .cadre-salarie .lignes span { display: block; border-bottom: 1px solid #999; height: 8mm; }
 }
+
+/* Fiche salarié : base horaire et détail du salaire */
+.bases-horaires { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: -.1rem 0 .6rem; }
+.bases-horaires .lbl { font-size: .85rem; color: var(--gris, #666); margin-right: .2rem; }
+table.detail-salaire { width: 100%; border-collapse: collapse; font-size: .85rem; margin: .2rem 0 .6rem; }
+table.detail-salaire th, table.detail-salaire td { padding: .3rem .4rem; border-bottom: 1px solid rgba(0,0,0,.08); text-align: right; }
+table.detail-salaire th:first-child, table.detail-salaire td:first-child { text-align: left; }
+table.detail-salaire td:not(:first-child), table.detail-salaire th:not(:first-child) { white-space: nowrap; }
+table.detail-salaire tr.total td { font-weight: 700; border-top: 2px solid rgba(0,0,0,.25); }
+@media print {
+  #print .doc-contrat table.detail-salaire { font-size: 9.5pt; margin: 1mm 0 3mm; }
+  #print .doc-contrat table.detail-salaire td, #print .doc-contrat table.detail-salaire th { border: 1px solid #555; padding: 1mm 1.5mm; text-align: right; }
+  #print .doc-contrat table.detail-salaire td:first-child, #print .doc-contrat table.detail-salaire th:first-child { text-align: left; }
+  #print .doc-contrat table.detail-salaire tr.total td { font-weight: 700; }
+}

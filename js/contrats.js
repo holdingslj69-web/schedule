@@ -10,6 +10,7 @@ import { $, $$, esc, toast, modal } from './ui.js';
 import { today, addDays } from './dates.js';
 import { positionDe, tauxMinimum, NIVEAUX_HCR, euroH } from './hcr.js';
 import { tauxHoraire } from './cout.js';
+import { detailSalaire, tauxDepuisBrut, contingent, tableauSalaire, euros, heuresTxt } from './salaire.js';
 import { CONTRATS_REG, ouvrirFicheRegistre, ouvrirEmployeur } from './registre.js';
 import { essaiLegal, finEssai, prevenanceContrat, dernierJourPrevenir, dateLongue, joursEntre, finMois, lireDuree, texteDuree, finDuree } from './essai.js';
 
@@ -54,7 +55,8 @@ export function manquantsDoc(type, r, e, emp) {
     req(emp.prevoyance, 'organisme de prévoyance (Employeur)'); req(emp.mutuelle, 'organisme de mutuelle (Employeur)');
     req(r.periode_essai || type === 'extra', 'durée de la période d\'essai');
     if (type === 'extra') req(Number(e?.taux_horaire) > 0, 'taux horaire (fiche salarié)');
-    else { req(Number(e?.weekly_hours) > 0, 'heures par semaine (fiche salarié)'); req(Number(e?.salaire_brut) > 0, 'salaire brut mensuel (fiche salarié)'); }
+    else { req(Number(e?.weekly_hours) > 0, 'heures par semaine (fiche salarié)'); req(salaireContrat(e).t > 0, 'taux horaire ou salaire brut (fiche salarié)'); }
+    if (e?.is_minor) m.push('nom du représentant légal (salarié mineur : à écrire à la main)');
     if (r.temps_partiel) req(r.repartition_horaires, 'répartition des heures (temps partiel)');
   }
   if (['cdd', 'extra', 'avenant_cdd'].includes(type)) { req(r.motif_cdd, 'motif précis du CDD'); req(r.date_fin_prevue, 'fin du contrat'); }
@@ -63,6 +65,12 @@ export function manquantsDoc(type, r, e, emp) {
   return m;
 }
 
+// Taux horaire de base et détail du salaire mensuel (fiche salarié)
+export function salaireContrat(e) {
+  const h = Number(e?.weekly_hours) || 0;
+  const t = Number(e?.taux_horaire) || (Number(e?.salaire_brut) ? tauxDepuisBrut(h, e.salaire_brut) : 0);
+  return { h, t, d: detailSalaire(h, t) };
+}
 // Valeur, ou blanc à remplir à la main
 const v = (x, label) => x ? esc(x) : `<span class="a-remplir">${esc(label)}</span>`;
 
@@ -139,15 +147,16 @@ async function preparer(type, r, e, emp) {
     const totalMax = legal?.totalMax ? finDuree(r.date_entree, legal.totalMax) : null;
     let prop = init ? finDuree(addDays(r.essai_fin, 1), init) : null;
     if (prop && totalMax && prop > totalMax) prop = totalMax;
+    const plafond = prop;   // le contrat limite le renouvellement à la durée initiale
     corps = `${legal?.interdit ? `<div class="alerte">${esc(legal.interdit)}</div>` : ''}${legal?.attention ? `<div class="alerte">${esc(legal.attention)}</div>` : ''}
-      ${ligneDate('nouvelle_fin', 'Renouvelée jusqu\'au', prop, `Au plus tard le ${dateLongue(totalMax)} : renouvellement compris, l'essai ne peut pas dépasser ${texteDuree(legal?.totalMax)} (art. L1221-21). Le renouvellement doit être prévu au contrat de travail.`)}
+      ${ligneDate('nouvelle_fin', 'Renouvelée jusqu\'au', prop, `Au plus tard le ${dateLongue(prop || totalMax)} : le renouvellement dure au plus autant que l'essai initial, et l'essai ne peut pas dépasser ${texteDuree(legal?.totalMax)} au total (art. L1221-21). Le renouvellement doit être prévu au contrat de travail.`)}
       ${ligneDate('signature', 'Date de la lettre', auj, `À faire signer par le salarié AVANT le ${dateLongue(r.essai_fin)}, avec la mention écrite de sa main : une simple signature ne suffit pas.`)}
       <label>Raison (facultatif)<input name="raison" maxlength="200" placeholder="ex. pour apprécier vos compétences sur le service du soir"></label>
       <label class="check"><input type="checkbox" name="maj" checked> Noter le renouvellement dans le registre (à décocher s'il refuse)</label>`;
     valider = f => {
       if (legal?.interdit) return legal.interdit;
       if (!f.nouvelle_fin.value || f.nouvelle_fin.value <= r.essai_fin) return 'La nouvelle date doit être après la fin de l\'essai initial.';
-      if (totalMax && f.nouvelle_fin.value > totalMax) return `Trop long : au plus tard le ${dateLongue(totalMax)}.`;
+      if (plafond && f.nouvelle_fin.value > plafond) return `Trop long : le renouvellement ne peut pas dépasser la durée de l'essai initial ni ${texteDuree(legal?.totalMax)} au total (fin au plus tard le ${dateLongue(plafond)}).`;
       if (f.signature.value > r.essai_fin) return 'Trop tard : le renouvellement doit être accepté avant la fin de l\'essai initial. L\'embauche est confirmée.';
       return '';
     };
@@ -231,17 +240,17 @@ const signatureEmployeur = emp => `<div class="signatures"><div></div><div>${v(e
 
 // Durée et salaire
 function remuneration(type, r, e) {
+  const repas = '<p>Le salarié bénéficie des avantages en nature nourriture prévus par la convention collective HCR : repas pris dans l\'établissement lorsqu\'il est fourni, ou indemnité compensatrice. Ils figurent sur le bulletin de paie.</p>';
   if (type === 'extra') {
     const t = Number(e?.taux_horaire) || 0;
-    return `<p>Le salarié percevra un salaire horaire brut de ${t ? `${nb(t)} €` : v('', 'taux horaire')} pour chaque heure de travail effectuée, auquel s'ajoute une indemnité compensatrice de congés payés égale à 10 % de la rémunération totale brute, versée à la fin de la mission.
-      Il bénéficie des avantages en nature nourriture prévus par la convention collective (repas fourni ou indemnité compensatrice).</p>`;
+    return `<p>Le salarié percevra un salaire horaire brut de ${t ? euros(t) : v('', 'taux horaire')} pour chaque heure de travail effectuée, auquel s'ajoute une indemnité compensatrice de congés payés égale à 10 % de la rémunération totale brute (art. L1242-16), versée à la fin de la mission avec le salaire. Les heures au-delà de 35 heures dans la semaine sont majorées comme prévu par la convention collective HCR.</p>${repas}`;
   }
-  const h = Number(e?.weekly_hours) || 0, brut = Number(e?.salaire_brut) || 0;
-  const mens = h ? h * 52 / 12 : 0;
-  return `<p>En contrepartie de son travail, le salarié percevra une rémunération mensuelle brute de ${brut ? `${nb(brut)} €` : v('', 'salaire brut mensuel')}
-    pour une durée mensuelle de ${mens ? `${nb(mens)} heures` : v('', 'heures par mois')}${h > 35 ? `, heures supplémentaires structurelles et leur majoration comprises` : ''}.
-    Elle est versée chaque mois, au plus tard le dernier jour du mois, avec un bulletin de paie. Les heures supplémentaires ou complémentaires effectuées en plus à la demande de l'employeur sont payées avec les majorations prévues ci-dessus.</p>
-    <p>Le salarié bénéficie des avantages en nature nourriture prévus par la convention collective HCR : repas pris dans l'établissement lorsqu'il est fourni, ou indemnité compensatrice.</p>`;
+  const { h, t, d } = salaireContrat(e);
+  if (!t || !h) return `<p>En contrepartie de son travail, le salarié percevra un salaire horaire brut de base de ${v('', 'taux horaire')}, soit une rémunération mensuelle brute de ${v('', 'salaire brut mensuel')} pour ${v('', 'heures par mois')} heures par mois.</p>${repas}`;
+  return `<p>En contrepartie de son travail, le salarié percevra un salaire horaire brut de base de <strong>${euros(t)}</strong>. Sa rémunération est mensualisée (art. L3242-1 du Code du travail : ${h} heures × 52 semaines ÷ 12 mois) et se décompose ainsi :</p>
+    ${tableauSalaire(d, t, esc)}
+    <p>soit une rémunération mensuelle brute de <strong>${euros(d.total)}</strong> pour ${heuresTxt(d.heuresMois).replace(' h', ' heures')} de travail par mois${h > 35 ? ', heures supplémentaires prévues à l\'article Durée du travail et leurs majorations comprises' : ''}.
+    Elle est versée chaque mois, au plus tard le dernier jour du mois, avec un bulletin de paie. Les heures ${r.temps_partiel ? 'complémentaires' : 'supplémentaires'} effectuées en plus à la demande de l'employeur sont payées avec le salaire du mois où elles sont effectuées, avec les majorations prévues à l'article Durée du travail. Les absences non rémunérées sont déduites selon le nombre d'heures réellement non travaillées dans le mois.</p>${repas}`;
 }
 function dureeTravail(type, r, e, p) {
   const h = Number(e?.weekly_hours) || 0;
@@ -250,23 +259,26 @@ function dureeTravail(type, r, e, p) {
     return `<p>Le salarié est engagé à temps partiel pour une durée de travail de ${h ? `${nb(h, h % 1 ? 2 : 0)} heures par semaine` : v('', 'heures par semaine')} (soit ${h ? `${nb(h * 52 / 12)} heures par mois` : v('', 'heures par mois')}).</p>
       <p><strong>Répartition</strong> de cette durée entre les jours de la semaine : ${v(r.repartition_horaires, 'jours et heures de travail')}.</p>
       <p>Cette répartition peut être modifiée en cas de surcroît d'activité, d'absence d'un salarié, de travaux à accomplir dans un délai déterminé ou de réorganisation des horaires d'ouverture ; la modification est notifiée au salarié au moins 7 jours ouvrés à l'avance (art. L3123-31). Les horaires de chaque journée travaillée sont communiqués par écrit au salarié par le planning publié dans l'application de l'établissement, au moins 7 jours ouvrés à l'avance.</p>
-      <p>Le salarié peut être amené à effectuer des heures complémentaires dans la limite d'un dixième de la durée prévue au contrat (art. L3123-28) ; chacune est majorée de 10 % (art. L3123-29). Elles ne peuvent pas porter la durée du travail au niveau de la durée légale (35 heures).</p>
+      <p>Le salarié peut être amené à effectuer des heures complémentaires dans la limite d'un dixième de la durée prévue au contrat (art. L3123-28), en étant prévenu au moins 3 jours à l'avance ; chacune est majorée de 10 % (art. L3123-29). Elles ne peuvent pas porter la durée du travail au niveau de la durée légale (35 heures). Le refus d'effectuer des heures complémentaires au-delà de ces limites, ou demandées moins de 3 jours à l'avance, n'est pas une faute.</p>
+      <p>Sauf disposition conventionnelle contraire, une journée de travail ne comporte pas plus d'une interruption, d'une durée de 2 heures au plus (art. L3123-30). Le salarié à temps partiel bénéficie des mêmes droits que les salariés à temps complet, au prorata de son temps de travail pour la rémunération.</p>
       ${h && h < 24 ? `<p>La durée de travail est inférieure à 24 heures par semaine à la demande écrite et motivée du salarié (contraintes personnelles ou cumul d'activités), jointe au présent contrat (art. L3123-7). Ses horaires sont regroupés sur des journées ou demi-journées régulières ou complètes.</p>` : ''}`;
   }
-  return `<p>Le salarié est engagé à temps complet pour une durée de travail de ${h ? `${nb(h, h % 1 ? 2 : 0)} heures par semaine` : v('', 'heures par semaine')}${h > 35 ? `, dont ${nb(h - 35, (h - 35) % 1 ? 2 : 0)} heures supplémentaires structurelles` : ''}.
-    Les horaires sont fixés par le planning publié dans l'application de l'établissement et affiché ; ils peuvent varier selon les besoins du service, dans le respect des durées maximales et des repos prévus par la loi et la convention collective.</p>
-    <p>Les heures effectuées au-delà de 35 heures par semaine sont des heures supplémentaires, majorées de 10 % de la 36e à la 39e heure, de 20 % de la 40e à la 43e heure et de 50 % à partir de la 44e heure (convention HCR). Le salarié bénéficie de deux jours de repos par semaine.</p>`;
+  const hs = h - 35, c = contingent(h);
+  return `<p>Le salarié est engagé à temps complet pour une durée de travail de ${h ? `${nb(h, h % 1 ? 2 : 0)} heures par semaine` : v('', 'heures par semaine')}.
+    Les horaires sont fixés par le planning publié dans l'application de l'établissement et affiché ; ils peuvent varier selon les besoins du service, dans le respect des durées maximales et des repos prévus par la loi et la convention collective. Compte tenu de l'activité de restauration, le salarié peut être amené à travailler en soirée, le week-end, le dimanche et les jours fériés, dans les conditions prévues par la convention collective HCR. Il bénéficie de deux jours de repos par semaine.</p>
+    ${hs > 0 ? `<p><strong>Heures supplémentaires prévues au contrat.</strong> Le salarié accepte expressément d'effectuer chaque semaine ${nb(hs, hs % 1 ? 2 : 0)} heures supplémentaires au-delà de la durée légale de 35 heures (convention individuelle de forfait en heures sur la semaine, art. L3121-55 et L3121-56 du Code du travail), soit ${heuresTxt(detailSalaire(h, 1).heuresMois - 151.67).replace(' h', ' heures')} par mois, payées chaque mois avec leur majoration comme indiqué à l'article Rémunération.</p>` : ''}
+    <p>Les heures effectuées au-delà de 35 heures par semaine sont des heures supplémentaires, majorées de 10 % de la 36e à la 39e heure, de 20 % de la 40e à la 43e heure et de 50 % à partir de la 44e heure (convention HCR). Elles s'imputent sur le contingent annuel de 360 heures prévu par la convention collective ; celles qui le dépassent ouvrent droit, en plus, à une contrepartie obligatoire en repos (art. L3121-30).${c.depasse > 0 ? ` Avec la durée prévue au présent contrat, le contingent peut être dépassé d'environ ${Math.round(c.depasse)} heures par an : le salarié en est informé et le repos correspondant figure sur un document joint à son bulletin de paie.` : ''}</p>`;
 }
 function articleEssai(type, r) {
   if (type === 'extra' && !r.periode_essai) return '<p>Le présent contrat ne comporte pas de période d\'essai.</p>';
   const legal = essaiLegal(r);
   const fin = r.essai_fin;
-  let t = `<p>Le présent contrat ne deviendra définitif qu'à l'issue d'une période d'essai de ${v(r.periode_essai, 'durée')}${fin ? `, soit jusqu'au ${dateLongue(fin)} inclus` : ''}, de travail effectif.
-    En cas d'absence du salarié pendant cette période (maladie, congés…), l'essai est prolongé d'une durée égale à celle de l'absence.</p>`;
+  let t = `<p>Le présent contrat ne deviendra définitif qu'à l'issue d'une période d'essai de ${v(r.periode_essai, 'durée')}${fin ? `, soit jusqu'au ${dateLongue(fin)} inclus` : ''}.
+    La période d'essai s'apprécie en travail effectif : en cas d'absence du salarié pendant cette période (maladie, congés…), l'essai est prolongé d'une durée égale à celle de l'absence.</p>`;
   if (type === 'cdi' && r.essai_renouvelable && legal?.renouvelable) {
     t += `<p>La période d'essai pourra être renouvelée une fois, pour une durée au plus égale à la période initiale, sans que la durée totale, renouvellement compris, dépasse ${texteDuree(legal.totalMax)} (art. L1221-21 du Code du travail et article 13 de la convention HCR). Le renouvellement nécessite l'accord exprès et écrit du salarié, donné avant la fin de la période initiale.</p>`;
   } else if (type === 'cdi') t += '<p>Cette période d\'essai ne sera pas renouvelée.</p>';
-  t += `<p>Pendant la période d'essai, chaque partie peut rompre le contrat sans indemnité, en respectant un délai de prévenance : pour l'employeur, 24 heures en deçà de 8 jours de présence, 48 heures entre 8 jours et 1 mois de présence, 2 semaines après 1 mois de présence et 1 mois après 3 mois de présence (art. L1221-25) ; pour le salarié, 48 heures, ramenées à 24 heures si sa présence est inférieure à 8 jours (art. L1221-26). Le délai de prévenance ne peut pas prolonger la période d'essai.</p>`;
+  t += `<p>Pendant la période d'essai, chaque partie peut rompre le contrat sans indemnité, en respectant un délai de prévenance : pour l'employeur${type === 'cdi' ? '' : ' (si l\'essai dure au moins une semaine)'}, 24 heures en deçà de 8 jours de présence, 48 heures entre 8 jours et 1 mois de présence, 2 semaines après 1 mois de présence et 1 mois après 3 mois de présence (art. L1221-25) ; pour le salarié, 48 heures, ramenées à 24 heures si sa présence est inférieure à 8 jours (art. L1221-26). Le délai de prévenance ne peut pas prolonger la période d'essai.</p>`;
   return t;
 }
 
@@ -282,7 +294,7 @@ function contrat(type, r, e, emp, p) {
     <p>Entre les soussignés :</p>${employeurBloc(emp)}<p>et</p>${salarieBloc(r)}<p>il a été convenu ce qui suit.</p>
 
     ${art('Engagement')}
-    <p>Le salarié est engagé ${cdd ? 'pour une durée déterminée' : 'pour une durée indéterminée'} à compter du ${v(dateLongue(r.date_entree), 'date d\'entrée')}${r.heure_embauche ? ` à ${esc(r.heure_embauche.slice(0, 5).replace(':', ' h '))}` : ''}, sous réserve des résultats de la visite d'information et de prévention.
+    <p>Le salarié est engagé ${cdd ? 'pour une durée déterminée' : 'pour une durée indéterminée'} à compter du ${v(dateLongue(r.date_entree), 'date d\'entrée')}${r.heure_embauche ? ` à ${esc(r.heure_embauche.slice(0, 5).replace(':', ' h '))}` : ''}.
       La déclaration préalable à l'embauche a été effectuée auprès de l'${v(emp.urssaf, 'Urssaf destinataire')} (art. R1221-9 du Code du travail).
       Le salarié déclare n'être lié à aucune autre entreprise par une clause qui l'empêcherait de conclure ce contrat${r.temps_partiel || type === 'extra' ? ', et s\'engage à informer l\'employeur de tout autre emploi afin de respecter les durées maximales de travail' : ''}.</p>
 
@@ -328,7 +340,8 @@ function contrat(type, r, e, emp, p) {
     <p>Le contrat est régi par la convention collective nationale des hôtels, cafés, restaurants (HCR) du 30 avril 1997 (IDCC 1979), consultable sur legifrance.gouv.fr et tenue à disposition dans l'établissement, et par le règlement intérieur s'il existe.
       Les informations personnelles du salarié sont utilisées uniquement pour la gestion du personnel et de la paie et ne sont communiquées qu'aux organismes qui y ont droit ; le salarié peut y accéder et les faire rectifier auprès de l'employeur. Le salarié s'engage à signaler tout changement de sa situation (adresse, titre de travail…).</p>
 
-    ${signatures(emp, ville, p.signature)}`;
+    ${signatures(emp, ville, p.signature)}
+    ${e?.is_minor ? `<div class="signatures"><div></div><div>Le représentant légal du salarié mineur<br>Nom : ……………………………<br><span class="petit">Mention « Lu et approuvé, bon pour autorisation », date et signature</span></div></div>` : ''}`;
 }
 
 function avenantCdd(type, r, e, emp, p) {
@@ -408,5 +421,7 @@ export function rappelEssai(r, auj = today()) {
 // Salaire sous le minimum de la convention pour la qualification choisie
 function alerteSalaire(r, e) {
   const pos = positionDe(r.qualification), min = pos && tauxMinimum(pos), t = e && tauxHoraire(e);
-  return min && t && t + 0.005 < min ? `<div class="alerte">Salaire trop bas : ${euroH(t)} pour ${esc(r.qualification)}, alors que le minimum de la convention HCR est de ${euroH(min)}. Corrige la fiche du salarié avant de faire signer.</div>` : '';
+  const c = e && e.contract !== 'extra' ? contingent(e.weekly_hours) : null;
+  const cont = c?.depasse > 0 ? `<div class="alerte">Base de ${e.weekly_hours} h : environ ${Math.round(c.annuel)} heures supplémentaires par an, au-delà du contingent HCR de 360 h. Les heures au-delà donnent droit à un repos obligatoire (environ ${Math.round(c.cor)} h par an jusqu'à 20 salariés) à suivre sur les bulletins de paie.</div>` : '';
+  return cont + (min && t && t + 0.005 < min ? `<div class="alerte">Salaire trop bas : ${euroH(t)} pour ${esc(r.qualification)}, alors que le minimum de la convention HCR est de ${euroH(min)}. Corrige la fiche du salarié avant de faire signer.</div>` : '');
 }

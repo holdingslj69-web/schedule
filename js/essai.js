@@ -1,6 +1,7 @@
 // Période d'essai : durées maximales, date de fin, renouvellement et délais de prévenance.
 // Sources : C. trav. L1221-19 à L1221-26 (CDI), L1242-10 (CDD), L6222-18 (apprentissage),
-// convention HCR (IDCC 1979) art. 13 : pas de renouvellement pour le niveau I échelon 1 ni pour les cadres supérieurs.
+// convention HCR (IDCC 1979) art. 13 : renouvellement une fois (accord de branche étendu, art. L1221-21), sauf niveau I échelon 1 ;
+// essai des cadres supérieurs fixé de gré à gré. Depuis 2009, les durées plus courtes de l'article 13 ne s'appliquent plus : durées légales.
 import { addDays, fromISO, toISO } from './dates.js';
 import { positionDe } from './hcr.js';
 
@@ -59,7 +60,7 @@ export function essaiLegal(r) {
       max: { n, unite: 'mois' }, fin: finMois(debut, n), cat,
       texte: `CDI ${cat ? LIB_CAT[cat] : '(qualification à préciser : employé par défaut)'} : ${n} mois au maximum (art. L1221-19).`,
       renouvelable: !interdit, interdit,
-      attention: cat === 'cadre' ? 'Cadre : la convention HCR interdit le renouvellement pour les cadres supérieurs ; vérifie avant de le prévoir.' : '',
+      attention: cat === 'cadre' ? 'Cadre supérieur : la convention HCR fixe son essai de gré à gré et ne prévoit pas son renouvellement ; ne le prévois que pour un cadre (niveau V) qui n\'est pas cadre supérieur.' : '',
       totalMax: { n: n * 2, unite: 'mois' },
     };
   }
