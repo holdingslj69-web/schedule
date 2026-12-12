@@ -494,3 +494,26 @@ table.tab-rel th, table.tab-rel td { border-bottom: 1px solid #ddd2c0; padding: 
 table.tab-rel th { font-size: .78rem; color: #5a6660; font-weight: 600; }
 table.tab-rel tr.tot td { background: #f5efe4; font-weight: 600; }
 table.releve-sal td:last-child, table.releve-sal th:last-child { text-align: right; white-space: nowrap; }
+
+/* Contrats et courriers (Registre › Contrats) */
+.docs-liste { display: grid; gap: .5rem; }
+.doc-ligne { display: flex; gap: .75rem; align-items: center; justify-content: space-between; border: 1px solid var(--bord, #ddd); border-radius: 10px; padding: .55rem .7rem; }
+.dlg-corps textarea { font: inherit; }
+.puces { display: flex; flex-wrap: wrap; gap: .35rem; margin: -.2rem 0 .5rem; }
+@media print {
+  #print .doc-contrat { font-family: Georgia, 'Times New Roman', serif; font-size: 10.5pt; line-height: 1.4; }
+  #print .doc-contrat h1 { font-size: 15pt; text-align: center; margin: 0 0 1mm; text-transform: uppercase; letter-spacing: .02em; }
+  #print .doc-contrat h2 { font-size: 11pt; margin: 4mm 0 1.5mm; break-after: avoid; }
+  #print .doc-contrat p { font-size: 10.5pt; margin: 0 0 2.2mm; text-align: justify; }
+  #print .doc-contrat .centre { text-align: center; }
+  #print .doc-contrat .droite { text-align: right; margin: 6mm 0; }
+  #print .doc-contrat .petit, #print .doc-contrat p.petit { font-size: 9pt; color: #333; }
+  #print .doc-contrat .a-remplir { display: inline-block; min-width: 35mm; border-bottom: 1px dotted #000; color: #777; font-size: 7.5pt; font-style: italic; vertical-align: baseline; }
+  #print .doc-contrat .signatures { display: flex; justify-content: space-between; gap: 10mm; margin-top: 6mm; break-inside: avoid; }
+  #print .doc-contrat .signatures > div { flex: 1; min-height: 32mm; }
+  #print .doc-contrat .lettre-tete { display: flex; justify-content: space-between; gap: 10mm; margin-bottom: 8mm; }
+  #print .doc-contrat .lettre-tete .dest { margin-top: 18mm; min-width: 70mm; }
+  #print .doc-contrat .cadre-salarie { box-sizing: border-box; border: 1px solid #000; padding: 3mm 4mm; margin-top: 8mm; break-inside: avoid; }
+  #print .doc-contrat .cadre-salarie .modele { font-style: italic; }
+  #print .doc-contrat .cadre-salarie .lignes span { display: block; border-bottom: 1px solid #999; height: 8mm; }
+}

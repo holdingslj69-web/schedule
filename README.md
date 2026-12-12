@@ -15,7 +15,7 @@ Le gérant crée un identifiant pour chaque salarié et génère un code (valabl
 
 ## Hébergement (gratuit)
 - Fichiers : GitHub Pages.
-- Données : Supabase (offre gratuite, région Paris). `supabase/schema.sql` puis `supabase/v2.sql` à `v18.sql`, dans l'ordre.
+- Données : Supabase (offre gratuite, région Paris). `supabase/schema.sql` puis `supabase/v2.sql` à `v19.sql`, dans l'ordre.
 - Fonction serveur `supabase/functions/compte-salarie` (activation des comptes) : à déployer avec « Verify JWT » désactivé.
 - Fonction serveur `supabase/functions/notifier` (envoi des notifications) : à déployer avec « Verify JWT » désactivé. Les clés de notification se créent toutes seules au premier appel.
 - Paramètres : `js/config.js`.
@@ -29,6 +29,11 @@ L'offre gratuite de Supabase met le projet en pause après 7 jours sans utilisat
 - **Gérant propriétaire** : tout.
 
 Depuis v16, les nouvelles fonctions SQL ne sont plus exécutables par défaut : chaque fonction doit donner ses droits (`grant execute … to authenticated`).
+
+## Période d'essai, contrats et courriers (v19)
+- **Alerte `periode_essai`** (administrateurs, tâche `schedule-essais` toutes les heures à partir de 9 h) : 1 semaine avant la fin de l'essai (renouvellement à faire signer ou lettre de fin), et 1 semaine avant le dernier jour pour prévenir quand le délai de prévenance est de 2 semaines ou 1 mois (L1221-25). Rappel aussi dans Registre › « À compléter ».
+- **Fiche du registre** : durée de l'essai avec calcul de la fin et contrôle du maximum légal (`js/essai.js` : CDI 2/3/4 mois selon niveau HCR, CDD 1 jour par semaine plafonné, apprentissage 45 jours ; pas de renouvellement en niveau I échelon 1), clause de renouvellement, renouvellement, issue ; adresse du salarié, motif du CDD, personne remplacée, répartition des heures (temps partiel).
+- **Registre › 📄 Contrats** (`js/contrats.js`) : CDI, CDD, contrat d'extra (CDD d'usage), avenant de renouvellement de CDD, lettre de renouvellement d'essai (avec mention manuscrite du salarié), lettre de fin d'essai (délai de prévenance calculé), lettre de confirmation. Pré-remplis depuis la fiche salarié (heures, salaire), le registre et les infos Employeur (signataire, Urssaf, retraite complémentaire, prévoyance, mutuelle) ; ce qui manque reste en blanc. Impression A4 portrait. Apprentissage et professionnalisation : Cerfa officiels.
 
 ## Relevés d'heures signés (v18)
 - **Décompte hebdomadaire** (convention HCR, art. D3171-8 du Code du travail) calculé en direct depuis la pointeuse : arrivées/départs, pauses, heures, prévu, absences. Gérant : Heures › « ✍️ Relevés d'heures à signer » (ou menu du logo) : choix de la semaine (26 semaines), état des signatures, impression (signatures électroniques imprimées, ou cases à signer à la main), envoi pour signature, contresignature de l'employeur.

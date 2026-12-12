@@ -24,6 +24,7 @@ export const TYPES_ALERTES = [
     { id: 'publication', icone: '📅', label: 'Planning de la semaine suivante pas publié', aide: 'Rappel le jeudi à 10 h, puis chaque jour jusqu\'à la publication.', defaut: true },
     { id: 'titre_sejour', icone: '🪪', label: 'Titre de travail qui expire', aide: '60, 30 et 7 jours avant, puis à l\'expiration (registre du personnel).', defaut: true, admin: true },
     { id: 'fin_contrat', icone: '📄', label: 'Fin de CDD, d\'apprentissage ou de stage', aide: '15 jours avant la date de fin prévue au registre.', defaut: true, admin: true },
+    { id: 'periode_essai', icone: '🤝', label: 'Fin ou renouvellement de période d\'essai', aide: '1 semaine avant la fin de l\'essai (et plus tôt si le délai pour prévenir le salarié est long) : renouvellement à faire signer ou lettre de fin.', defaut: true, admin: true },
   ] },
   { groupe: 'Relevés d\'heures', types: [
     { id: 'releve_conteste', icone: '⚠️', label: 'Relevé d\'heures contesté par un salarié', aide: 'Le salarié n\'est pas d\'accord avec ses heures de la semaine : son explication est dans l\'alerte.', defaut: true },
