@@ -1,5 +1,6 @@
 // Paramètres de l'appli Schedule.
 export const CONFIG = {
+  version: '20.1',   // 20 = dernier script de la base (supabase/v20.sql), .x = évolutions de l'appli ; affichée en bas des pages
   etablissement: 'Le Bistrot',
   appUrl: location.origin + '/schedule/',   // même site que la caisse (Cloudflare, ou GitHub en secours)
   supabaseUrl: 'https://hgxpvmviywaudtrhosdl.supabase.co',

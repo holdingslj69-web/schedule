@@ -144,6 +144,11 @@ dialog form { padding: 1.2rem; display: grid; gap: .8rem; }
 
 #print { display: none; }
 
+/* Pied de page commun (version, informations légales) : au-dessus de la barre d'onglets du bas sur téléphone */
+@media (max-width: 899px) {
+  body > .pied-bistrot { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+  #ecran-app:not([hidden]) > main { padding-bottom: 1.5rem; }
+}
 @media (min-width: 900px) {
   .tabbar { top: 0; bottom: auto; left: auto; right: 1rem; width: auto; background: transparent; border: 0; padding-top: .55rem; }
   .tabbar button { color: rgba(255,255,255,.75); flex: none; padding: .35rem .8rem; display: flex; gap: .35rem; align-items: center; font-size: .9rem; }

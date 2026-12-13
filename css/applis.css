@@ -16,4 +16,15 @@
 #menu-applis .ma-ligne small { display: block; color: var(--b-doux); font-size: .8rem; }
 #menu-applis .ma-ligne.danger { color: #b3261e; }
 #menu-applis hr, #menu-logo hr { border: 0; border-top: 1px solid var(--b-ligne); margin: .3rem .4rem; width: auto; }
-@media print { #menu-applis { display: none !important; } }
+/* ---------------------------------------------------------------- Pied de page commun : version et informations légales */
+.pied-bistrot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .3rem 1rem; padding: 1.4rem 1rem calc(1.2rem + env(safe-area-inset-bottom));
+  font: 400 .78rem/1.4 var(--b-texte); color: var(--b-doux); text-align: center; }
+.pied-bistrot .pb-appli { font-weight: 600; letter-spacing: .01em; }
+.pied-bistrot .pb-version { font-weight: 400; font-variant-numeric: tabular-nums; opacity: .85; }
+.pied-bistrot .pb-liens { display: flex; flex-wrap: wrap; justify-content: center; gap: .2rem .9rem; }
+.pied-bistrot a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; padding: .25rem 0; }
+.pied-bistrot a:hover { color: var(--b-encre); text-decoration-color: currentColor; }
+.pied-bistrot.sombre { color: rgba(245, 239, 228, .72); }
+.pied-bistrot.sombre a:hover { color: #f5efe4; }
+.pied-bistrot.compact { padding: .6rem .4rem; gap: .2rem .7rem; font-size: .72rem; }
+@media print { #menu-applis, .pied-bistrot { display: none !important; } }

@@ -1,5 +1,6 @@
 // Mode pointeuse : tablette fixe dans l'établissement. Chaque salarié pointe avec son code personnel.
 import { CONFIG } from './config.js';
+import './applis.js';   // pied de page : version et informations légales
 import { sb } from './data.js';
 import { $, $$, esc } from './ui.js';
 

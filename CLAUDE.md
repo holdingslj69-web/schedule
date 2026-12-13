@@ -18,4 +18,5 @@ Toujours **répondre en français**, simplement. Yannis n'est pas développeur :
 ## Organisation du code
 - Vanilla JS (modules ES), sans étape de construction : `js/app.js`, `js/gerant.js`, `js/salarie.js`, `js/pointeuse.js`…
 - Thème commun « Fidèles » : `css/bistrot.css` et `css/applis.css`, **mêmes fichiers que dans le dépôt caisse** ; menu des applis : `js/applis.js` (même fichier).
-- Après une modification : incrémenter `CACHE` dans `sw.js`.
+- Après une modification : incrémenter `CACHE` dans `sw.js` (et `version` dans `js/config.js` si l'interface change).
+- Pied de page commun sur chaque page (version + À propos · Mentions légales · CGV · Confidentialité) : `<footer class="pied-bistrot" data-appli="schedule">`, rempli par `js/applis.js` ; la page légale est celle de la caisse (`/caisse/legal.html`).
