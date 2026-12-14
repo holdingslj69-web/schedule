@@ -43,6 +43,8 @@ h2 { font-size: clamp(1.4rem, 3vw, 1.8rem); }
 .k-haut { position: relative; }
 .topbar .brand strong, .k-haut .brand strong { font-family: var(--b-titre); font-weight: 400; font-size: 1.35rem; line-height: 1.1; color: var(--f-creme); }
 .topbar .brand small, .k-haut small { color: var(--f-or) !important; opacity: 1; letter-spacing: .12em; text-transform: uppercase; font-size: .68rem; }
+.topbar .mp-heure { color: var(--f-creme); border-left-color: rgba(245, 239, 228, .25); }   /* heure de la caisse lisible sur le bandeau vert */
+.topbar .mp-heure small { color: rgba(245, 239, 228, .72); }
 .topbar .btn, .topbar .mp-btn, .k-haut .btn { background: transparent; border-color: rgba(245, 239, 228, .45); color: var(--f-creme); }
 .topbar .btn.primary, .topbar .mp-btn.primaire { background: var(--f-creme); border-color: var(--f-creme); color: var(--f-vert); }
 .topbar a, .k-haut a { color: var(--f-creme); }
@@ -114,7 +116,8 @@ body.kds.sombre .kds-tete { background: #0c120e; }
   body.gestion #ecran-app .liens-tete { display: none !important; }
 }
 @media (min-width: 900px) {
-  body.gestion #ecran-app > .tabbar { top: 61px; background: var(--f-creme); border-bottom: 1px solid var(--f-ligne); }
+  body.gestion #ecran-app > .tabbar { top: 61px; background: var(--f-creme); border-bottom: 1px solid var(--f-ligne); padding-left: .4rem; padding-right: .4rem; gap: .15rem; }
+  body.gestion #ecran-app > .tabbar button { padding: .5rem .5rem; gap: .28rem; font-size: .9rem; }
   body.gestion #ecran-app > .tabbar button.actif { background: var(--f-carte); color: var(--f-vert); }
 }
 .btn-caisse { background: transparent !important; color: var(--f-creme) !important; border: 1.5px solid rgba(245, 239, 228, .45); border-radius: 999px !important; }

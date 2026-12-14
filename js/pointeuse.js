@@ -1,3 +1,4 @@
+import './applis.js';   // pied de page légal (version, mentions)
 // Mode pointeuse : tablette fixe dans l'établissement. Chaque salarié pointe avec son code personnel.
 import { CONFIG } from './config.js';
 import { sb } from './data.js';

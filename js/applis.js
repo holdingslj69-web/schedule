@@ -2,7 +2,9 @@
 // toucher le logo ouvre la liste des applis pour passer de l'une à l'autre.
 // Schedule et la caisse sont sur le même site (le-bistrot.pages.dev, ou holdingslj69-web.github.io en secours) : liens depuis la racine.
 // Même fichier dans les deux dépôts.
+import { CONFIG } from './config.js';   // js/config.js du dépôt (caisse ou Schedule) : sa version s'affiche en bas des pages
 const CAISSE = '/caisse/';
+export const PAGE_LEGALE = CAISSE + 'legal.html';
 export const APPLIS = [
   { id: 'schedule', lettre: 'S', nom: 'Schedule', sous: 'Planning, pointeuse, équipe', href: '/schedule/' },
   { id: 'gestion', lettre: 'C', nom: 'Caisse · Gestion', sous: 'Carte, plan de salle, ventes, réglages', href: CAISSE },
@@ -84,4 +86,26 @@ export function menuParLogo(selecteur, actuelle, extras) {
   document.addEventListener('keydown', e => {
     if ((e.key === 'Enter' || e.key === ' ') && viser(e)) { e.preventDefault(); ouvrirMenuApplis(actuelle, viser(e), []); }
   });
+}
+
+// ------------------------------------------------------------------ Pied de page commun (toutes les applis)
+// Nom de l'appli, numéro de version, puis À propos · Mentions légales · CGV · Confidentialité (page unique legal.html).
+// Une page pose <footer class="pied-bistrot" data-appli="…"></footer> : il est rempli tout seul.
+// Les écrans redessinés par le code (caisse, cuisine) appellent piedDePage('caisse').
+const NOMS_PIED = { pointeuse: 'Pointeuse', points: 'Mes points', voir: 'La carte', accueil: 'Le Bistrot' };
+export const VERSION = CONFIG?.version || '';
+export function piedDePage(appli, { version = VERSION, court = false } = {}) {
+  const nom = NOMS_PIED[appli] || APPLIS.find(a => a.id === appli)?.nom || 'Le Bistrot';
+  const q = `?app=${encodeURIComponent(appli)}${version ? '&v=' + encodeURIComponent(version) : ''}`;
+  const lien = (ancre, texte) => `<a href="${PAGE_LEGALE}${q}#${ancre}">${texte}</a>`;
+  // court : pour un coin d'écran (caisse) : version et un seul lien vers la page des informations légales
+  if (court) return `<span class="pb-version">v${esc(version)}</span>${lien('apropos', 'Infos légales')}`;
+  return `<span class="pb-appli">${esc(nom)}${version ? ` <span class="pb-version">v${esc(version)}</span>` : ''}</span>`
+    + `<nav class="pb-liens" aria-label="Informations légales">${lien('apropos', 'À propos')}${lien('mentions', 'Mentions légales')}${lien('conditions', 'CGV')}${lien('confidentialite', 'Confidentialité')}</nav>`;
+}
+export function remplirPieds(racine = document) {
+  racine.querySelectorAll?.('.pied-bistrot[data-appli]').forEach(f => { if (!f.dataset.rempli) { f.innerHTML = piedDePage(f.dataset.appli); f.dataset.rempli = '1'; } });
+}
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => remplirPieds()); else remplirPieds();
 }

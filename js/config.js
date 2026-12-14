@@ -1,6 +1,7 @@
 // Paramètres de l'appli Schedule.
 export const CONFIG = {
   etablissement: 'Le Bistrot',
+  version: '1.53',   // affichée dans le pied de page (avec CACHE de sw.js)
   appUrl: location.origin + '/schedule/',   // même site que la caisse (Cloudflare, ou GitHub en secours)
   supabaseUrl: 'https://hgxpvmviywaudtrhosdl.supabase.co',
   // Clé publique : faite pour être dans le navigateur, la sécurité est assurée par les règles de la base.
