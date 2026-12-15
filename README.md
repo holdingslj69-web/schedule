@@ -47,3 +47,22 @@ Depuis v16, les nouvelles fonctions SQL ne sont plus exécutables par défaut : 
 - **Signature électronique simple** (art. 1366 et 1367 du Code civil) : compte personnel + code pointeuse + case « Je certifie… », sur le contenu affiché (empreinte SHA-256 vérifiée côté base). Contestation possible avec explication (alerte `releve_conteste` aux responsables).
 - **Trace** : table `releves`, jamais supprimable ; un relevé signé n'est plus modifiable ; une heure corrigée après signature crée une nouvelle version (l'ancienne reste, statut « remplacé »). À conserver au moins 1 an.
 - Notifications ouvertes aux salariés (`push_abonner`), clé publique lue par la base (`push_cle`).
+
+## Version commerciale (v21, version 1.54)
+Schedule peut être vendu à d'autres établissements. Le Bistrot n'est pas concerné : `commercial: false` dans `js/config.js`, et ses données sont marquées « interne » (illimité).
+
+**Ce qui est prêt**
+- **Inscription en ligne** (`index.html?inscription=1`) : nom de l'établissement, e-mail, mot de passe, acceptation **séparée** des CGU/CGV et de l'accord de traitement des données (RGPD art. 28), consentement **facultatif** aux communications (jamais pré-coché). Confirmation par e-mail, puis l'établissement se crée à la première connexion (`etablissement_creer`), avec preuve datée (`acceptations`).
+- **Essai gratuit 30 jours**, bandeau des jours restants ; après l'essai + 7 jours de grâce, planning, équipe et publication **bloqués dans la base** (déclencheurs) ; pointeuse, relevés, demandes et export toujours possibles.
+- **Abonnement** : bouton « S'abonner » → lien de paiement Stripe (`produit.lienPaiement`, avec l'identifiant du client) ; activation par l'éditeur dans le SQL Editor : `select editeur_activer('client@exemple.fr', '2027-12-31');`. Suivi : `select * from editeur_clients();`. Aussi `editeur_prolonger_essai`, `editeur_statut`.
+- **Réglages › Mon établissement** : nom, créneaux rapides, pauses repas (propres à chaque établissement). **Réglages › Abonnement** : état, tarif, conditions acceptées (et nouvelle version à accepter), communications, résiliation (effet fin de période, données conservées 3 mois). **Export complet** (`etablissement_export`).
+- **Pages** : `legal.html` (mentions, CGU/CGV, accord de traitement avec sous-traitants, confidentialité ; modèles à faire relire par un avocat) et `decouvrir.html` (présentation, tarif, FAQ).
+- **Notes « à faire vérifier »** (📌) sur les contrats et courriers (écran + mention « modèle à faire contrôler » imprimée, décochable pour la version définitive), période d'essai, heures, préparation de la paie, mutuelle, DPAE.
+- **Étanchéité entre établissements testée** : `tests/lancer.sh` (base PostgreSQL locale jetable, 21 contrôles), relancé par GitHub Actions.
+
+**Pour lancer la vente (à faire par l'éditeur)**
+1. Société d'édition, prix, assurance responsabilité civile professionnelle ; relecture de `legal.html` par un avocat.
+2. Nouveau projet Supabase (région Paris, offre payante conseillée : pas de mise en pause, sauvegardes) : `schema.sql` puis `v2.sql` à `v21.sql` ; fonctions `compte-salarie` et `notifier`.
+   Authentication : inscriptions par e-mail activées, « Site URL » et « Redirect URLs » = adresse de l'appli, envoi des e-mails par un SMTP (ex. Brevo, gratuit jusqu'à 300 e-mails/jour) car l'envoi intégré de Supabase est très limité.
+3. Nouveau site (ex. projet Cloudflare Pages à part, nom de domaine) avec `js/config.js` : `commercial: true`, `supabaseUrl`/`supabaseKey` du nouveau projet, `appUrl`, `produit` (prix, lien de paiement, support), `editeur`.
+4. Lien de paiement Stripe (abonnement mensuel ou annuel) ; à chaque paiement, `editeur_activer(...)`.

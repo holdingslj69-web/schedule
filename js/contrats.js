@@ -6,7 +6,7 @@
 // L3123-6 et suivants (temps partiel), R1221-34 et suivants (informations à remettre, décret 2023-1004),
 // R1221-9 (mention de la DPAE), convention collective HCR du 30 avril 1997 (IDCC 1979).
 import { db } from './data.js';
-import { $, $$, esc, toast, modal } from './ui.js';
+import { aVerifier, $, $$, esc, toast, modal } from './ui.js';
 import { today, addDays } from './dates.js';
 import { positionDe, tauxMinimum, NIVEAUX_HCR, euroH } from './hcr.js';
 import { tauxHoraire } from './cout.js';
@@ -100,8 +100,8 @@ export async function ouvrirContrats(r, employes = null) {
     titre: `Contrats et courriers · ${prenom(r)} ${(r.nom || '').toUpperCase()}`,
     sousTitre: `${esc(CONTRATS_REG[r.type_contrat] || '')}${r.temps_partiel ? ' à temps partiel' : ''} · entrée le ${dateLongue(r.date_entree)}`,
     large: true,
-    corps: `${cerfa}${alerteSalaire(r, e)}
-      <h4 class="sous-titre">Période d'essai</h4>${etatEssai}
+    corps: `${aVerifier('contrat')}${cerfa}${alerteSalaire(r, e)}
+      <h4 class="sous-titre">Période d'essai</h4>${aVerifier('essai')}${etatEssai}
       ${legal ? `<p class="muted small">${esc(legal.texte)}</p>` : ''}
       <h4 class="sous-titre">Documents</h4>
       ${docs.length ? `<div class="docs-liste">${docs.map(d => {
@@ -176,6 +176,9 @@ async function preparer(type, r, e, emp) {
       <label class="check"><input type="checkbox" name="maj" checked> Noter « essai concluant » dans le registre</label>`;
     apres = f => f.maj.checked ? { essai_issue: 'concluante', essai_issue_date: fin && fin < f.signature.value ? fin : f.signature.value } : null;
   }
+  const estContrat = ['cdi', 'cdd', 'extra', 'avenant_cdd'].includes(type);
+  corps = `${aVerifier(estContrat ? 'contrat' : 'courrier')}${corps}
+    <label class="check"><input type="checkbox" name="note_modele" checked> Imprimer la mention « modèle à faire contrôler » en haut du document (décoche-la pour la version définitive, une fois le document vérifié)</label>`;
   const { action, form } = await modal({
     titre: DOCS[type], sousTitre: `${esc(prenom(r))} ${esc((r.nom || '').toUpperCase())}`, corps,
     actions: [{ spacer: true }, { label: 'Annuler', value: 'cancel', submit: false }, { label: '🖨️ Imprimer / PDF', value: 'ok', cls: 'primary' }],
@@ -196,6 +199,7 @@ async function preparer(type, r, e, emp) {
   if (action !== 'ok') return null;
   const p = Object.fromEntries([...new FormData(form)].map(([k, x]) => [k, x]));
   p.dispense = form.dispense?.checked; p.mode = form.mode?.value;
+  p.note_modele = form.note_modele?.checked;
   imprimer(type, r, e, emp, p);
   const champs = apres?.(form);
   if (!champs) return null;
@@ -207,7 +211,8 @@ async function preparer(type, r, e, emp) {
 function imprimer(type, r, e, emp, p) {
   const html = { cdi: contrat, cdd: contrat, extra: contrat, avenant_cdd: avenantCdd, essai_renouv: lettreRenouvellement, essai_fin: lettreRupture, essai_ok: lettreConfirmation }[type](type, r, e, emp, p);
   const zone = $('#print');
-  zone.innerHTML = `<div class="doc-contrat">${html}</div>`;
+  const note = p?.note_modele ? `<p class="note-modele"><strong>Modèle préparé avec Schedule, à faire contrôler</strong> par l'expert-comptable ou un juriste en droit social avant signature. Une fois vérifié, réimprime le document sans cette mention.</p>` : '';
+  zone.innerHTML = `<div class="doc-contrat">${note}${html}</div>`;
   // Les courriers s'impriment en A4 portrait (le planning, lui, est en paysage)
   const page = document.createElement('style');
   page.textContent = '@media print { @page { size: A4 portrait; margin: 18mm 18mm 16mm; } }';

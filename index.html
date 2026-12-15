@@ -30,7 +30,27 @@
         <label>Mot de passe<input type="password" name="password" autocomplete="current-password" required></label>
         <button class="btn primary" type="submit">Se connecter</button>
         <button class="btn ghost" type="button" id="btn-vers-activation">Première connexion ou mot de passe oublié</button>
+        <button class="lien petit" type="button" id="btn-mdp-gerant">Gérant : mot de passe oublié ?</button>
         <p class="erreur" id="login-erreur" role="alert"></p>
+        <div class="bloc-inscription" id="bloc-inscription" hidden>
+          <p class="small"><strong>Nouvel établissement ?</strong> Essai gratuit, sans carte bancaire.</p>
+          <button class="btn" type="button" id="btn-vers-inscription">Créer le compte de mon établissement</button>
+        </div>
+      </form>
+
+      <form id="form-inscription" hidden novalidate>
+        <p class="small">Crée le compte de ton établissement : tu en seras le gérant. <span id="essai-texte"></span></p>
+        <label>Nom de l'établissement<input name="nom" maxlength="80" required autocomplete="organization" placeholder="ex. Brasserie du Port"></label>
+        <label>Ton e-mail<input type="email" name="email" required autocomplete="email" autocapitalize="none"></label>
+        <label>Mot de passe<input type="password" name="password" minlength="8" required autocomplete="new-password"></label>
+        <label>Confirme le mot de passe<input type="password" name="password2" minlength="8" required autocomplete="new-password"></label>
+        <label class="check"><input type="checkbox" name="cgu" required> <span>J'accepte les <a href="legal.html#conditions" target="_blank" rel="noopener">conditions générales d'utilisation et de vente</a>.</span></label>
+        <label class="check"><input type="checkbox" name="dpa" required> <span>J'accepte l'<a href="legal.html#traitement" target="_blank" rel="noopener">accord de traitement des données</a> (RGPD) : Schedule traite les données de mon équipe pour mon compte.</span></label>
+        <label class="check"><input type="checkbox" name="communications"> <span>J'accepte de recevoir des nouvelles de Schedule (nouvelles fonctions, conseils). Facultatif, modifiable à tout moment.</span></label>
+        <p class="muted petit">Tes données et celles de ton équipe : voir la <a href="legal.html#confidentialite" target="_blank" rel="noopener">politique de confidentialité</a>.</p>
+        <button class="btn primary" type="submit">Créer mon compte</button>
+        <button class="btn ghost" type="button" id="btn-inscription-retour">Retour</button>
+        <p class="erreur" id="inscription-erreur" role="alert"></p>
       </form>
 
       <form id="form-activation" hidden>

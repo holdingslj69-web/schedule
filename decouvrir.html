@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Schedule · Le planning des restaurants, simple et conforme HCR</title>
+  <meta name="description" content="Planning du personnel, pointeuse, relevés d'heures signés, registre du personnel et préparation de la paie pour les cafés, hôtels et restaurants. Essai gratuit.">
+  <meta name="theme-color" content="#1f2a24">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/bistrot.css">
+  <style>
+    body { margin: 0; background: #f5efe4; color: #1f2a24; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+    .haut { background: #1f2a24; color: #f5efe4; padding: 3.2rem 1.2rem 3.6rem; text-align: center; }
+    .haut .logo { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 16px; background: #c8a45c; color: #1f2a24; font: 700 34px Georgia, serif; }
+    .haut h1 { font: 700 clamp(1.8rem, 5vw, 2.8rem)/1.15 Georgia, serif; margin: 1rem auto .6rem; max-width: 760px; }
+    .haut p { max-width: 620px; margin: 0 auto 1.6rem; opacity: .9; font-size: 1.08rem; line-height: 1.5; }
+    .cta { display: inline-block; background: #c8a45c; color: #1f2a24; font-weight: 700; padding: .9rem 1.6rem; border-radius: 999px; text-decoration: none; font-size: 1.05rem; }
+    .cta.second { background: transparent; color: #f5efe4; border: 1.5px solid #c8a45c; margin-left: .5rem; }
+    .petit { font-size: .85rem; opacity: .85; margin-top: .9rem; }
+    section { max-width: 1040px; margin: 0 auto; padding: 2.6rem 1.2rem; }
+    h2 { font: 700 1.7rem Georgia, serif; text-align: center; margin: 0 0 1.6rem; }
+    .grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; }
+    .carte { background: #fff; border-radius: 14px; padding: 1.1rem 1.2rem; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+    .carte b { display: block; font-size: 1.05rem; margin-bottom: .35rem; }
+    .carte span { font-size: .93rem; line-height: 1.45; color: #3c463f; }
+    .ico { font-size: 1.6rem; display: block; margin-bottom: .3rem; }
+    .prix { text-align: center; background: #fff; border-radius: 16px; padding: 1.8rem 1.2rem; max-width: 520px; margin: 0 auto; border: 2px solid #c8a45c; }
+    .prix .montant { font: 700 2rem Georgia, serif; margin: .4rem 0; }
+    .prix ul { text-align: left; display: inline-block; margin: .6rem 0 1.2rem; line-height: 1.7; }
+    .note { max-width: 760px; margin: 0 auto; font-size: .88rem; color: #4b3d1c; background: #fff7e6; border-left: 4px solid #c8a45c; padding: .8rem 1rem; border-radius: 8px; line-height: 1.5; }
+    details { background: #fff; border-radius: 12px; padding: .8rem 1rem; margin: .5rem auto; max-width: 760px; }
+    summary { font-weight: 600; cursor: pointer; }
+    details p { font-size: .93rem; line-height: 1.5; margin: .5rem 0 0; }
+    .pied-bistrot { text-align: center; padding: 1.5rem; }
+  </style>
+</head>
+<body>
+  <header class="haut">
+    <span class="logo">S</span>
+    <h1>Le planning de votre restaurant, simple et conforme à la convention HCR</h1>
+    <p>Planning, pointeuse sur tablette, relevés d'heures signés, registre du personnel et préparation de la paie : tout au même endroit, pensé par un restaurateur, utilisable en 5 minutes.</p>
+    <a class="cta" href="index.html?inscription=1">Essayer gratuitement</a><a class="cta second" href="index.html">Se connecter</a>
+    <p class="petit"><span data-essai></span> jours d'essai gratuit · sans carte bancaire · sans engagement</p>
+  </header>
+
+  <section>
+    <h2>Tout ce dont un gérant a besoin pour son équipe</h2>
+    <div class="grille">
+      <div class="carte"><span class="ico">📅</span><b>Planning de la semaine</b><span>Créneaux rapides, coupures, copie de semaine, publication à l'équipe par notification. Alertes si une règle HCR n'est pas respectée (durées, repos, amplitude, mineurs).</span></div>
+      <div class="carte"><span class="ico">⏱️</span><b>Pointeuse sur tablette</b><span>Chacun pointe avec son code, sur la tablette de l'établissement. Sans géolocalisation ni photo. Retards et oublis signalés aux responsables.</span></div>
+      <div class="carte"><span class="ico">✍️</span><b>Relevés d'heures signés</b><span>Le relevé de la semaine se remplit tout seul avec la pointeuse et se signe sur le téléphone, par le salarié puis par l'employeur.</span></div>
+      <div class="carte"><span class="ico">📨</span><b>Congés et absences</b><span>Demandes depuis le téléphone, validation en un geste, compteurs de congés payés, jours fériés, justificatifs.</span></div>
+      <div class="carte"><span class="ico">📒</span><b>Registre et embauche</b><span>Registre du personnel, aide à la DPAE, contrats et courriers modèles (CDI, CDD, extra, période d'essai), alerte de fin d'essai et de fin de CDD.</span></div>
+      <div class="carte"><span class="ico">💶</span><b>Préparation de la paie</b><span>Récap du mois : heures, heures supplémentaires HCR, repas, absences, mutuelle, estimation du net, export pour le cabinet de paie. Coffre-fort des bulletins.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="prix">
+      <b>Abonnement Schedule</b>
+      <div class="montant" data-prix></div>
+      <ul><li>Salariés illimités, un établissement</li><li>Appli installable sur téléphone, tablette et ordinateur</li><li>Données hébergées en France</li><li>Export de toutes vos données à tout moment</li></ul><br>
+      <a class="cta" href="index.html?inscription=1">Commencer l'essai gratuit</a>
+    </div>
+  </section>
+
+  <section>
+    <p class="note">📌 <strong>Schedule aide, votre expert-comptable valide.</strong> Les calculs (heures, repos, période d'essai, paie) sont donnés à titre indicatif et les contrats sont des modèles :
+      faites-les vérifier par votre expert-comptable, votre cabinet de paie ou un juriste avant de les utiliser.</p>
+  </section>
+
+  <section>
+    <h2>Questions fréquentes</h2>
+    <details><summary>Que se passe-t-il à la fin de l'essai ?</summary><p>Vous choisissez de vous abonner. Sinon, après 7 jours de grâce, le planning ne peut plus être modifié, mais la pointeuse, les relevés et l'export de vos données restent accessibles : vous ne perdez rien.</p></details>
+    <details><summary>Où sont mes données et celles de mon équipe ?</summary><p>Hébergées en France (Paris). Chaque établissement est isolé des autres. Vous restez responsable des données de votre équipe ; Schedule les traite pour votre compte selon l'accord de traitement des données (RGPD).</p></details>
+    <details><summary>Puis-je résilier quand je veux ?</summary><p>Oui, sans engagement, depuis les Réglages. La résiliation prend effet à la fin de la période payée. Exportez vos données avant : elles sont supprimées 3 mois après.</p></details>
+    <details><summary>Mes salariés doivent-ils installer quelque chose ?</summary><p>Non : un lien et un code suffisent. Ils peuvent ajouter l'appli sur l'écran d'accueil de leur téléphone pour recevoir le planning et les notifications.</p></details>
+    <details><summary>Une question avant de commencer ?</summary><p>Écrivez-nous : <span data-support></span>.</p></details>
+  </section>
+  <footer class="pied-bistrot" data-appli="schedule"></footer>
+  <script type="module">
+    import { CONFIG } from './js/config.js';
+    import './js/applis.js';
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    document.querySelectorAll('[data-essai]').forEach(x => { x.textContent = CONFIG.produit.essaiJours; });
+    document.querySelectorAll('[data-prix]').forEach(x => { x.textContent = CONFIG.produit.prix || 'Tarif sur demande'; });
+    document.querySelectorAll('[data-support]').forEach(x => { x.innerHTML = CONFIG.produit.support ? `<a href="mailto:${esc(CONFIG.produit.support)}">${esc(CONFIG.produit.support)}</a>` : 'l\'adresse de contact des mentions légales'; });
+  </script>
+</body>
+</html>

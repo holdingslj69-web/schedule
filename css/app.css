@@ -538,3 +538,24 @@ table.detail-salaire tr.total td { font-weight: 700; border-top: 2px solid rgba(
 .mut-salarie { border: 1px solid var(--bord, #ddd); border-radius: 10px; padding: .55rem .7rem; margin-bottom: .5rem; }
 .mut-tete { margin-bottom: .3rem; }
 .mut-info:empty { display: none; }
+
+/* Note « à faire vérifier » (contrats, paie, heures, essai, mutuelle) */
+.a-verifier { display: flex; gap: .5rem; align-items: flex-start; background: #f5efe4; border: 1px solid #e2d3b0; border-left: 4px solid #c8a45c; border-radius: 10px; padding: .55rem .75rem; margin: .4rem 0 .8rem; font-size: .86rem; color: #4b3d1c; }
+.a-verifier p { margin: 0; }
+.doc-contrat .note-modele { border: 1.5px dashed #a07a2c; padding: 6px 10px; margin: 0 0 12px; font-size: 9.5pt; color: #6b5218; }
+
+/* Version commerciale : inscription */
+#form-inscription label.check, .modal label.check.long { align-items: flex-start; font-size: .86rem; line-height: 1.35; }
+#form-inscription label.check input, .modal label.check.long input { margin-top: .2rem; }
+.bloc-inscription { margin-top: 1rem; padding-top: .9rem; border-top: 1px solid rgba(0,0,0,.08); text-align: center; }
+.petit { font-size: .8rem; }
+#btn-mdp-gerant { margin: .2rem auto 0; display: block; font-size: .8rem; }
+.liens-legaux { margin-top: .9rem; font-size: .75rem; text-align: center; color: var(--f-gris, #777); }
+.liens-legaux a { color: inherit; margin: 0 .3rem; }
+/* Bandeau d'abonnement (essai, fin d'essai) */
+.bandeau-abo { display: flex; flex-wrap: wrap; gap: .5rem .8rem; align-items: center; justify-content: space-between; padding: .55rem .9rem; margin: 0 0 .8rem; border-radius: 10px; font-size: .88rem; background: #f5efe4; border: 1px solid #e2d3b0; color: #4b3d1c; }
+.bandeau-abo.fin { background: #fbe9e6; border-color: #ecb3a8; color: #7c2214; }
+.bandeau-abo .btn { padding: .35rem .8rem; }
+#form-inscription label.check input, .modal label.check.long input, label.check.long input { flex: 0 0 auto; width: 18px; height: 18px; }
+.creneau-ligne { align-items: end; border-bottom: 1px dashed rgba(0,0,0,.08); padding-bottom: .4rem; margin-bottom: .4rem; }
+@media (max-width: 640px) { .creneau-ligne { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem .5rem; } .creneau-ligne label:first-child { grid-column: 1 / -1; } }

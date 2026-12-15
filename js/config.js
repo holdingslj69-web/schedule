@@ -1,7 +1,24 @@
 // Paramètres de l'appli Schedule.
 export const CONFIG = {
-  etablissement: 'Le Bistrot',
-  version: '1.53',   // affichée dans le pied de page (avec CACHE de sw.js)
+  // Version vendue à d'autres établissements : true = inscription en ligne, essai gratuit, abonnement, pages légales de Schedule,
+  // sans les liens vers les applis du Bistrot. Le Bistrot garde false (son établissement est « interne », illimité).
+  // Une version commerciale tourne sur son propre projet Supabase (voir README › Version commerciale).
+  commercial: false,
+  produit: {
+    nom: 'Schedule',
+    essaiJours: 30,                // doit être égal à abonnement_jours_essai() dans supabase/v21.sql
+    prix: '',                      // ex. '29 € HT par mois et par établissement' — à fixer par l'éditeur
+    lienPaiement: '',              // lien de paiement Stripe (Payment Link) créé par l'éditeur dans son tableau de bord Stripe
+    support: '',                   // e-mail de support affiché aux clients
+  },
+  // Éditeur (société qui vend Schedule) : affiché dans les mentions légales, les CGU/CGV et l'accord de traitement
+  editeur: {
+    raison: '', forme: '', capital: '', siege: '', rcs: '', tva: '', directeur: '', email: '', telephone: '',
+  },
+  // Versions des documents acceptés à l'inscription (date de la version en vigueur de legal.html)
+  documents: { cgu: '2026-12-15', dpa: '2026-12-15' },
+  etablissement: 'Le Bistrot',   // nom par défaut ; chaque établissement règle le sien (Réglages › Mon établissement)
+  version: '1.54',   // affichée dans le pied de page (avec CACHE de sw.js)
   appUrl: location.origin + '/schedule/',   // même site que la caisse (Cloudflare, ou GitHub en secours)
   supabaseUrl: 'https://hgxpvmviywaudtrhosdl.supabase.co',
   // Clé publique : faite pour être dans le navigateur, la sécurité est assurée par les règles de la base.

@@ -1,7 +1,7 @@
 // Registre unique du personnel (C. trav. L1221-13, D1221-23 à D1221-27) et aide à la DPAE (R1221-1).
 // Réservé aux administrateurs : les règles de la base refusent tout autre accès.
 import { db } from './data.js';
-import { $, $$, esc, toast, modal } from './ui.js';
+import { aVerifier, $, $$, esc, toast, modal } from './ui.js';
 import { today } from './dates.js';
 import { essaiLegal, finDuree, lireDuree, texteDuree, dateLongue } from './essai.js';
 import { ouvrirContrats, rappelEssai } from './contrats.js';
@@ -161,7 +161,7 @@ export async function ouvrirFicheRegistre(r, { titre, nouveau = false } = {}) {
       <label id="lbl-repartition">Répartition des heures (temps partiel, obligatoire au contrat)<textarea name="repartition_horaires" rows="2" maxlength="500" placeholder="ex. mardi, jeudi et samedi de 18 h à 23 h">${esc(r.repartition_horaires)}</textarea></label>
       <label>Autorisation d'embauche (si requise)<input type="date" name="autorisation_date" value="${esc(r.autorisation_date || '')}"></label>
 
-      <h4 class="sous-titre">Période d'essai</h4>
+      <h4 class="sous-titre">Période d'essai</h4>${aVerifier('essai')}
       <p class="muted small" id="essai-regle"></p>
       <div class="row"><label>Durée prévue au contrat<input name="periode_essai" maxlength="60" value="${esc(r.periode_essai)}" placeholder="ex. 2 mois"></label>
         <label>Fin de l'essai<input type="date" name="essai_fin" value="${esc(r.essai_fin || '')}"></label>
@@ -334,7 +334,7 @@ export async function assistantDpae(r, { dejaOuvert = false } = {}) {
     titre: `DPAE · ${r.prenoms} ${r.nom.toUpperCase()}`,
     sousTitre: 'À faire au plus tôt 8 jours avant l\'embauche, et toujours avant la prise de poste.',
     large: true,
-    corps: `
+    corps: `${aVerifier('dpae')}
       ${manque.length ? `<div class="alerte">À compléter avant de déclarer : ${esc(manque.join(', '))}.${manque.some(m => ['raison sociale', 'SIRET', 'code APE', 'adresse de l\'établissement', 'service de santé au travail'].includes(m)) ? ' Les infos employeur se remplissent une fois pour toutes dans l\'onglet Registre (bouton « Employeur »).' : ''}</div>` : ''}
       ${dejaOuvert ? '<p class="ok-msg small">↗ Le formulaire DPAE de l\'Urssaf s\'est ouvert dans un nouvel onglet : connecte-toi, puis reviens ici pour copier les informations.</p>' : ''}
       <ol class="etapes">

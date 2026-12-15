@@ -4,7 +4,8 @@
 // Même fichier dans les deux dépôts.
 import { CONFIG } from './config.js';   // js/config.js du dépôt (caisse ou Schedule) : sa version s'affiche en bas des pages
 const CAISSE = '/caisse/';
-export const PAGE_LEGALE = CAISSE + 'legal.html';
+// Version commerciale de Schedule (CONFIG.commercial) : ses propres pages légales, sans les applis du Bistrot
+export const PAGE_LEGALE = CONFIG?.commercial ? 'legal.html' : CAISSE + 'legal.html';
 export const APPLIS = [
   { id: 'schedule', lettre: 'S', nom: 'Schedule', sous: 'Planning, pointeuse, équipe', href: '/schedule/' },
   { id: 'gestion', lettre: 'C', nom: 'Caisse · Gestion', sous: 'Carte, plan de salle, ventes, réglages', href: CAISSE },
@@ -34,7 +35,7 @@ if (typeof window !== 'undefined' && !window.__bistrotErreurs) {
   window.addEventListener('unhandledrejection', e => noter(e.reason?.message || e.reason));
 }
 // Sur le site Cloudflare, la page d'accueil réunit toutes les applis
-if (typeof location !== 'undefined' && !location.hostname.endsWith('github.io')) {
+if (typeof location !== 'undefined' && !location.hostname.endsWith('github.io') && !CONFIG?.commercial) {
   APPLIS.unshift({ id: 'accueil', lettre: '⌂', nom: 'Toutes les applis', sous: 'Page d\'accueil du Bistrot', href: '/' });
 }
 

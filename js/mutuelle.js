@@ -2,7 +2,7 @@
 // et situation de chaque salarié (affilié seul ou en famille, dispensé, versement santé).
 // Administrateurs uniquement. Textes : C. sécu. soc. L911-7, L911-7-1, D911-2 à D911-8 ; régime frais de santé HCR.
 import { db } from './data.js';
-import { $, $$, esc, toast, modal } from './ui.js';
+import { aVerifier, $, $$, esc, toast, modal } from './ui.js';
 import { today } from './dates.js';
 import { STATUTS_MUTUELLE, MOTIFS_DISPENSE, JUSTIF_ANNUEL, cotisationMutuelle, mutuelleRenseignee, euros } from './salaire.js';
 
@@ -42,7 +42,7 @@ export async function carteMutuelle(el, employes) {
   const compte = st => actifs.filter(e => (msDe(e)?.statut || 'a_definir') === st).length;
   const aRegler = actifs.filter(e => pointsMutuelle(e, msDe(e), m).length);
   const c = cotisationMutuelle(m, { statut: 'isole' });
-  el.innerHTML = `<h3>🩺 Mutuelle d'entreprise</h3>
+  el.innerHTML = `<h3>🩺 Mutuelle d'entreprise</h3>${aVerifier('mutuelle')}
     ${mutuelleRenseignee(m)
       ? `<p class="small"><strong>${esc(m.organisme || 'Organisme non indiqué')}</strong>${m.contrat ? ` · contrat ${esc(m.contrat)}` : ''} · ${euros(c.total)} par mois et par salarié, dont ${euros(c.employeur)} payés par l'employeur (${Number(m.part_employeur)} %) et ${euros(c.salarie)} par le salarié.</p>
          <p class="small">${compte('isole') + compte('famille')} affilié(s) · ${compte('dispense')} dispensé(s) · ${compte('versement_sante')} versement(s) santé${compte('a_definir') ? ` · <strong>${compte('a_definir')} à définir</strong>` : ''}</p>

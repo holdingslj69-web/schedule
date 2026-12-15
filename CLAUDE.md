@@ -19,3 +19,9 @@ Toujours **répondre en français**, simplement. Yannis n'est pas développeur :
 - Vanilla JS (modules ES), sans étape de construction : `js/app.js`, `js/gerant.js`, `js/salarie.js`, `js/pointeuse.js`…
 - Thème commun « Fidèles » : `css/bistrot.css` et `css/applis.css`, **mêmes fichiers que dans le dépôt caisse** ; menu des applis : `js/applis.js` (même fichier).
 - Après une modification : incrémenter `CACHE` dans `sw.js`.
+
+## Version commerciale (v21)
+- `CONFIG.commercial` (js/config.js) : false pour le Bistrot ; true pour la version vendue (inscription, essai, abonnement, `legal.html`, `decouvrir.html`, pas de liens vers les applis du Bistrot). `js/applis.js` en tient compte (même fichier dans le dépôt caisse).
+- Base : `supabase/v21.sql` (tables `etablissements`, `acceptations` ; blocage après essai par déclencheurs sur shifts/employees/published_weeks, sauf codes et pointeuse ; fonctions `editeur_*` réservées au SQL Editor).
+- Tests : `bash tests/lancer.sh` (Postgres local jetable, socle `tests/00_socle.sql`, étanchéité entre établissements) ; tout nouveau script doit passer ces tests.
+- Contrats, courriers, essai, heures, paie, mutuelle, DPAE : toujours la note 📌 `aVerifier('…')` (js/ui.js) — ce sont des modèles et des calculs indicatifs à faire vérifier par l'expert-comptable ou un juriste.

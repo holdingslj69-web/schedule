@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Schedule · Informations légales</title>
+  <meta name="theme-color" content="#1f2a24">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/bistrot.css">
+  <style>
+    .legal { max-width: 820px; margin: 0 auto; padding: 1rem 1rem 3rem; line-height: 1.55; }
+    .legal h1 { font-family: Georgia, serif; margin: .3rem 0 .2rem; }
+    .legal h2 { font-family: Georgia, serif; border-bottom: 2px solid #c8a45c; padding-bottom: .2rem; margin-top: 2.2rem; scroll-margin-top: 4.5rem; }
+    .legal h3 { margin: 1.2rem 0 .3rem; font-size: 1rem; }
+    .legal p, .legal li { font-size: .95rem; }
+    .legal .sommaire { display: flex; flex-wrap: wrap; gap: .4rem; margin: .8rem 0; }
+    .legal .sommaire a { padding: .3rem .7rem; border: 1px solid #e2d3b0; border-radius: 999px; text-decoration: none; color: #1f2a24; font-size: .85rem; background: #fff; }
+    .legal .modele { background: #fbe9e6; border-left: 4px solid #b3412f; padding: .6rem .9rem; border-radius: 8px; font-size: .9rem; }
+    .legal table { width: 100%; border-collapse: collapse; font-size: .88rem; margin: .5rem 0 1rem; }
+    .legal th, .legal td { border: 1px solid #e2d3b0; padding: .4rem .55rem; text-align: left; vertical-align: top; }
+    .legal th { background: #f5efe4; }
+    .vide { background: #fff3cd; padding: 0 .25rem; border-radius: 4px; }
+    .version { color: #6b5a33; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <header class="topbar"><div class="brand"><span class="logo sm">S</span><div><strong>Schedule</strong><small>Informations légales</small></div></div></header>
+  <main class="legal">
+    <h1>Informations légales</h1>
+    <p class="version">Version en vigueur : <span data-version></span></p>
+    <p class="modele"><strong>Modèles à faire relire par un avocat avant toute commercialisation.</strong> Les champs surlignés sont à compléter dans la configuration (éditeur, prix, support).</p>
+    <nav class="sommaire" aria-label="Sommaire">
+      <a href="#apropos">À propos</a><a href="#mentions">Mentions légales</a><a href="#conditions">CGU / CGV</a><a href="#traitement">Accord de traitement des données</a><a href="#confidentialite">Confidentialité</a>
+    </nav>
+
+    <h2 id="apropos">À propos</h2>
+    <p><strong>Schedule</strong> (version <span data-v></span>) est une application en ligne de planning du personnel, de pointage et de gestion administrative de l'équipe,
+      conçue pour les cafés, hôtels et restaurants (convention collective HCR). Elle est éditée par <span data-e="raison"></span>.</p>
+    <p>Schedule aide l'employeur : elle prépare, calcule et alerte. Elle ne remplace ni l'expert-comptable, ni le cabinet de paie, ni un juriste en droit social :
+      les contrats et courriers sont des modèles, et les calculs (heures, repos, période d'essai, estimation de paie, mutuelle) sont donnés à titre indicatif et doivent être vérifiés.</p>
+
+    <h2 id="mentions">Mentions légales</h2>
+    <h3>Éditeur</h3>
+    <p><span data-e="raison"></span>, <span data-e="forme"></span> au capital de <span data-e="capital"></span><br>
+      Siège : <span data-e="siege"></span><br>RCS : <span data-e="rcs"></span> · N° TVA : <span data-e="tva"></span><br>
+      Directeur de la publication : <span data-e="directeur"></span><br>Contact : <span data-e="email"></span> · <span data-e="telephone"></span></p>
+    <h3>Hébergement</h3>
+    <p>Données : Supabase Inc. (États-Unis, <span class="vide">[adresse à compléter]</span>), serveurs situés à Paris (France, région eu-west-3).<br>
+      Fichiers de l'application : Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, États-Unis.</p>
+    <p class="muted small">Adresses des hébergeurs à confirmer au moment de la mise en ligne commerciale.</p>
+
+    <h2 id="conditions">Conditions générales d'utilisation et de vente (CGU / CGV)</h2>
+    <p class="version">Version du <span data-doc="cgu"></span>. Elles s'appliquent entre l'éditeur et l'établissement client (professionnel), à l'exclusion de tout autre document.</p>
+    <h3>1. Objet</h3>
+    <p>Les présentes conditions encadrent l'accès à Schedule et son utilisation par l'établissement client (le « Client ») et les personnes qu'il autorise (gérant, administrateurs, managers, salariés).</p>
+    <h3>2. Compte et accès</h3>
+    <p>Le Client crée un compte gérant avec une adresse e-mail valide. Il crée ensuite les accès de son équipe et en reste responsable : il donne et retire les droits, et garde ses identifiants confidentiels.
+      Toute action faite avec un identifiant est réputée faite par son titulaire.</p>
+    <h3>3. Essai gratuit</h3>
+    <p>Un essai gratuit de <span data-p="essai"></span> jours est proposé, sans carte bancaire. À la fin de l'essai, et après un délai de grâce de 7 jours, le planning et l'équipe ne peuvent plus être modifiés tant que
+      l'abonnement n'est pas souscrit. La pointeuse, les relevés d'heures et l'export des données restent toujours accessibles.</p>
+    <h3>4. Prix et paiement</h3>
+    <p>Tarif : <span data-p="prix"></span>. Les prix sont indiqués hors taxes ; la TVA en vigueur s'ajoute. L'abonnement est payable d'avance, par le prestataire de paiement indiqué lors de la souscription.
+      L'abonnement est activé à réception du paiement. Une facture est émise pour chaque paiement. En cas d'impayé, l'accès en modification peut être suspendu après relance restée sans effet pendant 15 jours.</p>
+    <h3>5. Durée et résiliation</h3>
+    <p>L'abonnement est conclu pour la période payée (mois ou année) et se renouvelle par un nouveau paiement. Il est <strong>sans engagement</strong> : le Client peut le résilier à tout moment depuis Réglages › Abonnement,
+      avec effet à la fin de la période en cours, sans remboursement de la période entamée. Avant la fin, le Client exporte ses données (Réglages › Exporter mes données). Elles sont conservées 3 mois après la fin de l'abonnement, puis supprimées.</p>
+    <h3>6. Ce que fait Schedule, et ce qu'elle ne fait pas</h3>
+    <p>Schedule est un outil d'aide à la gestion. Les contrôles (Code du travail, convention HCR), les calculs (heures supplémentaires, repos, compteurs, période d'essai, estimation du salaire net, repas, mutuelle)
+      et les documents (contrats, avenants, courriers, relevés) sont fournis à titre indicatif, à partir des informations saisies par le Client et des règles connues à la date indiquée dans l'appli.
+      <strong>Ils ne constituent pas un conseil juridique, social ou comptable.</strong> Le Client reste seul responsable de ses décisions d'employeur, de ses déclarations (DPAE, paie, URSSAF) et des documents qu'il fait signer :
+      il les fait vérifier par son expert-comptable, son cabinet de paie ou un juriste. Les documents générés portent la mention « modèle à faire contrôler » tant que le Client ne l'a pas retirée.</p>
+    <h3>7. Obligations du Client</h3>
+    <ul><li>saisir des informations exactes et à jour, et vérifier les documents avant de les utiliser ;</li>
+      <li>informer son équipe de l'utilisation de Schedule et de ses finalités (planning, temps de travail, paie, alertes de retard aux responsables), consulter le CSE s'il en existe un ;</li>
+      <li>ne pas utiliser Schedule pour une surveillance disproportionnée des salariés, ni y déposer de données sans rapport avec la gestion du personnel ;</li>
+      <li>respecter ses propres obligations de conservation (registre du personnel, décomptes d'heures) en exportant ses données.</li></ul>
+    <h3>8. Disponibilité et données</h3>
+    <p>L'éditeur fait ses meilleurs efforts pour que Schedule soit accessible en continu, sans garantie de disponibilité permanente (maintenance, incidents des hébergeurs, réseau).
+      Les données du Client lui appartiennent ; il peut les exporter à tout moment dans un format ouvert (JSON). Les données de chaque établissement sont isolées de celles des autres établissements.</p>
+    <h3>9. Responsabilité</h3>
+    <p>L'éditeur est tenu d'une obligation de moyens. Sauf faute lourde ou intentionnelle, sa responsabilité totale, tous préjudices confondus, est limitée aux sommes payées par le Client au cours des 12 mois précédant le fait générateur.
+      L'éditeur n'est pas responsable des conséquences d'une décision prise par le Client à partir d'un calcul ou d'un document non vérifié, ni des dommages indirects (perte de chiffre d'affaires, de clientèle, sanction administrative).</p>
+    <h3>10. Données personnelles</h3>
+    <p>Pour les données de son équipe, le Client est responsable du traitement et l'éditeur est son sous-traitant : l'<a href="#traitement">accord de traitement des données</a> s'applique et fait partie des présentes conditions.
+      Pour le compte gérant (inscription, facturation, communications), l'éditeur est responsable du traitement : voir la <a href="#confidentialite">politique de confidentialité</a>.</p>
+    <h3>11. Propriété intellectuelle</h3>
+    <p>Schedule, son code, ses textes et ses modèles restent la propriété de l'éditeur. Le Client reçoit un droit d'utilisation personnel, non exclusif et non cessible pour la durée de l'abonnement, pour les besoins de son établissement.</p>
+    <h3>12. Modification des conditions</h3>
+    <p>L'éditeur peut faire évoluer les présentes conditions. La nouvelle version est présentée au gérant dans l'appli et doit être acceptée pour continuer ; à défaut, le Client peut résilier sans frais.</p>
+    <h3>13. Droit applicable</h3>
+    <p>Droit français. Entre professionnels, tout litige relève, après tentative de règlement amiable, des tribunaux du ressort du siège de l'éditeur.</p>
+
+    <h2 id="traitement">Accord de traitement des données (article 28 du RGPD)</h2>
+    <p class="version">Version du <span data-doc="dpa"></span>. Entre le Client (responsable du traitement) et l'éditeur (sous-traitant).</p>
+    <h3>1. Objet, durée, nature et finalités</h3>
+    <p>L'éditeur héberge et traite, pour le compte du Client et sur ses seules instructions (l'utilisation de Schedule et ses réglages), les données nécessaires à la gestion de son personnel :
+      plannings, temps de travail et pointages, absences et congés, relevés d'heures, registre du personnel et déclarations préalables à l'embauche, préparation de la paie, mutuelle, contrats et courriers,
+      dépôt des bulletins de paie, alertes aux responsables. L'accord dure aussi longtemps que l'abonnement, puis jusqu'à la suppression des données.</p>
+    <h3>2. Personnes et données concernées</h3>
+    <table>
+      <tr><th>Personnes</th><td>Salariés, apprentis, stagiaires et extras du Client ; gérant, administrateurs et managers.</td></tr>
+      <tr><th>Données</th><td>Identité, coordonnées, poste, qualification, contrat et horaires, salaire et taux horaire, horaires prévus et pointés, demandes d'absence, compteurs de congés,
+        informations du registre du personnel et de la DPAE (dont date et lieu de naissance, nationalité, titre de travail et, s'il est saisi, numéro de sécurité sociale), situation au regard de la mutuelle,
+        bulletins de paie déposés, code de pointage (gardé sous forme chiffrée).</td></tr>
+      <tr><th>Données sensibles</th><td>Justificatifs d'absence qui peuvent contenir des données de santé (arrêt de travail) : accès limité aux responsables autorisés, motif médical jamais affiché dans les alertes. Pas de géolocalisation ni de photo au pointage.</td></tr>
+    </table>
+    <h3>3. Obligations de l'éditeur</h3>
+    <ul><li>ne traiter les données que pour fournir Schedule, selon les instructions du Client, et l'informer s'il estime qu'une instruction est contraire au RGPD ;</li>
+      <li>garantir la confidentialité : seules les personnes de l'éditeur qui en ont besoin y accèdent, sous engagement de confidentialité ;</li>
+      <li>sécurité : connexions chiffrées (HTTPS), isolement des données de chaque établissement dans la base, droits d'accès par niveau (salarié, manager, administrateur, gérant), mots de passe et codes jamais stockés en clair,
+        hébergement en France, sauvegardes de l'hébergeur ;</li>
+      <li>aider le Client à répondre aux demandes des personnes (accès, rectification, effacement, portabilité) : export complet et modification des fiches depuis l'appli ;</li>
+      <li>notifier au Client toute violation de données le concernant dans les <strong>48 heures</strong> après en avoir eu connaissance, avec les informations utiles ;</li>
+      <li>aider le Client pour ses analyses d'impact et le registre des traitements, et mettre à sa disposition les informations nécessaires pour démontrer le respect du présent accord (audit sur demande, à frais partagés) ;</li>
+      <li>en fin de contrat : export possible à tout moment par le Client, puis suppression des données 3 mois après la fin de l'abonnement (et des sauvegardes de l'hébergeur selon leur cycle).</li></ul>
+    <h3>4. Sous-traitants ultérieurs</h3>
+    <p>Le Client autorise le recours aux sous-traitants suivants. L'éditeur l'informe 30 jours avant tout changement ; le Client peut s'y opposer en résiliant.</p>
+    <table>
+      <tr><th>Prestataire</th><th>Rôle</th><th>Lieu des données</th></tr>
+      <tr><td>Supabase Inc.</td><td>Base de données, comptes, fichiers déposés, fonctions serveur</td><td>Paris (France) ; société américaine : clauses contractuelles types et Data Privacy Framework</td></tr>
+      <tr><td>Cloudflare, Inc.</td><td>Diffusion des fichiers de l'application (aucune donnée de l'équipe stockée)</td><td>Réseau mondial ; clauses contractuelles types</td></tr>
+      <tr><td>Apple, Google, Mozilla</td><td>Acheminement des notifications sur les téléphones (contenu chiffré, sans motif d'absence)</td><td>Selon l'appareil</td></tr>
+      <tr><td>Prestataire de paiement (ex. Stripe Payments Europe)</td><td>Paiement de l'abonnement (aucune donnée de l'équipe)</td><td>Union européenne</td></tr>
+    </table>
+    <h3>5. Obligations du Client</h3>
+    <p>Le Client définit les finalités, informe son personnel, ne saisit que les données nécessaires, gère les accès de son équipe et supprime les fiches des salariés partis au terme des durées de conservation.</p>
+
+    <h2 id="confidentialite">Politique de confidentialité</h2>
+    <p class="version">Version du <span data-doc="cgu"></span>.</p>
+    <h3>Données de l'équipe d'un établissement</h3>
+    <p>Elles sont traitées pour le compte de l'établissement employeur, qui en est responsable (voir l'accord de traitement). Pour exercer vos droits (accès, rectification, effacement…), adressez-vous d'abord à votre employeur ;
+      l'éditeur l'aidera à vous répondre. Vous pouvez aussi saisir la CNIL (www.cnil.fr).</p>
+    <h3>Compte gérant (données dont l'éditeur est responsable)</h3>
+    <table>
+      <tr><th>Quoi</th><th>Pourquoi</th><th>Base</th><th>Combien de temps</th></tr>
+      <tr><td>E-mail, nom de l'établissement, dates d'inscription et d'acceptation des conditions</td><td>Créer et gérer le compte, prouver l'acceptation des conditions</td><td>Contrat</td><td>Durée de l'abonnement + 5 ans (prescription)</td></tr>
+      <tr><td>Paiements et factures</td><td>Facturation et comptabilité</td><td>Obligation légale</td><td>10 ans</td></tr>
+      <tr><td>Choix de recevoir des nouvelles</td><td>Informer des nouvelles fonctions</td><td>Consentement (retirable à tout moment dans Réglages)</td><td>Jusqu'au retrait ou 3 ans sans contact</td></tr>
+      <tr><td>Messages au support</td><td>Répondre aux demandes</td><td>Intérêt légitime</td><td>3 ans</td></tr>
+    </table>
+    <p>Aucune donnée n'est vendue ni utilisée pour de la publicité. Destinataires : l'éditeur et ses sous-traitants listés plus haut. Droits : accès, rectification, effacement, limitation, opposition, portabilité,
+      en écrivant à <span data-e="email"></span>. Réclamation possible auprès de la CNIL.</p>
+    <h3>Cookies et stockage sur l'appareil</h3>
+    <p>Schedule n'utilise aucun cookie publicitaire ni de mesure d'audience. Elle garde seulement sur l'appareil ce qui est nécessaire à son fonctionnement (session de connexion, réglages de la pointeuse, préférences d'affichage) :
+      ces éléments ne nécessitent pas de consentement.</p>
+  </main>
+  <footer class="pied-bistrot" data-appli="schedule"></footer>
+  <script type="module">
+    import { CONFIG } from './js/config.js';
+    import './js/applis.js';
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const vide = t => `<span class="vide">[${t}]</span>`;
+    const NOMS = { raison: 'raison sociale de l\'éditeur', forme: 'forme juridique', capital: 'capital', siege: 'adresse du siège', rcs: 'RCS', tva: 'n° de TVA', directeur: 'directeur de la publication', email: 'e-mail de contact', telephone: 'téléphone' };
+    const fr = d => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    document.querySelectorAll('[data-e]').forEach(x => { const v = CONFIG.editeur?.[x.dataset.e]; x.innerHTML = v ? esc(v) : vide(NOMS[x.dataset.e]); });
+    document.querySelectorAll('[data-p="essai"]').forEach(x => { x.textContent = CONFIG.produit?.essaiJours || 30; });
+    document.querySelectorAll('[data-p="prix"]').forEach(x => { x.innerHTML = CONFIG.produit?.prix ? esc(CONFIG.produit.prix) : vide('prix de l\'abonnement'); });
+    document.querySelectorAll('[data-doc]').forEach(x => { x.textContent = fr(CONFIG.documents[x.dataset.doc]); });
+    document.querySelectorAll('[data-version]').forEach(x => { x.textContent = fr(CONFIG.documents.cgu); });
+    document.querySelectorAll('[data-v]').forEach(x => { x.textContent = CONFIG.version; });
+  </script>
+</body>
+</html>

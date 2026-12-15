@@ -8,7 +8,13 @@ import { APPLIS } from './applis.js';
 let espace = null;
 
 $('#etab').textContent = CONFIG.etablissement;
-$('#login-etab').textContent = CONFIG.etablissement;
+$('#login-etab').textContent = CONFIG.commercial ? 'Planning, pointeuse et équipe pour les restaurants' : CONFIG.etablissement;
+// Version commerciale : création de compte en ligne et liens légaux de Schedule sur l'écran de connexion
+if (CONFIG.commercial) {
+  $('#bloc-inscription').hidden = false;
+  $('#essai-texte').textContent = `Essai gratuit de ${CONFIG.produit.essaiJours} jours, sans carte bancaire.`;
+  $('.login-card').insertAdjacentHTML('beforeend', `<p class="liens-legaux"><a href="decouvrir.html">Découvrir Schedule</a>·<a href="legal.html#mentions">Mentions légales</a>·<a href="legal.html#conditions">CGU / CGV</a>·<a href="legal.html#confidentialite">Confidentialité</a></p>`);
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // Lien d'invitation envoyé au salarié : ?activer=identifiant&code=CODE
@@ -36,9 +42,55 @@ $('#btn-vers-login').addEventListener('click', () => montrerActivation(false));
 function montrerActivation(on) {
   $('#form-login').hidden = on;
   $('#form-activation').hidden = !on;
+  $('#form-inscription').hidden = true;
   $('#login-erreur').textContent = '';
   $('#activation-erreur').textContent = '';
 }
+function montrerInscription(on) {
+  $('#form-login').hidden = on;
+  $('#form-activation').hidden = true;
+  $('#form-inscription').hidden = !on;
+  $('#inscription-erreur').textContent = '';
+}
+$('#btn-vers-inscription').addEventListener('click', () => montrerInscription(true));
+$('#btn-inscription-retour').addEventListener('click', () => montrerInscription(false));
+if (CONFIG.commercial && params.has('inscription')) montrerInscription(true);
+
+// Inscription d'un nouvel établissement (version commerciale)
+$('#form-inscription').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const f = ev.target, btn = $('button[type=submit]', f), err = m => { $('#inscription-erreur').textContent = m; };
+  if (!f.nom.value.trim()) return err('Indique le nom de ton établissement.');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.value.trim())) return err('Adresse e-mail incomplète.');
+  if (f.password.value.length < 8) return err('Mot de passe trop court (8 caractères minimum).');
+  if (f.password.value !== f.password2.value) return err('Les deux mots de passe ne sont pas identiques.');
+  if (!f.cgu.checked || !f.dpa.checked) return err('Pour créer le compte, accepte les conditions générales et l\'accord de traitement des données.');
+  btn.disabled = true; err('');
+  try {
+    const r = await db.inscription({ nom: f.nom.value, email: f.email.value, password: f.password.value, communications: f.communications.checked });
+    if (r.confirmer) {
+      f.innerHTML = `<p class="ok-msg">✉️ Presque fini ! Un e-mail vient d'être envoyé à <strong>${f.email.value.replace(/[<>&"]/g, '')}</strong>.</p>
+        <p class="small">Clique sur le lien qu'il contient pour activer le compte : ton établissement s'ouvrira directement. Pense à regarder dans les indésirables.</p>`;
+      return;
+    }
+    await demarrer();
+  } catch (e) { err(e.message); }
+  finally { btn.disabled = false; }
+});
+
+// Gérant : nouveau mot de passe par e-mail (les salariés, eux, reçoivent un code de leur responsable)
+$('#btn-mdp-gerant').addEventListener('click', async () => {
+  const deja = $('#form-login').identifiant.value.trim();
+  const { action, form } = await modal({
+    titre: 'Mot de passe oublié (gérant)',
+    corps: `<p class="small">Indique l'e-mail du compte gérant : tu recevras un lien pour choisir un nouveau mot de passe. Salarié : demande un nouveau code à ton responsable.</p>
+      <label>E-mail<input type="email" name="email" required value="${deja.includes('@') ? deja.replace(/[<>&"]/g, '') : ''}"></label>`,
+    actions: [{ label: 'Annuler', value: 'cancel', submit: false }, { spacer: true }, { label: 'Recevoir le lien', value: 'ok', cls: 'primary' }],
+  });
+  if (action !== 'ok') return;
+  try { await db.motDePasseOublie(form.email.value); toast('E-mail envoyé : clique sur le lien pour choisir un nouveau mot de passe.'); }
+  catch (e) { toast(e.message); }
+});
 
 $('#form-login').addEventListener('submit', async ev => {
   ev.preventDefault();
@@ -79,6 +131,18 @@ async function demarrer() {
     $('#login-erreur').textContent = profil ? 'Ce compte est désactivé. Rapproche-toi de ton responsable.' : '';
     return afficher(false);
   }
+  // Établissement : création à la première connexion (version commerciale), puis nom, créneaux et pauses propres à l'établissement
+  let abo = await db.abonnement();
+  if (abo?.statut === 'a_creer' && profil.role === 'gerant' && CONFIG.commercial) {
+    const meta = session.user?.user_metadata?.inscription;
+    try {
+      if (meta?.nom && meta.cgu && meta.dpa) await db.creerEtablissement(meta.nom, meta.communications, meta.cgu, meta.dpa);
+      else await creerEtablissementManuel();
+      abo = await db.abonnement();
+      if (abo?.statut === 'essai') setTimeout(() => toast(`Bienvenue ! Ton essai gratuit de ${CONFIG.produit.essaiJours} jours commence.`), 600);
+    } catch (e) { toast(e.message); await db.signOut(); return afficher(false); }
+  }
+  appliquerEtablissement(abo);
   afficher(true);
   S_profil = profil; S_user = session.user;
   const gestionnaire = profil.role === 'gerant' || ['manager', 'admin'].includes(profil.niveau);
@@ -86,7 +150,32 @@ async function demarrer() {
   await ouvrirEspace(gestionnaire && choix !== 'perso' ? 'gestion' : 'perso');
 }
 
-let S_profil = null, S_user = null;
+let S_profil = null, S_user = null, S_abo = null;
+export const abonnementActuel = () => S_abo;
+
+// Nom, créneaux rapides et pauses repas de l'établissement (Réglages › Mon établissement), sinon ceux par défaut
+export function appliquerEtablissement(abo) {
+  S_abo = abo || S_abo;
+  if (abo?.nom) CONFIG.etablissement = abo.nom;
+  if (Array.isArray(abo?.creneaux) && abo.creneaux.length) CONFIG.creneaux = abo.creneaux;
+  if (Array.isArray(abo?.pauses_staff) && abo.pauses_staff.length) CONFIG.pausesStaff = abo.pauses_staff;
+  $('#etab').textContent = CONFIG.etablissement;
+}
+
+// Compte gérant sans établissement (inscription interrompue) : nom et acceptations demandés ici
+async function creerEtablissementManuel() {
+  const { action, form } = await modal({
+    titre: 'Créer ton établissement',
+    corps: `<label>Nom de l'établissement<input name="nom" maxlength="80" required></label>
+      <label class="check long"><input type="checkbox" name="cgu" required> <span>J'accepte les <a href="legal.html#conditions" target="_blank" rel="noopener">conditions générales d'utilisation et de vente</a>.</span></label>
+      <label class="check long"><input type="checkbox" name="dpa" required> <span>J'accepte l'<a href="legal.html#traitement" target="_blank" rel="noopener">accord de traitement des données</a> (RGPD).</span></label>
+      <label class="check long"><input type="checkbox" name="communications"> <span>J'accepte de recevoir des nouvelles de Schedule (facultatif).</span></label>`,
+    actions: [{ label: 'Se déconnecter', value: 'cancel', submit: false }, { spacer: true }, { label: 'Créer', value: 'ok', cls: 'primary' }],
+    onOpen: f => { f.valider = () => (!f.nom.value.trim() ? 'Indique le nom.' : !f.cgu.checked || !f.dpa.checked ? 'Accepte les conditions générales et l\'accord de traitement.' : ''); },
+  });
+  if (action !== 'ok') throw new Error('Établissement non créé.');
+  await db.creerEtablissement(form.nom.value, form.communications.checked);
+}
 // Bascule entre l'espace de gestion (gérant, manager, administrateur) et l'espace salarié
 export async function ouvrirEspace(nom) {
   sessionStorage.setItem('schedule-espace', nom);
@@ -103,7 +192,8 @@ export async function ouvrirEspace(nom) {
 
 // Menu ouvert en touchant le logo « S » : actions de Schedule, puis les autres applis du Bistrot
 export function menuLogo(items) {
-  items = [...items, { separateur: true }, ...APPLIS.filter(a => a.id !== 'schedule').map(a => ({ icone: a.lettre, label: a.nom, action: () => { location.href = a.href; } }))];
+  // Version commerciale : pas de liens vers les applis du Bistrot
+  if (!CONFIG.commercial) items = [...items, { separateur: true }, ...APPLIS.filter(a => a.id !== 'schedule').map(a => ({ icone: a.lettre, label: a.nom, action: () => { location.href = a.href; } }))];
   const brand = $('.topbar .brand');
   brand.classList.add('cliquable');
   brand.setAttribute('role', 'button');
@@ -137,8 +227,19 @@ function afficher(connecte) {
   if (!connecte) { $('#vue').innerHTML = ''; $('#tabs').innerHTML = ''; arreterAlertes(); }
 }
 
-// Déconnexion déclenchée ailleurs (autre onglet, session révoquée)
-db.onAuth(s => { if (!s && espace) { espace = null; afficher(false); } });
+// Déconnexion déclenchée ailleurs (autre onglet, session révoquée) ; lien « nouveau mot de passe » reçu par e-mail
+db.onAuth(async (s, evenement) => {
+  if (!s && espace) { espace = null; afficher(false); }
+  if (evenement === 'PASSWORD_RECOVERY') {
+    const { action, form } = await modal({
+      titre: 'Choisis ton nouveau mot de passe',
+      corps: '<label>Nouveau mot de passe<input type="password" name="p1" minlength="8" required autocomplete="new-password"></label><label>Confirmation<input type="password" name="p2" minlength="8" required autocomplete="new-password"></label>',
+      actions: [{ spacer: true }, { label: 'Enregistrer', value: 'ok', cls: 'primary' }],
+      onOpen: f => { f.valider = () => (f.p1.value !== f.p2.value ? 'Les deux mots de passe sont différents.' : ''); },
+    });
+    if (action === 'ok') { try { await db.changerMotDePasse(form.p1.value); toast('Mot de passe modifié.'); demarrer(); } catch (e) { toast(e.message); } }
+  }
+});
 
 // Construit la barre d'onglets et gère la navigation entre vues
 export function onglets(liste, rendre) {

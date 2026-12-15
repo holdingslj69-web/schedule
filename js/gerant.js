@@ -2,8 +2,8 @@
 import { CONFIG } from './config.js';
 import { db } from './data.js';
 import { controlerSemaine, niveauMax, LIBELLE_ABS } from './rules.js';
-import { onglets, badge, deconnexion, changerMdp, menuLogo, ouvrirEspace, aideInstallation } from './app.js';
-import { $, $$, esc, toast, modal, confirmer, POSTES, CONTRATS, TYPES_DEMANDE, STATUTS, EVENEMENTS_FAMILIAUX, INTITULES, libellePoste, NIVEAUX } from './ui.js';
+import { onglets, badge, deconnexion, changerMdp, menuLogo, ouvrirEspace, aideInstallation, abonnementActuel, appliquerEtablissement } from './app.js';
+import { aVerifier, $, $$, esc, toast, modal, confirmer, POSTES, CONTRATS, TYPES_DEMANDE, STATUTS, EVENEMENTS_FAMILIAUX, INTITULES, libellePoste, NIVEAUX } from './ui.js';
 import {
   JOURS, JOURS_COURTS, addDays, mondayOf, today, weekDays, fmtDay, fmtDayLong, fmtWeek,
   fmtH, fmtHeure, shiftMinutes, shiftSpan, fromISO, toISO,
@@ -71,6 +71,7 @@ export async function lancer(user, profil) {
     { icone: '🚪', label: 'Se déconnecter', action: deconnexion, danger: true },
   ]);
   rafraichirBadge();
+  bandeauAbonnement();
   db.reglages().then(r => { S.reglages = r; }).catch(() => {});
   initAlertes({ admin: S.admin, aller });
   // Ouverture depuis une notification : aller directement à la bonne vue
@@ -816,7 +817,7 @@ async function ouvrirEmp(e) {
           ? `<span class="erreur">Taux sous le minimum de la convention HCR : ${eur(min)} de l'heure au moins (${rep ? `${esc(rep.nom)}, ` : ''}${libelleQualif(rep?.min || 'I-1')}, minima au ${MINIMA_DATE}).</span>`
           : `Minimum de la convention pour ce poste : ${eur(min)} de l'heure (${libelleQualif(rep?.min || 'I-1')}) ✓`}`;
         const c = contingent(h);
-        $('#detail-salaire', f).innerHTML = extra || !d.lignes.length ? '' : `${tableauSalaire(d, t, esc, { net: true, mut: cotisationMutuelle(mutuelle, mutSal.find(x => x.employee_id === e?.id) || { statut: 'isole' }) })}
+        $('#detail-salaire', f).innerHTML = extra || !d.lignes.length ? '' : `${aVerifier('paie')}${tableauSalaire(d, t, esc, { net: true, mut: cotisationMutuelle(mutuelle, mutSal.find(x => x.employee_id === e?.id) || { statut: 'isole' }) })}
           ${h > 35 ? `<p class="muted small">Les ${h - 35} heures supplémentaires par semaine sont écrites dans le contrat (forfait en heures), avec leur majoration : environ ${Math.round(c.annuel)} heures par an.</p>` : ''}
           ${c.depasse > 0 ? `<p class="alerte small">Au-delà de ${360} heures supplémentaires par an (contingent HCR) : environ ${Math.round(c.depasse)} h de dépassement, qui donnent droit en plus à un repos obligatoire (50 % de ces heures jusqu'à 20 salariés, soit environ ${Math.round(c.cor)} h de repos par an). Une base de 42 h ou moins reste sous le contingent.</p>` : ''}`;
       };
@@ -1104,14 +1105,14 @@ async function vueHeures(v) {
     lignes += `<td class="total"><strong>${fmtH(totR)}</strong> réel<div class="muted">${fmtH(totP)} prévu</div></td></tr>`;
   }
   v.innerHTML = `
-    <div class="vue-head"><h2>Heures</h2><button class="btn" data-act="releves">✍️ Relevés d'heures à signer</button></div>
+    <div class="vue-head"><h2>Heures</h2><button class="btn" data-act="releves">✍️ Relevés d'heures à signer</button></div>${aVerifier('heures')}
     <div class="weekbar"><button class="icon-btn" data-sem="-7">‹</button><div class="weektitle"><strong>Pointages · semaine ${fmtWeek(S.semHeures)}</strong></div><button class="icon-btn" data-sem="7">›</button></div>
     <div class="grid-wrap"><table class="grid"><thead><tr><th class="emp">Équipe</th>${jours.map((d, i) => `<th>${JOURS_COURTS[i]}<br>${fmtDay(d)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${lignes || '<tr><td class="vide">Aucun salarié.</td></tr>'}</tbody></table></div>
     ${nonPointes ? `<div class="note">⚠️ ${nonPointes} journée(s) prévue(s) sans pointage cette semaine : touche la case pour indiquer un oubli de pointage, une absence justifiée ou injustifiée.</div>` : ''}
     ${nbRetards ? `<div class="note">🐢 ${nbRetards} retard(s) cette semaine (arrivée plus de ${seuilRetard()} min après l'heure prévue, seuil réglable dans Réglages › Alertes).</div>` : ''}
     <p class="muted small aide">Les salariés pointent sur la tablette pointeuse de l'établissement (à installer dans Réglages). Touche une case pour corriger un pointage (marqué ✎) ou déclarer une absence.</p>
     <div class="card">
-      <div class="vue-head"><h3>Récap du mois pour la paie</h3><input type="month" id="mois" value="${S.moisHeures}"></div>
+      <div class="vue-head"><h3>Récap du mois pour la paie</h3><input type="month" id="mois" value="${S.moisHeures}"></div>${S.admin ? aVerifier('paie') : ''}
       <div id="recap" class="muted">Calcul…</div>
     </div>`;
   $$('[data-sem]', v).forEach(b => b.addEventListener('click', () => { S.semHeures = addDays(S.semHeures, Number(b.dataset.sem)); rendre(); }));
@@ -1268,6 +1269,8 @@ function exporterCSV() {
 function vueReglages(v) {
   v.innerHTML = `
     <h2>Réglages</h2>
+    <div class="card" id="carte-etab"></div>
+    <div class="card" id="carte-abo" hidden></div>
     <div class="card"><h3>Compte gérant</h3><p class="muted">${esc(S.user.email)}</p>
       <div class="boutons"><button class="btn" id="btn-mdp">Changer mon mot de passe</button><button class="btn" id="btn-logout">Se déconnecter</button></div></div>
     <div class="card" id="carte-alertes"></div>
@@ -1319,6 +1322,8 @@ function vueReglages(v) {
     <div class="card"><h3>Données personnelles (RGPD)</h3><p class="small">Schedule ne garde que le nécessaire : identité, poste, contrat, heures prévues et pointées, demandes d'absence, téléphone facultatif. Données hébergées en France (Paris). Le pointage n'utilise ni géolocalisation ni photo. Les alertes (retards, pointages manquants, demandes) ne sont envoyées qu'aux responsables qui les ont choisies, sans jamais indiquer le motif médical ou familial d'une absence, et sont effacées au bout de 90 jours. Informe ton équipe de l'utilisation de l'outil et de ses finalités (planning, suivi du temps de travail, paie, alertes de retard aux responsables) par une note ou le règlement intérieur. Chacun peut demander l'accès à ses données ou leur rectification. Conserve les décomptes d'heures au moins 1 an, puis supprime les salariés partis.</p></div>`;
   $('#btn-logout', v).addEventListener('click', deconnexion);
   $('#btn-export', v).addEventListener('click', exporter);
+  carteEtablissement($('#carte-etab', v));
+  carteAbonnement($('#carte-abo', v));
   $('#btn-mdp', v).addEventListener('click', changerMdp);
   chargerPointeuses();
   carteMutuelle($('#carte-mutuelle', v), S.employees).catch(err => { $('#carte-mutuelle', v).textContent = err.message; });
@@ -1346,6 +1351,16 @@ function vueReglages(v) {
 }
 
 async function exporter() {
+  // Export complet de l'établissement (v21) ; sinon l'export d'origine
+  try {
+    const x = await db.exportComplet();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(x, null, 2)], { type: 'application/json' }));
+    a.download = `schedule-export-complet-${today()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    return toast('Export complet téléchargé : garde-le en lieu sûr.');
+  } catch { /* base pas encore en v21 */ }
   try {
     const [emps, shifts, reqs, pts] = await Promise.all([db.employees(), db.shifts('2000-01-01', '2100-12-31'), db.requests('2000-01-01', '2100-12-31'), db.pointages('2000-01-01', '2100-12-31')]);
     const a = document.createElement('a');
@@ -1614,4 +1629,118 @@ function imprimerReleves(sem, liste) {
     <p>${esc(CONFIG.etablissement)} · Heures réellement effectuées, reprises de la pointeuse (pauses déduites ; ✎ = pointage corrigé par un responsable). Émargé par le salarié et l'employeur (convention HCR), tenu à la disposition de l'inspection du travail, à conserver au moins 1 an.</p>
     ${liste.map(bloc).join('')}`;
   window.print();
+}
+
+
+// ================================================================ VERSION COMMERCIALE : établissement et abonnement
+const jourFr = d => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+const STATUTS_ABO = { interne: 'Établissement interne (sans abonnement)', essai: 'Essai gratuit', actif: 'Abonnement actif', suspendu: 'Suspendu', resilie: 'Résilié' };
+
+function lienPaiement() {
+  if (!CONFIG.produit.lienPaiement) return '';
+  const u = new URL(CONFIG.produit.lienPaiement);
+  if (S.user?.id) u.searchParams.set('client_reference_id', S.user.id);
+  if (S.user?.email) u.searchParams.set('prefilled_email', S.user.email);
+  return u.toString();
+}
+async function sAbonner() {
+  const lien = lienPaiement();
+  const { action } = await modal({
+    titre: 'S\'abonner à Schedule',
+    corps: `${CONFIG.produit.prix ? `<p><strong>${esc(CONFIG.produit.prix)}</strong></p>` : ''}
+      ${lien ? '<p class="small">Le paiement se fait sur la page sécurisée de notre prestataire de paiement. Ton abonnement est activé dès réception du paiement (au plus tard le jour ouvré suivant).</p>'
+        : `<p class="small">Pour t'abonner, écris-nous${CONFIG.produit.support ? ` à <a href="mailto:${esc(CONFIG.produit.support)}">${esc(CONFIG.produit.support)}</a>` : ''} : nous t'envoyons le lien de paiement.</p>`}
+      <p class="muted small">Tes données restent consultables et exportables à tout moment, abonné ou non.</p>`,
+    actions: [{ label: 'Fermer', value: 'cancel', submit: false }, { spacer: true }, ...(lien ? [{ label: 'Payer en ligne', value: 'ok', cls: 'primary', submit: false }] : [])],
+  });
+  if (action === 'ok' && lien) window.open(lien, '_blank', 'noopener');
+}
+
+// Bandeau au-dessus des écrans : jours d'essai restants, fin d'essai, abonnement bientôt à renouveler
+function bandeauAbonnement() {
+  const a = abonnementActuel();
+  let b = $('#bandeau-abo');
+  if (!b) { b = document.createElement('div'); b.id = 'bandeau-abo'; $('#vue').before(b); }
+  b.className = ''; b.innerHTML = '';
+  if (!a || ['interne', 'aucun', 'a_creer'].includes(a.statut) || !S.admin) return;
+  const j = a.jours_restants;
+  let texte = '', fin = !a.ok;
+  if (!a.ok) texte = a.statut === 'essai' ? 'Ton essai gratuit est terminé : le planning et l\'équipe ne peuvent plus être modifiés. La pointeuse, les relevés et l\'export restent disponibles.'
+    : 'Ton abonnement n\'est plus actif : le planning et l\'équipe ne peuvent plus être modifiés. La pointeuse, les relevés et l\'export restent disponibles.';
+  else if (a.statut === 'essai') texte = j > 0 ? `Essai gratuit : encore ${j} jour${j > 1 ? 's' : ''} (jusqu'au ${jourFr(a.fin)}).` : `Essai gratuit terminé : encore quelques jours de grâce pour t'abonner.`;
+  else if (a.statut === 'actif' && j != null && j <= 15) texte = j >= 0 ? `Ton abonnement se termine le ${jourFr(a.fin)}.` : 'Ton abonnement est arrivé à échéance : renouvelle-le pour continuer.';
+  if (!texte) return;
+  b.className = `bandeau-abo${fin ? ' fin' : ''}`;
+  b.innerHTML = `<span>${esc(texte)}</span><button class="btn ${fin ? 'primary' : ''}" type="button">S'abonner</button>`;
+  b.querySelector('button').addEventListener('click', sAbonner);
+}
+
+// Réglages › Mon établissement : nom, créneaux rapides et pauses repas du personnel
+function carteEtablissement(el) {
+  const creneaux = CONFIG.creneaux, pauses = CONFIG.pausesStaff;
+  const ligneCreneau = (c = {}) => `<div class="row creneau-ligne">
+      <label>Nom<input data-k="label" maxlength="20" value="${esc(c.label || '')}" placeholder="ex. Soir"></label>
+      <label>Début<input type="time" data-k="start" value="${esc(c.start || '')}"></label><label>Fin<input type="time" data-k="end" value="${esc(c.end || '')}"></label>
+      <label>Pause (min)<input type="number" data-k="pause" min="0" max="120" step="5" value="${Number(c.pause) || 0}"></label>
+      <label>Coupure : reprise<input type="time" data-k="start2" value="${esc(c.start2 || '')}"></label><label>Fin<input type="time" data-k="end2" value="${esc(c.end2 || '')}"></label>
+      <button type="button" class="btn petit" data-suppr title="Retirer">✕</button></div>`;
+  el.innerHTML = `<h3>🏠 Mon établissement</h3>
+    <label>Nom affiché dans l'appli et sur les plannings<input id="nom-etab" maxlength="80" value="${esc(CONFIG.etablissement)}"></label>
+    <h4 class="sous-titre">Créneaux rapides (planning)</h4><div id="liste-creneaux">${creneaux.map(ligneCreneau).join('')}</div>
+    <button type="button" class="btn petit" id="ajout-creneau">＋ Ajouter un créneau</button>
+    <h4 class="sous-titre">Pauses repas du personnel</h4>
+    <p class="muted small">Retirées automatiquement des heures quand un créneau couvre ces horaires.</p>
+    <div id="liste-pauses">${[0, 1].map(i => `<div class="row pause-ligne"><label>Nom<input data-k="label" maxlength="30" value="${esc(pauses[i]?.label || '')}"></label>
+      <label>Début<input type="time" data-k="start" value="${esc(pauses[i]?.start || '')}"></label><label>Fin<input type="time" data-k="end" value="${esc(pauses[i]?.end || '')}"></label></div>`).join('')}</div>
+    <button class="btn" id="btn-etab">Enregistrer</button>`;
+  el.querySelector('#ajout-creneau').addEventListener('click', () => { if ($$('.creneau-ligne', el).length < 10) el.querySelector('#liste-creneaux').insertAdjacentHTML('beforeend', ligneCreneau()); });
+  el.addEventListener('click', e => { if (e.target.closest('[data-suppr]')) e.target.closest('.creneau-ligne').remove(); });
+  el.querySelector('#btn-etab').addEventListener('click', async () => {
+    const lire = sel => $$(sel, el).map(l => Object.fromEntries($$('[data-k]', l).map(i => [i.dataset.k, i.type === 'number' ? Number(i.value) || 0 : i.value.trim()])));
+    const cr = lire('.creneau-ligne').filter(c => c.label && c.start && c.end).map(c => (c.start2 && c.end2 ? c : (({ start2, end2, ...x }) => x)(c)));
+    const pa = lire('.pause-ligne').filter(p => p.label && p.start && p.end);
+    const nom = $('#nom-etab', el).value.trim();
+    if (!nom) return toast('Indique le nom de l\'établissement.');
+    if (!cr.length) return toast('Garde au moins un créneau (nom, début et fin).');
+    try {
+      S.reglages = await db.saveReglages({ nom_etablissement: nom, creneaux: cr, pauses_staff: pa });
+      appliquerEtablissement({ ...(abonnementActuel() || {}), nom, creneaux: cr, pauses_staff: pa });
+      toast('Établissement enregistré.');
+    } catch (e) { toast(/nom_etablissement|creneaux/.test(e.message) ? 'Mise à jour de la base à faire : exécuter supabase/v21.sql.' : e.message); }
+  });
+}
+
+// Réglages › Abonnement (version commerciale) : état, paiement, conditions acceptées, communications, résiliation
+function carteAbonnement(el) {
+  const a = abonnementActuel();
+  if (!a || (!CONFIG.commercial && ['interne', 'aucun', 'a_creer'].includes(a.statut)) || a.statut === 'aucun') return;
+  el.hidden = false;
+  const docsAJour = a.cgu_version === CONFIG.documents.cgu && a.dpa_version === CONFIG.documents.dpa;
+  el.innerHTML = `<h3>💳 Abonnement</h3>
+    <p><strong>${esc(STATUTS_ABO[a.statut] || a.statut)}</strong>${a.fin ? ` · jusqu'au ${jourFr(a.fin)}` : ''}${a.ok ? '' : ' · <span class="erreur">modifications bloquées</span>'}</p>
+    ${CONFIG.produit.prix ? `<p class="small">Tarif : ${esc(CONFIG.produit.prix)}</p>` : ''}
+    ${a.statut !== 'interne' ? '<div class="boutons"><button class="btn primary" id="btn-abonner">S\'abonner / renouveler</button></div>' : ''}
+    ${a.statut !== 'interne' && S.niveau === 'proprietaire' ? `
+      <h4 class="sous-titre">Conditions acceptées</h4>
+      <p class="small">Conditions générales : version du ${esc(jourFr(a.cgu_version) || '—')} · Accord de traitement des données : version du ${esc(jourFr(a.dpa_version) || '—')}
+        · <a href="legal.html#conditions" target="_blank" rel="noopener">lire</a></p>
+      ${docsAJour ? '' : `<p class="alerte small">Une nouvelle version des conditions est en vigueur (${esc(jourFr(CONFIG.documents.cgu))}).</p><button class="btn" id="btn-docs">Lire et accepter la nouvelle version</button>`}
+      <label class="check long"><input type="checkbox" id="chk-comm" ${a.communications ? 'checked' : ''}> <span>Recevoir des nouvelles de Schedule (facultatif)</span></label>
+      <h4 class="sous-titre">Résiliation</h4>
+      ${a.resiliation_demandee_le ? `<p class="small">Résiliation demandée le ${esc(new Date(a.resiliation_demandee_le).toLocaleDateString('fr-FR'))} : elle prend effet à la fin de la période en cours. Pense à exporter tes données.</p><button class="btn" id="btn-resil-non">Annuler la résiliation</button>`
+        : '<p class="muted small">Sans engagement : la résiliation prend effet à la fin de la période en cours. Avant, exporte toutes tes données (bouton « Exporter mes données » plus bas). Elles sont ensuite conservées 3 mois puis supprimées.</p><button class="btn danger" id="btn-resil">Résilier l\'abonnement</button>'}` : ''}
+    ${CONFIG.produit.support ? `<p class="muted small">Une question ? <a href="mailto:${esc(CONFIG.produit.support)}">${esc(CONFIG.produit.support)}</a></p>` : ''}`;
+  el.querySelector('#btn-abonner')?.addEventListener('click', sAbonner);
+  el.querySelector('#btn-docs')?.addEventListener('click', async () => {
+    if (!await confirmer('Nouvelle version des conditions', 'J\'ai lu et j\'accepte les conditions générales d\'utilisation et de vente et l\'accord de traitement des données en vigueur (lien « lire » ci-dessus).', 'J\'accepte')) return;
+    try { await db.accepterDocuments(); appliquerEtablissement(await db.abonnement()); toast('Conditions acceptées.'); carteAbonnement(el); } catch (e) { toast(e.message); }
+  });
+  el.querySelector('#chk-comm')?.addEventListener('change', async e => { try { await db.communications(e.target.checked); toast('Choix enregistré.'); } catch (err) { toast(err.message); } });
+  el.querySelector('#btn-resil')?.addEventListener('click', async () => {
+    if (!await confirmer('Résilier l\'abonnement ?', 'La résiliation prend effet à la fin de la période en cours. Exporte d\'abord toutes tes données : elles seront supprimées 3 mois après la fin de l\'abonnement.', 'Résilier', true)) return;
+    try { appliquerEtablissement(await db.resiliation(true)); toast('Résiliation enregistrée.'); carteAbonnement(el); } catch (e) { toast(e.message); }
+  });
+  el.querySelector('#btn-resil-non')?.addEventListener('click', async () => {
+    try { appliquerEtablissement(await db.resiliation(false)); toast('Résiliation annulée.'); carteAbonnement(el); } catch (e) { toast(e.message); }
+  });
 }

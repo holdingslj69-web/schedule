@@ -3,7 +3,8 @@ import { CONFIG } from './config.js';
 import { createClient } from './vendor/supabase.js';
 
 export const sb = createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey, {
-  auth: { persistSession: true, autoRefreshToken: true, storageKey: 'schedule-session', detectSessionInUrl: false },
+  // detectSessionInUrl : liens reçus par e-mail (confirmation d'inscription, nouveau mot de passe du gérant)
+  auth: { persistSession: true, autoRefreshToken: true, storageKey: 'schedule-session', detectSessionInUrl: true },
 });
 
 // Garde la session vivante quand l'appli revient au premier plan (appli installée sur téléphone)
@@ -44,13 +45,36 @@ function traduire(msg) {
   if (/employees_login_key|duplicate key.*login/i.test(msg)) return 'Cet identifiant est déjà pris.';
   if (/employees_login_format/i.test(msg)) return 'Identifiant : lettres minuscules, chiffres, point ou tiret (3 à 31 caractères).';
   if (/Failed to fetch|NetworkError/i.test(msg)) return 'Pas de connexion internet.';
+  if (/User already registered/i.test(msg)) return 'Un compte existe déjà avec cette adresse : connecte-toi (ou « mot de passe oublié »).';
+  if (/Email not confirmed/i.test(msg)) return 'Confirme d\'abord ton adresse : clique sur le lien reçu par e-mail.';
+  if (/rate limit/i.test(msg)) return 'Trop de demandes : réessaie dans quelques minutes.';
+  if (/^ABONNEMENT: /.test(msg)) return msg.replace(/^ABONNEMENT: /, '');
   return msg;
 }
 
 export const db = {
   // ---- Session
   async session() { return (await sb.auth.getSession()).data.session; },
-  onAuth(cb) { sb.auth.onAuthStateChange((_e, s) => cb(s)); },
+  onAuth(cb) { sb.auth.onAuthStateChange((_e, s) => cb(s, _e)); },
+  // ---- Version commerciale : inscription d'un établissement, abonnement
+  async inscription({ nom, email, password, communications }) {
+    const r = check(await sb.auth.signUp({ email: email.trim().toLowerCase(), password, options: {
+      emailRedirectTo: CONFIG.appUrl,
+      // conservé jusqu'à la confirmation de l'adresse, puis repris par etablissement_creer
+      data: { inscription: { nom: nom.trim(), cgu: CONFIG.documents.cgu, dpa: CONFIG.documents.dpa, communications: !!communications, le: new Date().toISOString() } },
+    } }));
+    return { session: r.session, confirmer: !r.session };
+  },
+  async utilisateur() { return (await sb.auth.getUser()).data.user; },
+  async creerEtablissement(nom, communications, cgu = CONFIG.documents.cgu, dpa = CONFIG.documents.dpa) {
+    return check(await sb.rpc('etablissement_creer', { p_nom: nom, p_cgu_version: cgu, p_dpa_version: dpa, p_communications: !!communications }));
+  },
+  async abonnement() { const r = await sb.rpc('mon_abonnement'); return r.error ? null : r.data; },
+  async accepterDocuments() { check(await sb.rpc('accepter_documents', { p_cgu_version: CONFIG.documents.cgu, p_dpa_version: CONFIG.documents.dpa })); },
+  async communications(oui) { check(await sb.rpc('communications_choisir', { p_oui: !!oui })); },
+  async resiliation(oui) { return check(await sb.rpc('resiliation_demander', { p_oui: !!oui })); },
+  async exportComplet() { return check(await sb.rpc('etablissement_export')); },
+  async motDePasseOublie(email) { check(await sb.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: CONFIG.appUrl })); },
   // Gérant : e-mail + mot de passe. Salarié : identifiant + mot de passe (vérifié par la fonction serveur).
   async signIn(identifiant, password) {
     const id = identifiant.trim();

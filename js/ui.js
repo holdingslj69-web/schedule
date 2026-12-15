@@ -50,6 +50,20 @@ export const EVENEMENTS_FAMILIAUX = [
 ];
 export const STATUTS = { attente: 'En attente', acceptee: 'Acceptée', refusee: 'Refusée', annulee: 'Annulée' };
 
+// Note « à faire vérifier » : l'appli prépare et calcule, un professionnel valide (contrats, paie, heures, essai, mutuelle)
+const A_VERIFIER = {
+  contrat: 'Ce contrat est une <strong>base</strong> : fais-le contrôler par ton expert-comptable ou un juriste en droit social avant de le faire signer.',
+  courrier: 'Ce courrier est un <strong>modèle</strong> : fais-le relire par ton expert-comptable ou un juriste avant de l\'envoyer.',
+  essai: 'Durées, dates de fin d\'essai et délais de prévenance sont calculés <strong>à titre indicatif</strong> : fais-les vérifier par ton expert-comptable ou un juriste (contrat, convention, accords).',
+  heures: 'Heures, heures supplémentaires, repos et compteurs sont calculés <strong>à titre indicatif</strong> : fais-les vérifier par ton expert-comptable ou ton cabinet de paie.',
+  paie: 'Salaire, net, repas et retenues sont des <strong>estimations</strong> pour préparer la paie, pas un bulletin : fais-les vérifier par ton expert-comptable ou ton cabinet de paie.',
+  mutuelle: 'Les règles de mutuelle sont données <strong>à titre indicatif</strong> : fais-les vérifier par ton expert-comptable ou ton assureur.',
+  dpae: 'Les informations de la DPAE et du registre sont à <strong>vérifier</strong> avant envoi : en cas de doute, demande à ton expert-comptable.',
+};
+export function aVerifier(sujet) {
+  return `<div class="a-verifier" role="note"><span aria-hidden="true">📌</span><p>${A_VERIFIER[sujet] || A_VERIFIER.heures}</p></div>`;
+}
+
 export function toast(msg) {
   const t = $('#toast');
   t.textContent = msg;
