@@ -59,7 +59,8 @@
     <div class="prix">
       <b>Abonnement Schedule</b>
       <div class="montant" data-prix></div>
-      <ul><li>Salariés illimités, un établissement</li><li>Appli installable sur téléphone, tablette et ordinateur</li><li>Données hébergées en France</li><li>Export de toutes vos données à tout moment</li></ul><br>
+      <div data-prix-an style="font-weight:600;color:#6b5218"></div>
+      <ul><li>Salariés illimités, un établissement</li><li>Sans engagement : résiliable à tout moment</li><li>Appli installable sur téléphone, tablette et ordinateur</li><li>Données hébergées en France</li><li>Export de toutes vos données à tout moment</li></ul><br>
       <a class="cta" href="index.html?inscription=1">Commencer l'essai gratuit</a>
     </div>
   </section>
@@ -83,7 +84,8 @@
     import './js/applis.js';
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     document.querySelectorAll('[data-essai]').forEach(x => { x.textContent = CONFIG.produit.essaiJours; });
-    document.querySelectorAll('[data-prix]').forEach(x => { x.textContent = CONFIG.produit.prix || 'Tarif sur demande'; });
+    document.querySelectorAll('[data-prix]').forEach(x => { x.textContent = CONFIG.produit.prixMensuel || CONFIG.produit.prix || 'Tarif sur demande'; });
+    document.querySelectorAll('[data-prix-an]').forEach(x => { x.textContent = CONFIG.produit.prixAnnuel ? `ou ${CONFIG.produit.prixAnnuel}` : ''; });
     document.querySelectorAll('[data-support]').forEach(x => { x.innerHTML = CONFIG.produit.support ? `<a href="mailto:${esc(CONFIG.produit.support)}">${esc(CONFIG.produit.support)}</a>` : 'l\'adresse de contact des mentions légales'; });
   </script>
 </body>
