@@ -25,3 +25,8 @@ Toujours **répondre en français**, simplement. Yannis n'est pas développeur :
 - Base : `supabase/v21.sql` (tables `etablissements`, `acceptations` ; blocage après essai par déclencheurs sur shifts/employees/published_weeks, sauf codes et pointeuse ; fonctions `editeur_*` réservées au SQL Editor).
 - Tests : `bash tests/lancer.sh` (Postgres local jetable, socle `tests/00_socle.sql`, étanchéité entre établissements) ; tout nouveau script doit passer ces tests.
 - Contrats, courriers, essai, heures, paie, mutuelle, DPAE : toujours la note 📌 `aVerifier('…')` (js/ui.js) — ce sont des modèles et des calculs indicatifs à faire vérifier par l'expert-comptable ou un juriste.
+
+## Planning imprimé, image, dossier du salarié (v22, version 1.56)
+- Impression : `js/miseEnPage.js` (aperçu A4 paysage, « Ajuster à une page », taille, marges, place ; réglages gardés sur l'appareil). Les styles `#print .pp-*` valent aussi pour `.pp-zone`.
+- Envoi à l'équipe : `js/planningImage.js` dessine le planning en PNG (canvas) ; partage de fichier (navigator.share), enregistrement ou copie ; le texte reste en secours.
+- Dossier du salarié : `js/dossier.js` (liste des documents d'embauche et de départ, modèles imprimables, statuts, scans), base `supabase/v22.sql` (tables `dossier_documents`, `dossier_salaries`, stockage privé `dossiers`, `dossier_valider` qui archive au départ). Tests `tests/20_dossier_salarie.sql`. Toujours la note 📌 sur les modèles.

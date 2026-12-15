@@ -304,32 +304,32 @@ textarea.apercu { width: 100%; font: inherit; font-size: .82rem; border: 1px sol
 @media print { html, body { background: #fff !important; } }
 .chip small.pause { opacity: .85; }
 /* Planning imprimé : même présentation que le tableau en ligne */
-#print .pp-entete { display: flex; align-items: center; gap: 3mm; margin-bottom: 3mm; }
-#print .pp-logo { width: 9mm; height: 9mm; border-radius: 2.5mm; background: #1f3d2f; color: #f7f3ea; display: grid; place-items: center; font: 700 14pt Georgia, serif; }
-#print .pp-titre { font-size: 13pt; font-weight: 700; color: #1f3d2f; }
-#print .pp-sous { font-size: 9.5pt; color: #6b6a63; }
-#print table.pp { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid #e4ddcc; border-radius: 3mm; overflow: hidden; font-size: 8.5pt; }
-#print table.pp th, #print table.pp td { border: 0; border-right: 1px solid #e4ddcc; border-bottom: 1px solid #e4ddcc; padding: 1.6mm; vertical-align: top; text-align: center; }
-#print table.pp th:last-child, #print table.pp td:last-child { border-right: 0; }
-#print table.pp thead th { background: #f3eee2; color: #6b6a63; font-weight: 600; font-size: 8pt; }
-#print table.pp thead th span { color: #1d1d1b; }
-#print table.pp thead th em { font-style: normal; color: #8a3b12; font-size: 7pt; }
-#print table.pp thead th.pp-ferie { background: #fde9dc; }
-#print table.pp .pp-nom { text-align: left; white-space: nowrap; width: 30mm; }
-#print table.pp .pp-total { width: 14mm; background: #fbf8f1; }
-#print .pp-pastille { display: inline-block; width: 2.5mm; height: 2.5mm; border-radius: 50%; margin-right: 1.5mm; vertical-align: middle; }
-#print .pp-chip { color: #fff; border-radius: 1.8mm; padding: 1mm 1.2mm; margin-bottom: 1mm; font-weight: 700; font-size: 8.5pt; }
-#print .pp-chip small { display: block; font-weight: 400; font-size: 7pt; opacity: .95; }
-#print .pp-abs { background: #efe3c8; color: #6b4e12; border-radius: 1.5mm; padding: .8mm 1mm; margin-bottom: 1mm; font-weight: 600; font-size: 7.5pt; }
-#print .pp-repos { color: #b9b3a3; font-size: 7.5pt; }
-#print tr.pp-groupe td { text-align: left; font-weight: 700; font-size: 8.5pt; padding: 1.2mm 2mm; }
-#print tr.pp-groupe.g-salle td { background: #dde9f5; color: #24476b; }
-#print tr.pp-groupe.g-cuisine td { background: #f6e1d0; color: #7a3d14; }
-#print tr.pp-groupe.g-direction td { background: #e6e2f1; color: #4b3d72; }
-#print table.pp tr.g-salle td:not(.pp-total) { background: #f1f6fb; }
-#print table.pp tr.g-cuisine td:not(.pp-total) { background: #fbf3ec; }
-#print table.pp tr.g-direction td:not(.pp-total) { background: #f3f1f8; }
-#print .pp-legende { font-size: 8pt; color: #6b6a63; margin-top: 2.5mm; }
+#print .pp-entete, .pp-zone .pp-entete { display: flex; align-items: center; gap: 3mm; margin-bottom: 3mm; }
+#print .pp-logo, .pp-zone .pp-logo { width: 9mm; height: 9mm; border-radius: 2.5mm; background: #1f3d2f; color: #f7f3ea; display: grid; place-items: center; font: 700 14pt Georgia, serif; }
+#print .pp-titre, .pp-zone .pp-titre { font-size: 13pt; font-weight: 700; color: #1f3d2f; }
+#print .pp-sous, .pp-zone .pp-sous { font-size: 9.5pt; color: #6b6a63; }
+#print table.pp, .pp-zone table.pp { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid #e4ddcc; border-radius: 3mm; overflow: hidden; font-size: 8.5pt; }
+#print table.pp th, #print table.pp td, .pp-zone table.pp th, .pp-zone table.pp td { border: 0; border-right: 1px solid #e4ddcc; border-bottom: 1px solid #e4ddcc; padding: 1.6mm; vertical-align: top; text-align: center; }
+#print table.pp th:last-child, #print table.pp td:last-child, .pp-zone table.pp th:last-child, .pp-zone table.pp td:last-child { border-right: 0; }
+#print table.pp thead th, .pp-zone table.pp thead th { background: #f3eee2; color: #6b6a63; font-weight: 600; font-size: 8pt; }
+#print table.pp thead th span, .pp-zone table.pp thead th span { color: #1d1d1b; }
+#print table.pp thead th em, .pp-zone table.pp thead th em { font-style: normal; color: #8a3b12; font-size: 7pt; }
+#print table.pp thead th.pp-ferie, .pp-zone table.pp thead th.pp-ferie { background: #fde9dc; }
+#print table.pp .pp-nom, .pp-zone table.pp .pp-nom { text-align: left; white-space: nowrap; width: 30mm; }
+#print table.pp .pp-total, .pp-zone table.pp .pp-total { width: 14mm; background: #fbf8f1; }
+#print .pp-pastille, .pp-zone .pp-pastille { display: inline-block; width: 2.5mm; height: 2.5mm; border-radius: 50%; margin-right: 1.5mm; vertical-align: middle; }
+#print .pp-chip, .pp-zone .pp-chip { color: #fff; border-radius: 1.8mm; padding: 1mm 1.2mm; margin-bottom: 1mm; font-weight: 700; font-size: 8.5pt; }
+#print .pp-chip small, .pp-zone .pp-chip small { display: block; font-weight: 400; font-size: 7pt; opacity: .95; }
+#print .pp-abs, .pp-zone .pp-abs { background: #efe3c8; color: #6b4e12; border-radius: 1.5mm; padding: .8mm 1mm; margin-bottom: 1mm; font-weight: 600; font-size: 7.5pt; }
+#print .pp-repos, .pp-zone .pp-repos { color: #b9b3a3; font-size: 7.5pt; }
+#print tr.pp-groupe td, .pp-zone tr.pp-groupe td { text-align: left; font-weight: 700; font-size: 8.5pt; padding: 1.2mm 2mm; }
+#print tr.pp-groupe.g-salle td, .pp-zone tr.pp-groupe.g-salle td { background: #dde9f5; color: #24476b; }
+#print tr.pp-groupe.g-cuisine td, .pp-zone tr.pp-groupe.g-cuisine td { background: #f6e1d0; color: #7a3d14; }
+#print tr.pp-groupe.g-direction td, .pp-zone tr.pp-groupe.g-direction td { background: #e6e2f1; color: #4b3d72; }
+#print table.pp tr.g-salle td:not(.pp-total), .pp-zone table.pp tr.g-salle td:not(.pp-total) { background: #f1f6fb; }
+#print table.pp tr.g-cuisine td:not(.pp-total), .pp-zone table.pp tr.g-cuisine td:not(.pp-total) { background: #fbf3ec; }
+#print table.pp tr.g-direction td:not(.pp-total), .pp-zone table.pp tr.g-direction td:not(.pp-total) { background: #f3f1f8; }
+#print .pp-legende, .pp-zone .pp-legende { font-size: 8pt; color: #6b6a63; margin-top: 2.5mm; }
 #print, #print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
 /* Afficher / masquer le mot de passe */
@@ -463,8 +463,8 @@ input[type=checkbox], input[type=radio] { -webkit-appearance: auto; appearance: 
 .grid td.info-jour:hover .ajout-info { opacity: 1; }
 .jour .info-resto { font-size: .82rem; color: var(--gris); }
 .jour .info-com { font-size: .82rem; color: #7a5313; font-style: italic; }
-#print table.pp tr.pp-infos td { background: #fbf6ea; font-size: 7.5pt; text-align: center; }
-#print table.pp tr.pp-com td { font-style: italic; color: #7a5313; }
+#print table.pp tr.pp-infos td, .pp-zone table.pp tr.pp-infos td { background: #fbf6ea; font-size: 7.5pt; text-align: center; }
+#print table.pp tr.pp-com td, .pp-zone table.pp tr.pp-com td { font-style: italic; color: #7a5313; }
 
 /* ---------- Relevés d'heures signés ---------- */
 .releves-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0; }
@@ -559,3 +559,55 @@ table.detail-salaire tr.total td { font-weight: 700; border-top: 2px solid rgba(
 #form-inscription label.check input, .modal label.check.long input, label.check.long input { flex: 0 0 auto; width: 18px; height: 18px; }
 .creneau-ligne { align-items: end; border-bottom: 1px dashed rgba(0,0,0,.08); padding-bottom: .4rem; margin-bottom: .4rem; }
 @media (max-width: 640px) { .creneau-ligne { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem .5rem; } .creneau-ligne label:first-child { grid-column: 1 / -1; } }
+
+/* Aperçu avant impression du planning */
+.pp-zone { font-size: 10pt; color: #000; }
+.pp-zone table.pp { margin-bottom: 0; }
+.pp-zone p { margin: 0; }
+.pp-apercu-boite { background: #e9e4d8; border-radius: 10px; padding: .6rem; }
+.pp-apercu { position: relative; width: 100%; aspect-ratio: 297 / 210; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.18); overflow: hidden; }
+.pp-apercu-page { position: absolute; left: 0; top: 0; width: 297mm; height: 210mm; box-sizing: border-box; transform-origin: 0 0; background: #fff; }
+.pp-apercu-page .pp-page { outline: 1px dashed #d8d0bd; }
+.pp-reglages { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+.pp-reglages fieldset { border: 1px solid var(--bord, #e4ddcc); border-radius: 10px; padding: .4rem .7rem .6rem; margin: 0; }
+.pp-reglages legend { font-weight: 600; font-size: .85rem; padding: 0 .3rem; }
+.pp-reglages .ligne-choix { display: flex; align-items: center; gap: .45rem; font-size: .9rem; margin: .25rem 0; }
+.pp-reglages .ligne-choix input { flex: 0 0 auto; width: auto; margin: 0; }
+.pp-reglages input[type=range] { width: 100%; }
+@media (max-width: 640px) { .pp-reglages { grid-template-columns: 1fr; } }
+@media print { #print .pp-page { outline: 0; } }
+@media print { #print .pp-zone table.pp { margin-bottom: 0; } #print .pp-zone p { margin: 0; } }
+/* Image du planning à envoyer */
+.img-planning { background: #e9e4d8; border-radius: 10px; padding: .5rem; margin: .5rem 0; max-height: 46vh; overflow: auto; }
+.img-planning img { display: block; width: 100%; height: auto; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.env-texte { margin-top: .8rem; }
+.env-texte summary { cursor: pointer; color: var(--gris); font-size: .9rem; }
+/* Dossier du salarié (documents d'embauche et de départ) */
+.dos-onglets { margin-bottom: .7rem; }
+.dos-badge { display: inline-block; margin-left: .3rem; padding: 0 .4rem; border-radius: 8px; background: #efe3c8; color: #6b4e12; font-size: .78rem; font-weight: 700; }
+.dos-badge.ok { background: #dcebdd; color: #2f6b4f; }
+.dos-alerte { background: #fdf3e1; border: 1px solid #ecd6a8; border-radius: 10px; padding: .55rem .7rem; font-size: .9rem; }
+.dos-progression { height: 8px; background: #ebe4d3; border-radius: 6px; overflow: hidden; margin: .6rem 0 .3rem; }
+.dos-progression div { height: 100%; background: var(--vert, #2f6b4f); transition: width .3s; }
+.dos-liste { list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: .55rem; }
+.dos-ligne { border: 1px solid var(--ligne, #e4ddcc); border-radius: 12px; padding: .6rem .75rem; background: var(--papier, #fff); }
+.dos-ligne.st-signe, .dos-ligne.st-auto, .dos-ligne.st-non_concerne { background: #f4f8f3; border-color: #cfe1d2; }
+.dos-ligne.st-non_concerne { opacity: .75; }
+.dos-ligne.st-imprime { border-color: #e2c98f; }
+.dos-ligne p { margin: .3rem 0; }
+.dos-tete { display: flex; gap: .55rem; align-items: flex-start; }
+.dos-coche { font-size: 1.1rem; line-height: 1.3; }
+.pastille-st { display: inline-block; padding: .05rem .45rem; border-radius: 8px; background: #ebe4d3; font-weight: 600; font-size: .8rem; }
+.st-signe .pastille-st, .st-auto .pastille-st { background: #dcebdd; color: #2f6b4f; }
+.st-imprime .pastille-st { background: #f6e7c4; color: #6b4e12; }
+.dos-actions { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .3rem; }
+.dos-scan { cursor: pointer; }
+.dos-valider { border-top: 1px solid var(--ligne, #e4ddcc); margin-top: .6rem; padding-top: .7rem; }
+.dos-valider button[disabled] { opacity: .5; cursor: not-allowed; }
+@media print {
+  #print .doc-contrat .case { margin: 0 0 1.6mm; text-align: left; }
+  #print .doc-contrat .retrait { margin-left: 8mm; }
+  #print .doc-contrat table.tableau { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 10pt; }
+  #print .doc-contrat table.tableau td, #print .doc-contrat table.tableau th { border: 1px solid #999; padding: 1.8mm 2.5mm; text-align: left; background: #fff; }
+  #print .doc-contrat table.tableau .montant { width: 40mm; text-align: right; }
+}

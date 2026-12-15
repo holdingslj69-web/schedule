@@ -14,6 +14,9 @@ import { compteurs, retardsJour, CONTINGENT_HCR, ancienneteMois, joursFeries } f
 const seuilRetard = () => Number(S.reglages?.seuil_retard) || 15;
 import { pauseAuto, textePauses } from './pauses.js';
 import { vueRegistre, ouvrirFicheAdmin } from './registre.js';
+import { apercuImpression } from './miseEnPage.js';
+import { imagePlanning } from './planningImage.js';
+import { ouvrirDossier } from './dossier.js';
 import { REGLES_VERIFIEES, MINIMA_DATE, repereDe, tauxMinimum, libelleQualif } from './hcr.js';
 import { BASES_HORAIRES, detailSalaire, tauxDepuisBrut, contingent, tableauSalaire, euros as eur, cotisationMutuelle, paieMois } from './salaire.js';
 import { carteMutuelle } from './mutuelle.js';
@@ -692,7 +695,7 @@ function vueEquipe(v) {
           ${S.admin && e.active ? `<button class="btn" data-code="${e.id}">${e.user_id ? 'Réinitialiser le mot de passe' : 'Donner l\'accès'}</button>` : ''}
           <button class="btn primary" data-cpt="${e.id}">📊 Compteurs</button>
           ${e.pin_defini ? `<button class="btn" data-pin="${e.id}">Effacer le code pointeuse</button>` : ''}
-          ${S.admin ? `<button class="btn" data-admin="${e.id}">📒 Registre / DPAE</button><button class="btn" data-coffre="${e.id}">🔒 Fiches de paie</button><button class="btn" data-edit="${e.id}">Modifier</button>` : ''}
+          ${S.admin ? `<button class="btn" data-dossier="${e.id}">📂 Documents</button><button class="btn" data-admin="${e.id}">📒 Registre / DPAE</button><button class="btn" data-coffre="${e.id}">🔒 Fiches de paie</button><button class="btn" data-edit="${e.id}">Modifier</button>` : ''}
         </div>
       </li>`).join('') : '<li class="vide">Aucun salarié pour l\'instant.</li>'}</ul>
     <p class="muted small">L'identifiant de chaque salarié est créé automatiquement (prénom.nom). Tu lui donnes ensuite un code (valable 7 jours). À sa première connexion, il choisit lui-même son mot de passe : tu ne le connais jamais. Si un salarié oublie son mot de passe, donne-lui un nouveau code.</p>`;
@@ -701,6 +704,7 @@ function vueEquipe(v) {
   $$('[data-code]', v).forEach(b => b.addEventListener('click', () => donnerAcces(empById(b.dataset.code))));
   $$('[data-cpt]', v).forEach(b => b.addEventListener('click', () => ouvrirCompteurs(empById(b.dataset.cpt))));
   $$('[data-admin]', v).forEach(b => b.addEventListener('click', () => ouvrirFicheAdmin(empById(b.dataset.admin))));
+  $$('[data-dossier]', v).forEach(b => b.addEventListener('click', () => ouvrirDossier(empById(b.dataset.dossier), { onChange: rendre })));
   $$('[data-coffre]', v).forEach(b => b.addEventListener('click', () => coffreEmploye(empById(b.dataset.coffre))));
   $$('[data-pin]', v).forEach(b => b.addEventListener('click', async () => {
     const e = empById(b.dataset.pin);
@@ -1459,6 +1463,8 @@ async function imprimer(decompte = false) {
     }
     h += `</tbody></table>
       <p class="pp-legende">☕ Pauses repas : ${CONFIG.pausesStaff.map(p => `${p.label} ${fmtHeure(p.start)}–${fmtHeure(p.end)}`).join(' · ')}${S.published ? ` · Publié le ${new Date(S.published.published_at).toLocaleDateString('fr-FR')}` : ''}</p>`;
+    // Aperçu : tient sur une page A4 paysage (ou taille, marges et place choisies à la main)
+    return apercuImpression(h, { titre: `Imprimer le planning · semaine ${fmtWeek(S.week)}` });
   } else {
     // Feuille de décompte hebdomadaire à émarger (HCR)
     const analyse = analyser();
@@ -1501,26 +1507,80 @@ function textePlanning() {
   return { texte: t, emps };
 }
 
+// Données du planning pour l'image envoyée à l'équipe
+const COULEURS_GROUPE = { salle: ['#dde9f5', '#24476b', '#f1f6fb'], cuisine: ['#f6e1d0', '#7a3d14', '#fbf3ec'], direction: ['#e6e2f1', '#4b3d72', '#f3f1f8'] };
+function donneesPlanning() {
+  const { jours, emps, ligne } = lignesPlanning();
+  const infos = [];
+  if (infosActives()) {
+    infos.push({ label: '🕐 Restaurant', valeurs: jours.map(d => horairesDu(d).texte || '') });
+    if (jours.some(commentaireDu)) infos.push({ label: '📝 Infos du jour', valeurs: jours.map(d => commentaireDu(d) || '') });
+  }
+  const lignesImg = [];
+  let groupe = null;
+  for (const e of emps) {
+    const [fond, texte, fondLigne] = COULEURS_GROUPE[e.role] || ['#ece8dc', '#1d1d1b', '#fff'];
+    if (e.role !== groupe) { groupe = e.role; lignesImg.push({ groupe: `${GROUPES[groupe]?.icone || ''} ${GROUPES[groupe]?.label || POSTES[groupe] || ''}`.trim(), fond, texte }); }
+    const total = jours.reduce((t, d) => t + ligne(e, d).reduce((u, s) => u + shiftMinutes(s), 0), 0);
+    lignesImg.push({
+      nom: `${e.first_name} ${e.last_name ? e.last_name[0] + '.' : ''}`.trim(), couleur: e.color || '#2f6b4f', fond: fondLigne, total: fmtH(total),
+      cellules: jours.map(d => ({
+        abs: [...new Set(absencesDu(e.id, d).map(a => libellePublic(a.type)))],
+        creneaux: ligne(e, d).map(x => ({ h: `${fmtHeure(x.start)} – ${fmtHeure(x.end)}`, pause: x.pause ? textePauses(x) : '' })),
+      })),
+    });
+  }
+  return {
+    emps,
+    image: {
+      etablissement: CONFIG.etablissement, semaine: fmtWeek(S.week),
+      jours: jours.map((d, i) => ({ nom: JOURS[i], date: fmtDay(d), ferie: S.feriesChomes?.[d] || '' })),
+      infos, lignes: lignesImg,
+      legende: `☕ Pauses repas : ${CONFIG.pausesStaff.map(p => `${p.label} ${fmtHeure(p.start)}–${fmtHeure(p.end)}`).join(' · ')}`,
+      pied: `Ton planning à jour dans l'appli : ${CONFIG.appUrl} · envoyé le ${new Date().toLocaleDateString('fr-FR')}`,
+    },
+  };
+}
+
 async function envoyerPlanning() {
-  const { texte, emps } = textePlanning();
+  const { emps, image } = donneesPlanning();
   if (!emps.length) return toast('Rien à envoyer cette semaine.');
+  const { texte } = textePlanning();
   const tels = [...new Set(emps.filter(e => e.active && e.phone).map(e => e.phone.replace(/[^0-9+]/g, '')))].filter(Boolean);
   const sujet = `Planning ${CONFIG.etablissement} · semaine ${fmtWeek(S.week)}`;
+  const nomFichier = `Planning ${fmtWeek(S.week)}.png`.replace(/[^\p{L}\p{N} ._-]/gu, '-');
+  let img;
+  try { img = await imagePlanning(image); } catch { img = null; }
+  const fichier = img?.blob ? new File([img.blob], nomFichier, { type: 'image/png' }) : null;
+  const peutPartager = !!(fichier && navigator.canShare?.({ files: [fichier] }));
+  const message = `${sujet}. Ton planning à jour dans l'appli : ${CONFIG.appUrl}`;
   await modal({
     titre: 'Envoyer le planning à l\'équipe',
     sousTitre: S.published ? '' : '⚠️ Cette semaine n\'est pas encore publiée dans l\'appli.',
-    corps: `<p class="small">Seul le planning de l'équipe est envoyé : pas de coûts, d'heures sup ni d'alertes. Les absences apparaissent sans motif.</p>
-      <textarea class="apercu" readonly rows="10">${esc(texte)}</textarea>
+    large: true,
+    corps: `<p class="small">Le planning part en <strong>image</strong>, comme sur l'écran. Seul le planning de l'équipe y figure : pas de coûts, d'heures sup ni d'alertes, et les absences sont sans motif.</p>
+      ${img ? `<div class="img-planning"><img src="${img.url}" alt="Image du planning de la semaine"></div>` : '<p class="erreur">L\'image n\'a pas pu être préparée sur cet appareil : utilise l\'envoi en texte ci-dessous.</p>'}
       <div class="boutons-col">
-        ${navigator.share ? '<button type="button" class="btn primary" id="env-partager">Partager (WhatsApp, SMS, e-mail…)</button>' : ''}
-        <a class="btn ${navigator.share ? '' : 'primary'}" href="sms:${tels.join(',')}?&body=${encodeURIComponent(texte)}">Envoyer par SMS${tels.length ? ` (${tels.length} numéro${tels.length > 1 ? 's' : ''})` : ''}</a>
-        <a class="btn" href="mailto:?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(texte)}">Envoyer par e-mail</a>
-        <button type="button" class="btn" id="env-copier">Copier le texte</button>
+        ${peutPartager ? '<button type="button" class="btn primary" id="env-partager">📤 Envoyer l\'image (WhatsApp, SMS, e-mail…)</button>' : ''}
+        ${img ? `<a class="btn ${peutPartager ? '' : 'primary'}" id="env-telecharger" href="${img.url}" download="${esc(nomFichier)}">⬇️ Enregistrer l'image</a>` : ''}
+        ${img && window.ClipboardItem ? '<button type="button" class="btn" id="env-copier-img">📋 Copier l\'image (à coller dans un groupe)</button>' : ''}
       </div>
-      ${tels.length ? '<p class="muted small">Si ton téléphone n\'ajoute pas tous les destinataires du SMS, utilise « Partager » ou un groupe.</p>' : '<p class="muted small">Ajoute les numéros de téléphone dans les fiches salariés pour les préremplir.</p>'}`,
+      ${peutPartager ? '' : img ? '<p class="muted small">Sur ordinateur : enregistre l\'image puis joins-la à ton message (WhatsApp Web, e-mail…), ou copie-la et colle-la directement dans la conversation.</p>' : ''}
+      <details class="env-texte"><summary>Envoyer plutôt en texte</summary>
+        <textarea class="apercu" readonly rows="8">${esc(texte)}</textarea>
+        <div class="boutons-col">
+          <a class="btn" href="sms:${tels.join(',')}?&body=${encodeURIComponent(texte)}">Envoyer par SMS${tels.length ? ` (${tels.length} numéro${tels.length > 1 ? 's' : ''})` : ''}</a>
+          <a class="btn" href="mailto:?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(texte)}">Envoyer par e-mail</a>
+          <button type="button" class="btn" id="env-copier">Copier le texte</button>
+        </div>
+      </details>`,
     actions: [{ spacer: true }, { label: 'Fermer', value: 'ok' }],
     onOpen: f => {
-      $('#env-partager', f)?.addEventListener('click', () => navigator.share({ title: sujet, text: texte }).catch(() => {}));
+      $('#env-partager', f)?.addEventListener('click', () => navigator.share({ files: [fichier], title: sujet, text: message }).catch(err => { if (err?.name !== 'AbortError') toast('Envoi impossible : enregistre l\'image puis joins-la à ton message.'); }));
+      $('#env-copier-img', f)?.addEventListener('click', async () => {
+        try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': img.blob })]); toast('Image copiée : colle-la dans la conversation.'); }
+        catch { toast('Copie impossible sur cet appareil : enregistre l\'image.'); }
+      });
       $('#env-copier', f).addEventListener('click', async () => { try { await navigator.clipboard.writeText(texte); toast('Planning copié.'); } catch { toast('Copie impossible.'); } });
     },
   });

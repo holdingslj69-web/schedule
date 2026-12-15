@@ -67,3 +67,8 @@ Schedule peut être vendu à d'autres établissements. Le Bistrot n'est pas conc
    Authentication : inscriptions par e-mail activées, « Site URL » et « Redirect URLs » = adresse de l'appli, envoi des e-mails par un SMTP (ex. Brevo, gratuit jusqu'à 300 e-mails/jour) car l'envoi intégré de Supabase est très limité.
 3. Nouveau site (ex. projet Cloudflare Pages à part, nom de domaine) avec `js/config.js` : `commercial: true`, `supabaseUrl`/`supabaseKey` du nouveau projet, `appUrl`, `produit` (prix, lien de paiement, support), `editeur`.
 4. Lien de paiement Stripe (abonnement mensuel ou annuel) ; à chaque paiement, `editeur_activer(...)`.
+
+## Documents du salarié, impression et envoi du planning (v22)
+- **Équipe › 📂 Documents** : ce qu'il faut imprimer, faire signer et ranger à l'embauche (DPAE, contrat, informations R1221-34, note RGPD, mutuelle, titre de séjour, visite d'information, registre) et au départ (certificat de travail, solde de tout compte, attestation France Travail…). Valider le départ archive le salarié. Base : `supabase/v22.sql`.
+- **Imprimer** : aperçu, tient sur une page A4 paysage, ou taille / marges / place au choix.
+- **Envoyer** : le planning part en image (WhatsApp, SMS, e-mail).

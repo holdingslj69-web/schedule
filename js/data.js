@@ -179,6 +179,28 @@ export const db = {
     return chemin;
   },
   async lienAccuseDpae(chemin, nom) { return check(await sb.storage.from('registre').createSignedUrl(chemin, 300, { download: nom || true })).signedUrl; },
+  // ---- Dossier du salarié (documents d'embauche et de départ), réservé aux administrateurs
+  async dossier(employeeId) {
+    const [docs, etat] = await Promise.all([
+      sb.from('dossier_documents').select('*').eq('employee_id', employeeId).then(check),
+      sb.from('dossier_salaries').select('*').eq('employee_id', employeeId).maybeSingle().then(r => r.data || {}),
+    ]);
+    return { docs, etat };
+  },
+  async dossierTous() { const r = await sb.from('dossier_documents').select('employee_id,code,statut'); return r.error ? null : r.data; },
+  async dossierMaj(employeeId, code, phase, champs) {
+    return check(await sb.from('dossier_documents').upsert({ employee_id: employeeId, code, phase, ...champs }, { onConflict: 'employee_id,code' }).select().single());
+  },
+  async dossierDeposer(employeeId, code, phase, fichier) {
+    if (fichier.size > 10 * 1024 * 1024) throw new Error('Fichier trop lourd (10 Mo maximum).');
+    const ligne = await this.dossierMaj(employeeId, code, phase, {});
+    const ext = (fichier.name.split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5);
+    const chemin = `${ligne.owner_id}/${employeeId}/${code}-${Date.now()}.${ext}`;
+    check(await sb.storage.from('dossiers').upload(chemin, fichier, { contentType: fichier.type || undefined, upsert: false }));
+    return this.dossierMaj(employeeId, code, phase, { fichier: chemin, fichier_nom: fichier.name.slice(0, 120) });
+  },
+  async dossierLien(chemin, nom) { return check(await sb.storage.from('dossiers').createSignedUrl(chemin, 300, { download: nom || true })).signedUrl; },
+  async dossierValider(employeeId, phase, oui = true) { return check(await sb.rpc('dossier_valider', { p_employee: employeeId, p_phase: phase, p_oui: oui })); },
   async historiqueRegistre() { return check(await sb.from('registre_historique').select('*').order('modifie_le', { ascending: false }).limit(2000)); },
 
   // ---- Gérant : planning
