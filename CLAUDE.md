@@ -30,3 +30,6 @@ Toujours **répondre en français**, simplement. Yannis n'est pas développeur :
 - Impression : `js/miseEnPage.js` (aperçu A4 paysage, « Ajuster à une page », taille, marges, place ; réglages gardés sur l'appareil). Les styles `#print .pp-*` valent aussi pour `.pp-zone`.
 - Envoi à l'équipe : `js/planningImage.js` dessine le planning en PNG (canvas) ; partage de fichier (navigator.share), enregistrement ou copie ; le texte reste en secours.
 - Dossier du salarié : `js/dossier.js` (liste des documents d'embauche et de départ, modèles imprimables, statuts, scans), base `supabase/v22.sql` (tables `dossier_documents`, `dossier_salaries`, stockage privé `dossiers`, `dossier_valider` qui archive au départ). Tests `tests/20_dossier_salarie.sql`. Toujours la note 📌 sur les modèles.
+
+## Coût du personnel pour Brigade (v23)
+- `supabase/v23.sql` : `cout_personnel_jours(début, fin)` (lecture seule, `est_admin()`), utilisé par le point du soir de Brigade (prime cost). Même règles que `js/cout.js` : toute évolution du calcul doit être faite aux deux endroits. Tests `tests/30_cout_personnel.sql`.

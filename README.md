@@ -72,3 +72,9 @@ Schedule peut être vendu à d'autres établissements. Le Bistrot n'est pas conc
 - **Équipe › 📂 Documents** : ce qu'il faut imprimer, faire signer et ranger à l'embauche (DPAE, contrat, informations R1221-34, note RGPD, mutuelle, titre de séjour, visite d'information, registre) et au départ (certificat de travail, solde de tout compte, attestation France Travail…). Valider le départ archive le salarié. Base : `supabase/v22.sql`.
 - **Imprimer** : aperçu, tient sur une page A4 paysage, ou taille / marges / place au choix.
 - **Envoyer** : le planning part en image (WhatsApp, SMS, e-mail).
+
+## Coût du personnel par jour pour Brigade (v23)
+- Fonction `cout_personnel_jours(début, fin)` (`supabase/v23.sql`), en lecture seule : coût de chaque jour, charges comprises, à partir des heures pointées (sinon prévues au planning). Même calcul que l'appli (`js/cout.js`) : salaire mensualisé, majorations HCR, heures complémentaires, extras + 10 % de congés payés.
+- Sert au **point du soir** de Brigade (dépôt caisse) : coût matière + coût du personnel = prime cost.
+- Réservée au gérant et aux administrateurs (elle contient les salaires) et limitée à son établissement. Tests `tests/30_cout_personnel.sql`.
+- Estimation indicative, à faire valider par le cabinet de paie.
