@@ -78,3 +78,8 @@ Schedule peut être vendu à d'autres établissements. Le Bistrot n'est pas conc
 - Sert au **point du soir** de Brigade (dépôt caisse) : coût matière + coût du personnel = prime cost.
 - Réservée au gérant et aux administrateurs (elle contient les salaires) et limitée à son établissement. Tests `tests/30_cout_personnel.sql`.
 - Estimation indicative, à faire valider par le cabinet de paie.
+
+## Indicateurs de l'équipe pour le tableau de bord (v24)
+- Fonction `tableau_equipe()` (`supabase/v24.sql`), en lecture seule : salariés prévus aujourd'hui, présents, partis, pas encore arrivés alors que leur service a commencé, demandes à valider, planning de la semaine prochaine publié ou non.
+- Des nombres seulement (aucun nom ni salaire). Gérant, administrateurs et managers, limité à son établissement. Tests `tests/40_tableau_equipe.sql`.
+- Affichés dans le tableau de bord commun (dépôt caisse, `/caisse/tableau/`).

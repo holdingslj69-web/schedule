@@ -33,3 +33,7 @@ Toujours **répondre en français**, simplement. Yannis n'est pas développeur :
 
 ## Coût du personnel pour Brigade (v23)
 - `supabase/v23.sql` : `cout_personnel_jours(début, fin)` (lecture seule, `est_admin()`), utilisé par le point du soir de Brigade (prime cost). Même règles que `js/cout.js` : toute évolution du calcul doit être faite aux deux endroits. Tests `tests/30_cout_personnel.sql`.
+
+## Tableau de bord commun (v24)
+- `supabase/v24.sql` : `tableau_equipe()` (lecture seule, `peut_gerer()`, nombres seulement), utilisé par le tableau de bord du dépôt caisse (`/caisse/tableau/`). Tests `tests/40_tableau_equipe.sql`.
+- `js/applis.js` (même fichier que la caisse) contient l'entrée « Tableau de bord » du menu des applis.

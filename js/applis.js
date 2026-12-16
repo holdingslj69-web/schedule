@@ -36,7 +36,8 @@ if (typeof window !== 'undefined' && !window.__bistrotErreurs) {
 }
 // Sur le site Cloudflare, la page d'accueil réunit toutes les applis
 if (typeof location !== 'undefined' && !location.hostname.endsWith('github.io') && !CONFIG?.commercial) {
-  APPLIS.unshift({ id: 'accueil', lettre: '⌂', nom: 'Toutes les applis', sous: 'Page d\'accueil du Bistrot', href: '/' });
+  APPLIS.unshift({ id: 'accueil', lettre: '⌂', nom: 'Toutes les applis', sous: 'Page d\'accueil du Bistrot', href: '/' },
+    { id: 'tableau', lettre: 'T', nom: 'Tableau de bord', sous: 'Mes chiffres du jour, en un coup d\'œil', href: CAISSE + 'tableau/' });
 }
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
