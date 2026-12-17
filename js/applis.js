@@ -115,7 +115,7 @@ export function menuParLogo(selecteur, actuelle, extras) {
 // Nom de l'appli, numéro de version, puis À propos · Mentions légales · CGV · Confidentialité (page unique legal.html).
 // Une page pose <footer class="pied-bistrot" data-appli="…"></footer> : il est rempli tout seul.
 // Les écrans redessinés par le code (caisse, cuisine) appellent piedDePage('caisse').
-const NOMS_PIED = { pointeuse: 'Pointeuse', points: 'Mes points', voir: 'La carte', accueil: 'Le Bistrot' };
+const NOMS_PIED = { pointeuse: 'Pointeuse', points: 'Mes points', note: 'Ma note', voir: 'La carte', accueil: 'Le Bistrot' };
 export const VERSION = CONFIG?.version || '';
 export function piedDePage(appli, { version = VERSION, court = false } = {}) {
   const nom = NOMS_PIED[appli] || APPLIS.find(a => a.id === appli)?.nom || 'Le Bistrot';
