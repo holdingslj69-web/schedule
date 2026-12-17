@@ -138,7 +138,8 @@ export async function coffreAdmin(employes) {
 
 // ---------------------------------------------------------------- Assistant de saisie TESE (à partir du récap du mois)
 // l : ligne du récap mensuel (mêmes calculs, rien n'est recalculé ici)
-export async function assistantTese(l, mois, valeurRepas) {
+// Champs à saisir dans le TESE, groupés dans l'ordre de la saisie (servent à l'écran et à l'impression)
+export function champsTese(l, mois, valeurRepas) {
   const e = l.e, extra = e.contract === 'extra';
   const dec = m => (m / 60).toFixed(2).replace('.', ',');
   const h = m => m ? [`${fmtH(m)} (${dec(m)} h)`, dec(m)] : '';
@@ -152,12 +153,36 @@ export async function assistantTese(l, mois, valeurRepas) {
     ['Heures', [[extra ? 'Heures travaillées' : 'Heures réellement travaillées', h(l.reel || l.prevu)], ...(extra && Number(e.taux_horaire) ? [['Taux horaire brut', `${Number(e.taux_horaire).toFixed(2).replace('.', ',')} €`]] : []),
       ...(!extra && Number(e.weekly_hours) > 35 ? [['Heures sup prévues au contrat (déjà dans le salaire de base)', h(Math.round((Number(e.weekly_hours) - 35) * 52 / 12 * 60))]] : []),
       ['Heures sup en plus, majorées à 10 %', h(l.h10)], ['Heures sup en plus, majorées à 20 %', h(l.h20)], ['Heures sup en plus, majorées à 50 %', h(l.h50)], ['Heures complémentaires', h(l.compl)]]],
-    ['Absences du mois', [['Congés payés (jours)', nb(l.cp)], ['Maladie / accident du travail (jours)', nb(l.maladie)], ['Congé sans solde (jours)', nb(l.sansSolde)], ['Absences injustifiées (jours)', nb(l.injust)], ['Autres absences (jours)', nb(l.autres)]]],
+    ['Absences du mois', [['Congés payés (jours)', nb(l.cp)], ['Maladie / accident du travail (jours)', nb(l.maladie)], ['Congé sans solde (jours)', nb(l.sansSolde)], ['Absences injustifiées (jours)', nb(l.injust)], ['Autres absences (jours)', nb(l.autres)], ['Jours fériés travaillés', nb((l.repas?.feries || []).filter(f => f.travaille).length)]]],
     ['Avantage nourriture', [['Repas fournis', nb(repas)], ['Valeur d\'un repas', `${Number(valeurRepas).toFixed(2).replace('.', ',')} €`], ['Total avantage en nature', l.repas?.valeurRepas ? `${l.repas.valeurRepas.toFixed(2).replace('.', ',')} €` : '']]],
     ['Retenue pour absence (estimation)', [['Jours non payés (sans solde, injustifiés)', nb(l.joursNonPayes)], ['Retenue estimée', eu(l.retenue)]]],
     ['Mutuelle', [['Part salarié', eu(l.mut?.salarie)], ['Part employeur', eu(l.mut?.employeur)], ['Versement santé (contrat court)', eu(l.mut?.versement)]]],
     ['Estimation (à comparer à la fiche du TESE)', [['Salaire brut du mois', eu(l.paie?.brut)], ['Net avant impôt', eu(l.paie?.net)], ['Relevés d\'heures signés', l.releves ? `${l.releves.signes} semaine(s) sur ${l.releves.total}` : '']]],
   ];
+  return groupes;
+}
+
+// Impression : une page par salarié, à garder à côté de l'ordinateur pendant la saisie dans le TESE
+export function imprimerTese(lignes, mois, valeurRepas) {
+  const pages = lignes.filter(l => l.reel || l.prevu || l.cp || l.maladie || l.sansSolde || l.autres).map((l, i) => {
+    const groupes = champsTese(l, mois, valeurRepas);
+    return `<section class="${i ? 'saut' : ''}">
+      <h1>Saisie TESE · ${esc(l.e.first_name)} ${esc(l.e.last_name || '')} · ${esc(moisFr(mois))}</h1>
+      <p>À recopier sur letese.urssaf.fr. Coche chaque ligne une fois saisie. Les cases vides n'ont rien à déclarer ce mois-ci.</p>
+      ${groupes.map(([g, champs]) => `<table><thead><tr><th colspan="2">${esc(g)}</th><th class="coche">Saisi</th></tr></thead><tbody>
+        ${champs.map(([lib, val]) => { const v = Array.isArray(val) ? val[0] : val; return `<tr><td>${esc(lib)}</td><td><strong>${v ? esc(v) : '—'}</strong></td><td class="coche">${v ? '☐' : ''}</td></tr>`; }).join('')}
+      </tbody></table>`).join('')}
+      <p>Estimations préparées par Schedule pour faciliter la saisie : seule la fiche de paie éditée par le TESE fait foi. En cas de doute, demande à ton expert-comptable. Une fois la fiche éditée, dépose-la dans le coffre-fort du salarié (colonne Paie, 🔒).</p>
+    </section>`;
+  });
+  if (!pages.length) return toast('Aucun salarié n\'a d\'heures ou d\'absences ce mois-ci.');
+  $('#print').innerHTML = `<style>#print .coche { width: 14mm; text-align: center; } #print td:nth-child(2) { width: 55mm; }</style>${pages.join('')}`;
+  window.print();
+}
+
+export async function assistantTese(l, mois, valeurRepas) {
+  const e = l.e;
+  const groupes = champsTese(l, mois, valeurRepas);
   const { action } = await modal({
     titre: `Saisie TESE · ${e.first_name} · ${moisFr(mois)}`,
     sousTitre: 'Les chiffres viennent du récap du mois. Vérifie-les avant de les saisir.',

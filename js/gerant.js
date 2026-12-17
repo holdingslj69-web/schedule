@@ -20,7 +20,7 @@ import { ouvrirDossier } from './dossier.js';
 import { REGLES_VERIFIEES, MINIMA_DATE, repereDe, tauxMinimum, libelleQualif } from './hcr.js';
 import { BASES_HORAIRES, detailSalaire, tauxDepuisBrut, contingent, tableauSalaire, euros as eur, cotisationMutuelle, paieMois } from './salaire.js';
 import { carteMutuelle } from './mutuelle.js';
-import { coffreAdmin, coffreEmploye, assistantTese } from './coffre.js';
+import { coffreAdmin, coffreEmploye, assistantTese, imprimerTese } from './coffre.js';
 import { initAlertes, allerVers, carteAlertes, ouvrirAlertes } from './alertes.js';
 
 const S = {
@@ -1248,8 +1248,10 @@ async function recapMois() {
       <p class="muted small">Retards : arrivées pointées plus de ${seuilRetard()} min après le début prévu du créneau (seuil réglable dans Réglages › Alertes), avec le total des minutes. Les heures réellement travaillées sont déjà comptées dans le réel pointé : un retard ne justifie pas à lui seul une retenue supplémentaire sur salaire (sanction pécuniaire interdite).</p>
       <p class="muted small">Colonnes HS : seulement les heures sup <strong>en plus du contrat</strong> (pour un contrat à 39 h, les 4 heures sup de chaque semaine sont déjà payées dans le salaire mensuel). Heures sup calculées semaine par semaine (une semaine compte dans le mois où tombe son jeudi), sur les heures pointées quand il y en a, sinon sur le prévu. À faire valider par ton cabinet de paie.</p>
       ${S.admin ? '<p class="muted small">Colonne <strong>Paie</strong> : « TESE » prépare la saisie de la fiche sur le service gratuit de l\'Urssaf à partir de ces chiffres ; 🔒 dépose la fiche de paie (PDF) dans le coffre-fort du salarié.</p>' : ''}
-      <button class="btn" id="btn-csv">Télécharger pour le comptable (CSV)</button>`;
+      <div class="boutons">${S.admin ? '<button class="btn primary" id="btn-tese-print">🖨️ Imprimer les fiches de saisie TESE du mois</button>' : ''}<button class="btn" id="btn-csv">Télécharger pour le comptable (CSV)</button></div>
+      ${S.admin ? aVerifier('paie') : ''}`;
     $('#btn-csv').addEventListener('click', exporterCSV);
+    $('#btn-tese-print')?.addEventListener('click', () => imprimerTese(lignes, S.moisHeures, Number(S.reglages.valeur_repas) || 4.25));
     $$('[data-tese]', zone).forEach(b => b.addEventListener('click', () => assistantTese(lignes[Number(b.dataset.tese)], S.moisHeures, Number(S.reglages.valeur_repas) || 4.25)));
     $$('[data-depot]', zone).forEach(b => b.addEventListener('click', () => coffreEmploye(empById(b.dataset.depot), { periode: S.moisHeures })));
   } catch (err) { zone.textContent = err.message; }
