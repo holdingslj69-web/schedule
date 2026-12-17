@@ -3,7 +3,7 @@ import { CONFIG } from './config.js';
 import { db } from './data.js';
 import { $, $$, toast, modal, boutonsMotDePasse } from './ui.js';
 import { arreterAlertes, oublierAppareil } from './alertes.js';
-import { APPLIS } from './applis.js';
+import { ouvrirMenuApplis } from './applis.js';
 
 let espace = null;
 
@@ -190,15 +190,19 @@ export async function ouvrirEspace(nom) {
   }
 }
 
-// Menu ouvert en touchant le logo « S » : actions de Schedule, puis les autres applis du Bistrot
+// Harmonisé avec toutes les applis du Bistrot : le logo « S » ouvre le menu commun des applis (ouvrirMenuApplis),
+// et les actions de Schedule (changer d'espace, réglages, déconnexion…) passent dans le bouton ☰ en haut à droite.
+// Version commerciale : pas d'applis du Bistrot, le logo ouvre directement le menu de Schedule.
 export function menuLogo(items) {
-  // Version commerciale : pas de liens vers les applis du Bistrot
-  if (!CONFIG.commercial) items = [...items, { separateur: true }, ...APPLIS.filter(a => a.id !== 'schedule').map(a => ({ icone: a.lettre, label: a.nom, action: () => { location.href = a.href; } }))];
   const brand = $('.topbar .brand');
-  brand.classList.add('cliquable');
-  brand.setAttribute('role', 'button');
-  brand.setAttribute('aria-label', 'Menu');
-  brand.onclick = ev => {
+  let bouton = $('#btn-menu');
+  if (!bouton) {
+    bouton = document.createElement('button');
+    bouton.id = 'btn-menu'; bouton.type = 'button'; bouton.className = 'btn-cloche btn-menu';
+    bouton.setAttribute('aria-label', 'Menu de Schedule'); bouton.textContent = '☰';
+    $('.topbar').appendChild(bouton);
+  }
+  const ouvrirMenuSchedule = ev => {
     ev.stopPropagation();
     const ancien = $('#menu-logo');
     if (ancien) { ancien.remove(); return; }
@@ -206,9 +210,22 @@ export function menuLogo(items) {
     m.id = 'menu-logo';
     m.innerHTML = items.map((it, i) => it.separateur ? '<hr>' : `<button data-i="${i}" class="${it.danger ? 'danger' : ''}"><span>${it.icone || ''}</span>${it.label}</button>`).join('');
     document.body.appendChild(m);
+    const r = bouton.getBoundingClientRect();
+    m.style.left = 'auto'; m.style.right = Math.max(8, Math.round(innerWidth - r.right)) + 'px';
     $$('#menu-logo button').forEach(b => b.addEventListener('click', () => { m.remove(); items[b.dataset.i].action(); }));
     setTimeout(() => document.addEventListener('click', function fermer(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', fermer); } }), 0);
   };
+  bouton.onclick = ouvrirMenuSchedule;
+  brand.classList.add('cliquable');
+  brand.setAttribute('role', 'button');
+  brand.setAttribute('tabindex', '0');
+  brand.setAttribute('aria-label', CONFIG.commercial ? 'Menu' : 'Changer d\'appli');
+  brand.onclick = ev => {
+    if (CONFIG.commercial) return ouvrirMenuSchedule(ev);
+    ev.preventDefault(); ev.stopPropagation(); $('#menu-logo')?.remove();
+    ouvrirMenuApplis('schedule', brand, []);
+  };
+  brand.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') brand.onclick(e); };
 }
 
 export function aideInstallation() {

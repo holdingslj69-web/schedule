@@ -12,6 +12,7 @@ export const APPLIS = [
   { id: 'caisse', lettre: 'C', nom: 'Caisse', sous: 'Prise de commande et encaissement', href: CAISSE + 'caisse.html' },
   { id: 'cuisine', lettre: 'K', nom: 'Écran cuisine', sous: 'Bons à préparer en cuisine et au bar', href: CAISSE + 'cuisine.html' },
   { id: 'brigade', lettre: 'B', nom: 'Brigade', sous: 'Factures, prix, inventaire, food cost', href: CAISSE + 'brigade/' },
+  { id: 'documents', lettre: 'D', nom: 'Documents', sous: 'Factures et documents, rangés et retrouvés', href: CAISSE + 'documents/' },
   { id: 'carte', lettre: 'L', nom: 'La Carte', sous: 'Carte des clients : QR code et papier', href: CAISSE + 'carte/' },
   { id: 'hygiene', lettre: 'H', nom: 'Hygiène', sous: 'Températures, nettoyage, traçabilité, registre', href: CAISSE + 'hygiene/' },
   { id: 'macom', lettre: 'M', nom: 'Ma Com\'', sous: 'Réseaux sociaux, avis clients, idées', href: CAISSE + 'macom/' },
