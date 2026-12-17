@@ -63,6 +63,25 @@ export function ouvrirMenuApplis(actuelle, ancre, extras = []) {
   }, true), 0);
 }
 
+// Le gérant n'a pas de fiche salarié : s'il n'a pas encore donné son prénom, un bandeau le lui demande une fois
+// (enregistré dans son compte, repris par toutes les applis). enregistrer(prenom) appelle la fonction prenom_definir.
+export function proposerPrenom(prenom, enregistrer) {
+  if (prenom || typeof document === 'undefined' || document.getElementById('bandeau-prenom')) return;
+  try { if (sessionStorage.getItem('bistrot-prenom-plus-tard')) return; } catch { /* stockage indisponible */ }
+  const b = document.createElement('form');
+  b.id = 'bandeau-prenom';
+  b.innerHTML = '<span>Comment t\'appelles-tu ? Les applis te diront bonjour par ton prénom.</span>'
+    + '<input name="p" maxlength="40" placeholder="Ton prénom" autocomplete="given-name" required>'
+    + '<button>OK</button><button type="button" data-plus-tard>Plus tard</button>';
+  document.body.appendChild(b);
+  b.querySelector('[data-plus-tard]').onclick = () => { try { sessionStorage.setItem('bistrot-prenom-plus-tard', '1'); } catch { /* rien */ } b.remove(); };
+  b.onsubmit = async e => {
+    e.preventDefault();
+    try { await enregistrer(b.p.value.trim()); location.reload(); }
+    catch (x) { b.querySelector('span').textContent = x?.message || 'Prénom refusé.'; }
+  };
+}
+
 // Rend le logo (ou la marque) cliquable : il ouvre le menu des applis.
 export function brancherMenuApplis(cible, actuelle, extras) {
   const el = typeof cible === 'string' ? document.querySelector(cible) : cible;

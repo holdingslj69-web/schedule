@@ -28,3 +28,11 @@
 .pied-bistrot.sombre a:hover { color: #f5efe4; }
 .pied-bistrot.compact { padding: .6rem .4rem; gap: .2rem .7rem; font-size: .72rem; }
 @media print { #menu-applis, .pied-bistrot { display: none !important; } }
+
+/* Bandeau « Comment t'appelles-tu ? » (gérant, une seule fois) */
+#bandeau-prenom { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(5.5rem + env(safe-area-inset-bottom)); z-index: 70; width: min(560px, calc(100% - 1.5rem));
+  display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; background: var(--b-encre, #1f2a24); color: #f5efe4; border-radius: 14px; padding: .7rem .8rem; box-shadow: 0 10px 30px rgba(31, 42, 36, .3); font-size: .9rem; }
+#bandeau-prenom span { flex: 1 1 100%; }
+#bandeau-prenom input { flex: 1 1 10rem; min-height: 40px; border-radius: 10px; border: 0; padding: 0 .7rem; font: inherit; color: #1f2a24; }
+#bandeau-prenom button { min-height: 40px; border-radius: 10px; border: 0; padding: 0 .9rem; font: inherit; font-weight: 700; background: #c8a45c; color: #1f2a24; cursor: pointer; }
+#bandeau-prenom button[data-plus-tard] { background: transparent; color: #e4dccb; text-decoration: underline; font-weight: 400; }
