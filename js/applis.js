@@ -97,19 +97,63 @@ async function actualiserMasquees() {
   }
   if (!jeton) return;
   try {
-    const r = await fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/applis_masquees`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.supabaseKey, Authorization: `Bearer ${jeton}` }, body: '{}' });
+    const h = { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.supabaseKey, Authorization: `Bearer ${jeton}` }, body: '{}' };
+    const [r, r2] = await Promise.all([fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/applis_masquees`, h), fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/accueil_moi`, h)]);
     if (r.ok) definirMasquees(await r.json());
+    if (r2.ok) { const moi = await r2.json(); if (moi) { localStorage.setItem(CLE_ACCUEIL, JSON.stringify({ ...moi, le: Date.now() })); appliquerAccueil(); } }
   } catch { /* hors ligne : on garde le réglage de l'appareil */ }
+}
+// ------------------------------------------------------------------ Accueil par rôle et pastilles (supabase/badges_v1.sql)
+// accueil_moi() : niveau, poste, accès et nombre de choses à faire par appli ; gardé sur l'appareil (que des nombres).
+const CLE_ACCUEIL = 'bistrot-accueil';
+export function infosAccueil() {
+  try { const x = JSON.parse(localStorage.getItem(CLE_ACCUEIL) || 'null'); return x && Date.now() - (x.le || 0) < 12 * 3600e3 ? x : null; } catch { return null; }
+}
+export const pastille = id => Number(infosAccueil()?.badges?.[id]) || 0;
+// Applis mises en avant selon le poste et le niveau (les autres restent en dessous)
+const ORDRE_ROLE = {
+  cuisine: ['hygiene', 'cuisine', 'schedule', 'brigade', 'carte'],
+  salle: ['caisse', 'schedule', 'hygiene', 'fideles'],
+  manager: ['caisse', 'gestion', 'schedule', 'hygiene', 'brigade'],
+  admin: ['gestion', 'caisse', 'brigade', 'schedule', 'site', 'documents'],
+};
+function ordreDuRole(x) {
+  if (!x) return null;
+  const cle = ['proprietaire', 'admin'].includes(x.niveau) ? 'admin' : x.niveau === 'manager' ? 'manager' : x.poste === 'cuisine' ? 'cuisine' : 'salle';
+  return ORDRE_ROLE[cle].filter(id => x.acces?.[id] !== false).slice(0, 4);
 }
 // Page d'accueil : chaque carte porte data-appli ; les cartes masquées disparaissent, un lien permet de tout revoir
 let toutAfficher = false;
 function appliquerAccueil() {
   if (typeof document === 'undefined') return;
-  const cartes = [...document.querySelectorAll('a.appli[data-appli]')];
+  const cartes = [...document.querySelectorAll('a.appli[data-appli]:not([data-copie])')];
   if (!cartes.length) return;
   const m = new Set(applisMasquees());
+  const moi = infosAccueil();
+  // « Pour toi » : les applis du poste en premier (copies des cartes), avec les pastilles
+  const ordre = ordreDuRole(moi)?.filter(id => !m.has(id));
+  let zone = document.getElementById('pour-toi');
+  if (ordre?.length) {
+    if (!zone) {
+      const t = document.createElement('h2'); t.id = 'pour-toi-titre';
+      zone = document.createElement('div'); zone.id = 'pour-toi'; zone.className = 'grille pour-toi';
+      const avant = document.querySelector('main h2'); avant?.before(t, zone);
+    }
+    document.getElementById('pour-toi-titre').textContent = moi.prenom ? `Pour toi, ${moi.prenom}` : 'Pour toi';
+    zone.replaceChildren(...ordre.map(id => cartes.find(c => c.dataset.appli === id)).filter(Boolean).map(c => { const k = c.cloneNode(true); k.dataset.copie = '1'; k.hidden = false; return k; }));
+  }
+  const toutes = [...document.querySelectorAll('a.appli[data-appli]')];
+  toutes.forEach(a => {
+    const id = a.dataset.appli, n = moi ? pastille(id) : 0;
+    let p = a.querySelector('.pastille');
+    if (n) { if (!p) { p = document.createElement('em'); p.className = 'pastille'; a.appendChild(p); } p.textContent = n > 99 ? '99+' : n; p.title = `${n} chose${n > 1 ? 's' : ''} à faire`; }
+    else p?.remove();
+    a.classList.toggle('sans-acces', moi?.acces?.[id] === false);
+    if (moi?.acces?.[id] === false) a.title = 'Pas d\'accès : à demander au gérant'; else a.removeAttribute('title');
+  });
   cartes.forEach(a => { a.hidden = !toutAfficher && m.has(a.dataset.appli); });
-  document.querySelectorAll('.grille').forEach(g => { const vide = ![...g.querySelectorAll('a.appli')].some(a => !a.hidden); g.hidden = vide; if (g.previousElementSibling?.tagName === 'H2') g.previousElementSibling.hidden = vide; });
+  document.querySelectorAll('a.aide[data-appli]').forEach(a => { a.hidden = moi?.acces?.[a.dataset.appli] === false; });
+  document.querySelectorAll('.grille:not(.pour-toi)').forEach(g => { const vide = ![...g.querySelectorAll('a.appli')].some(a => !a.hidden); g.hidden = vide; if (g.previousElementSibling?.tagName === 'H2') g.previousElementSibling.hidden = vide; });
   const n = cartes.filter(a => m.has(a.dataset.appli)).length;
   let lien = document.getElementById('voir-masquees');
   if (!n) { lien?.remove(); return; }
@@ -140,7 +184,7 @@ export function ouvrirMenuApplis(actuelle, ancre, extras = []) {
   const visibles = kiosque ? APPLIS_KIOSQUE : tout ? APPLIS : APPLIS.filter(a => !masquees.has(a.id) || a.id === actuelle);
   m.innerHTML = '<p class="ma-titre">Applis</p>' + visibles.map(a => a.id === actuelle
     ? `<span class="ma-ligne ici" aria-current="page"><i>${a.lettre}</i><span><b>${esc(a.nom)}</b><small>Tu es ici</small></span></span>`
-    : `<a class="ma-ligne" href="${a.href}"><i>${a.lettre}</i><span><b>${esc(a.nom)}</b><small>${esc(a.sous)}</small></span></a>`).join('')
+    : `<a class="ma-ligne" href="${a.href}"><i>${a.lettre}</i><span><b>${esc(a.nom)}</b><small>${esc(a.sous)}</small></span>${pastille(a.id) ? `<em class="pastille">${pastille(a.id) > 99 ? '99+' : pastille(a.id)}</em>` : ''}</a>`).join('')
     + (cachees.length && !tout ? `<button class="ma-ligne ma-plus" data-tout><i>＋</i><span><b>Applis masquées (${cachees.length})</b><small>${esc(cachees.map(a => a.nom).join(', '))}</small></span></button>` : '')
     + (extras.length ? '<hr>' + extras.map((x, i) => `<button class="ma-ligne ${x.danger ? 'danger' : ''}" data-x="${i}"><i>${x.icone || '•'}</i><span><b>${esc(x.label)}</b></span></button>`).join('') : '');
   document.body.appendChild(m);
