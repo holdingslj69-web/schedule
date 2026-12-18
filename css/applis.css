@@ -36,3 +36,7 @@
 #bandeau-prenom input { flex: 1 1 10rem; min-height: 40px; border-radius: 10px; border: 0; padding: 0 .7rem; font: inherit; color: #1f2a24; }
 #bandeau-prenom button { min-height: 40px; border-radius: 10px; border: 0; padding: 0 .9rem; font: inherit; font-weight: 700; background: #c8a45c; color: #1f2a24; cursor: pointer; }
 #bandeau-prenom button[data-plus-tard] { background: transparent; color: #e4dccb; text-decoration: underline; font-weight: 400; }
+
+#menu-applis .ma-plus > i { background: var(--b-papier); color: var(--b-encre); border: 1.5px dashed var(--b-ligne); }
+.voir-masquees { display: block; margin: 1.4rem auto 0; background: none; border: 1.5px dashed var(--b-ligne, #e2d8c6); border-radius: 12px; padding: .7rem 1.2rem; font: inherit; color: var(--b-doux, #6b6b6b); cursor: pointer; }
+a.appli[hidden], .grille[hidden], main > h2[hidden] { display: none !important; }

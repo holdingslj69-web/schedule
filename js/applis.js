@@ -46,6 +46,52 @@ if (typeof location !== 'undefined' && !location.hostname.endsWith('github.io') 
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// ------------------------------------------------------------------ Applis affichées (Espace gérant › Applis affichées, supabase/applis_v1.sql)
+// Le gérant masque des applis de l'accueil et du menu ; elles restent accessibles (« Afficher les applis masquées »).
+// Réglage de l'établissement, gardé aussi sur l'appareil pour s'afficher tout de suite (même sans connexion).
+const CLE_MASQUEES = 'bistrot-applis-masquees';
+export function applisMasquees() { try { return JSON.parse(localStorage.getItem(CLE_MASQUEES) || '[]'); } catch { return []; } }
+export function definirMasquees(liste) {
+  try { localStorage.setItem(CLE_MASQUEES, JSON.stringify(liste || [])); } catch { /* stockage indisponible */ }
+  appliquerAccueil();
+}
+// Lecture du réglage dans la base avec la session déjà ouverte sur l'appareil (applis de la caisse ou Schedule)
+async function actualiserMasquees() {
+  if (typeof localStorage === 'undefined' || CONFIG?.commercial || !CONFIG?.supabaseUrl) return;
+  let jeton = null;
+  for (const k of ['caisse-gerant', 'schedule-session', ...Object.keys(localStorage).filter(x => /^sb-.*-auth-token$/.test(x))]) {
+    try { const v = JSON.parse(localStorage.getItem(k) || 'null'); if (v?.access_token && (!v.expires_at || v.expires_at * 1000 > Date.now())) { jeton = v.access_token; break; } } catch { /* clé illisible */ }
+  }
+  if (!jeton) return;
+  try {
+    const r = await fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/applis_masquees`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.supabaseKey, Authorization: `Bearer ${jeton}` }, body: '{}' });
+    if (r.ok) definirMasquees(await r.json());
+  } catch { /* hors ligne : on garde le réglage de l'appareil */ }
+}
+// Page d'accueil : chaque carte porte data-appli ; les cartes masquées disparaissent, un lien permet de tout revoir
+let toutAfficher = false;
+function appliquerAccueil() {
+  if (typeof document === 'undefined') return;
+  const cartes = [...document.querySelectorAll('a.appli[data-appli]')];
+  if (!cartes.length) return;
+  const m = new Set(applisMasquees());
+  cartes.forEach(a => { a.hidden = !toutAfficher && m.has(a.dataset.appli); });
+  document.querySelectorAll('.grille').forEach(g => { const vide = ![...g.querySelectorAll('a.appli')].some(a => !a.hidden); g.hidden = vide; if (g.previousElementSibling?.tagName === 'H2') g.previousElementSibling.hidden = vide; });
+  const n = cartes.filter(a => m.has(a.dataset.appli)).length;
+  let lien = document.getElementById('voir-masquees');
+  if (!n) { lien?.remove(); return; }
+  if (!lien) {
+    lien = document.createElement('button'); lien.id = 'voir-masquees'; lien.type = 'button'; lien.className = 'voir-masquees';
+    lien.onclick = () => { toutAfficher = !toutAfficher; appliquerAccueil(); };
+    document.querySelector('main')?.appendChild(lien);
+  }
+  lien.textContent = toutAfficher ? 'Masquer à nouveau les applis cachées' : `Afficher les ${n} appli${n > 1 ? 's' : ''} masquée${n > 1 ? 's' : ''}`;
+}
+if (typeof window !== 'undefined') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', appliquerAccueil); else appliquerAccueil();
+  actualiserMasquees();
+}
+
 export function ouvrirMenuApplis(actuelle, ancre, extras = []) {
   const ancien = document.getElementById('menu-applis');
   if (ancien) { ancien.remove(); return; }
@@ -55,11 +101,16 @@ export function ouvrirMenuApplis(actuelle, ancre, extras = []) {
   m.setAttribute('aria-label', 'Applis du Bistrot');
   const r = ancre?.getBoundingClientRect();
   if (r) { m.style.top = Math.round(r.bottom + 8) + 'px'; m.style.left = Math.max(8, Math.round(r.left)) + 'px'; }
-  m.innerHTML = '<p class="ma-titre">Applis</p>' + APPLIS.map(a => a.id === actuelle
+  const masquees = new Set(applisMasquees()), cachees = APPLIS.filter(a => masquees.has(a.id) && a.id !== actuelle);
+  const tout = !!ouvrirMenuApplis.tout; ouvrirMenuApplis.tout = false;
+  const visibles = tout ? APPLIS : APPLIS.filter(a => !masquees.has(a.id) || a.id === actuelle);
+  m.innerHTML = '<p class="ma-titre">Applis</p>' + visibles.map(a => a.id === actuelle
     ? `<span class="ma-ligne ici" aria-current="page"><i>${a.lettre}</i><span><b>${esc(a.nom)}</b><small>Tu es ici</small></span></span>`
     : `<a class="ma-ligne" href="${a.href}"><i>${a.lettre}</i><span><b>${esc(a.nom)}</b><small>${esc(a.sous)}</small></span></a>`).join('')
+    + (cachees.length && !tout ? `<button class="ma-ligne ma-plus" data-tout><i>＋</i><span><b>Applis masquées (${cachees.length})</b><small>${esc(cachees.map(a => a.nom).join(', '))}</small></span></button>` : '')
     + (extras.length ? '<hr>' + extras.map((x, i) => `<button class="ma-ligne ${x.danger ? 'danger' : ''}" data-x="${i}"><i>${x.icone || '•'}</i><span><b>${esc(x.label)}</b></span></button>`).join('') : '');
   document.body.appendChild(m);
+  m.querySelector('[data-tout]')?.addEventListener('click', e => { e.stopPropagation(); m.remove(); ouvrirMenuApplis.tout = true; ouvrirMenuApplis(actuelle, ancre, extras); });
   m.querySelectorAll('[data-x]').forEach(b => b.addEventListener('click', () => { m.remove(); extras[b.dataset.x].action(); }));
   setTimeout(() => document.addEventListener('click', function fermer(e) {
     if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', fermer, true); }
