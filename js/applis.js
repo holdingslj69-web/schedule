@@ -6,6 +6,39 @@ import { CONFIG } from './config.js';   // js/config.js du dépôt (caisse ou Sc
 const CAISSE = '/caisse/';
 // Version commerciale de Schedule (CONFIG.commercial) : ses propres pages légales, sans les applis du Bistrot
 export const PAGE_LEGALE = CONFIG?.commercial ? 'legal.html' : CAISSE + 'legal.html';
+// ------------------------------------------------------------------ Mode kiosque (tablette fixe du Bistrot)
+// Activé par le gérant sur l'appareil (Espace gérant › Appareils) : seules Pointeuse, Caisse et Écran cuisine s'ouvrent,
+// toute session personnelle restée sur l'appareil est fermée, on change de personne avec son code (caisse, pointeuse),
+// et on n'en sort qu'avec le mot de passe du gérant (kiosque.html). La vraie protection reste la base :
+// le jeton de l'appareil ne donne accès qu'à la caisse et à l'écran cuisine.
+const CLE_KIOSQUE = 'bistrot-kiosque';
+export const PAGE_KIOSQUE = CAISSE + 'kiosque.html';
+export function estKiosque() { try { return !!JSON.parse(localStorage.getItem(CLE_KIOSQUE) || 'null')?.actif; } catch { return false; } }
+export function activerKiosque(nom) { localStorage.setItem(CLE_KIOSQUE, JSON.stringify({ actif: true, nom: nom || 'Tablette du Bistrot', depuis: new Date().toISOString() })); fermerSessionsPerso(); }
+export function quitterKiosque() { localStorage.removeItem(CLE_KIOSQUE); }
+function fermerSessionsPerso() {
+  for (const k of ['caisse-gerant', 'schedule-session', ...Object.keys(localStorage).filter(x => /^sb-.*-auth-token$/.test(x))]) localStorage.removeItem(k);
+}
+const PAGES_KIOSQUE = [PAGE_KIOSQUE, CAISSE + 'caisse.html', CAISSE + 'cuisine.html', '/schedule/pointeuse.html', CAISSE + 'legal.html', CAISSE + 'aide/'];
+export const APPLIS_KIOSQUE = [
+  { id: 'kiosque', lettre: '⌂', nom: 'Accueil de la tablette', sous: 'Pointeuse, caisse, écran cuisine', href: PAGE_KIOSQUE },
+  { id: 'pointeuse', lettre: 'P', nom: 'Pointeuse', sous: 'Arrivée, pause, départ (avec son code)', href: '/schedule/pointeuse.html' },
+  { id: 'caisse', lettre: 'C', nom: 'Caisse', sous: 'Prise de commande et encaissement', href: CAISSE + 'caisse.html' },
+  { id: 'cuisine', lettre: 'K', nom: 'Écran cuisine', sous: 'Bons à préparer', href: CAISSE + 'cuisine.html' },
+];
+if (typeof window !== 'undefined' && !CONFIG?.commercial && estKiosque()) {
+  fermerSessionsPerso();
+  const p = location.pathname.replace(/index\.html$/, '');
+  if (!PAGES_KIOSQUE.some(x => p === x || (x.endsWith('/') && p.startsWith(x)))) location.replace(PAGE_KIOSQUE);
+  // La pointeuse n'a pas de menu par le logo : bouton de retour à l'accueil de la tablette
+  else if (p.endsWith('/pointeuse.html')) addEventListener('DOMContentLoaded', () => {
+    const a = document.createElement('a');
+    a.href = PAGE_KIOSQUE; a.className = 'kiosque-retour'; a.textContent = '⌂ Tablette';
+    a.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:50;min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border-radius:999px;background:#1f2a24;color:#f5efe4;text-decoration:none;font:600 15px system-ui;box-shadow:0 4px 14px rgba(0,0,0,.25)';
+    document.body.appendChild(a);
+  });
+}
+
 export const APPLIS = [
   { id: 'schedule', lettre: 'S', nom: 'Schedule', sous: 'Planning, pointeuse, équipe', href: '/schedule/' },
   { id: 'gestion', lettre: 'C', nom: 'Caisse · Gestion', sous: 'Carte, plan de salle, ventes, réglages', href: CAISSE },
@@ -101,9 +134,10 @@ export function ouvrirMenuApplis(actuelle, ancre, extras = []) {
   m.setAttribute('aria-label', 'Applis du Bistrot');
   const r = ancre?.getBoundingClientRect();
   if (r) { m.style.top = Math.round(r.bottom + 8) + 'px'; m.style.left = Math.max(8, Math.round(r.left)) + 'px'; }
-  const masquees = new Set(applisMasquees()), cachees = APPLIS.filter(a => masquees.has(a.id) && a.id !== actuelle);
+  const kiosque = estKiosque();
+  const masquees = new Set(applisMasquees()), cachees = kiosque ? [] : APPLIS.filter(a => masquees.has(a.id) && a.id !== actuelle);
   const tout = !!ouvrirMenuApplis.tout; ouvrirMenuApplis.tout = false;
-  const visibles = tout ? APPLIS : APPLIS.filter(a => !masquees.has(a.id) || a.id === actuelle);
+  const visibles = kiosque ? APPLIS_KIOSQUE : tout ? APPLIS : APPLIS.filter(a => !masquees.has(a.id) || a.id === actuelle);
   m.innerHTML = '<p class="ma-titre">Applis</p>' + visibles.map(a => a.id === actuelle
     ? `<span class="ma-ligne ici" aria-current="page"><i>${a.lettre}</i><span><b>${esc(a.nom)}</b><small>Tu es ici</small></span></span>`
     : `<a class="ma-ligne" href="${a.href}"><i>${a.lettre}</i><span><b>${esc(a.nom)}</b><small>${esc(a.sous)}</small></span></a>`).join('')
@@ -168,7 +202,7 @@ export function menuParLogo(selecteur, actuelle, extras) {
 // Nom de l'appli, numéro de version, puis À propos · Mentions légales · CGV · Confidentialité (page unique legal.html).
 // Une page pose <footer class="pied-bistrot" data-appli="…"></footer> : il est rempli tout seul.
 // Les écrans redessinés par le code (caisse, cuisine) appellent piedDePage('caisse').
-const NOMS_PIED = { pointeuse: 'Pointeuse', points: 'Mes points', note: 'Ma note', voir: 'La carte', accueil: 'Le Bistrot' };
+const NOMS_PIED = { kiosque: 'Tablette du Bistrot', pointeuse: 'Pointeuse', points: 'Mes points', note: 'Ma note', voir: 'La carte', accueil: 'Le Bistrot' };
 export const VERSION = CONFIG?.version || '';
 export function piedDePage(appli, { version = VERSION, court = false } = {}) {
   const nom = NOMS_PIED[appli] || APPLIS.find(a => a.id === appli)?.nom || 'Le Bistrot';
