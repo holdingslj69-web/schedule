@@ -115,11 +115,24 @@ body.kds.sombre .kds-tete { background: #0c120e; }
   /* les liens vers les autres applis passent dans le menu du logo */
   body.gestion #ecran-app .liens-tete { display: none !important; }
 }
+/* Ordinateur et iPad : onglets dans une colonne à gauche, qui grossissent au survol comme le Dock du Mac (effet par js/gestion.js) */
 @media (min-width: 900px) {
-  body.gestion #ecran-app > .tabbar { top: 61px; background: var(--f-creme); border-bottom: 1px solid var(--f-ligne); padding-left: .4rem; padding-right: .4rem; gap: .15rem; }
-  body.gestion #ecran-app > .tabbar button { padding: .5rem .5rem; gap: .28rem; font-size: .9rem; }
-  body.gestion #ecran-app > .tabbar button.actif { background: var(--f-carte); color: var(--f-vert); }
+  body.gestion #ecran-app:not([hidden]) { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100vh; }
+  body.gestion #ecran-app > .topbar { grid-column: 1 / -1; }
+  body.gestion #ecran-app > main { grid-column: 2; grid-row: 2; width: 100%; }
+  body.gestion #ecran-app > .tabbar { grid-column: 1; grid-row: 2; position: sticky; top: 61px; align-self: start; height: calc(100vh - 61px);
+    flex-direction: column; align-items: center; justify-content: flex-start; gap: .25rem; padding: .8rem .35rem 1.2rem;
+    background: var(--f-carte); border-right: 1px solid var(--f-ligne); border-bottom: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+  body.gestion #ecran-app > .tabbar button { flex: none; width: 92px; flex-direction: column; align-items: center; gap: .15rem; padding: .5rem .25rem;
+    font-size: .7rem; line-height: 1.15; text-align: center; white-space: normal; border-radius: 14px; background: none; box-shadow: none;
+    transform-origin: center; transition: transform .16s ease-out, background .15s; will-change: transform; position: relative; }
+  body.gestion #ecran-app > .tabbar button > span:first-child { font-size: 1.55rem; line-height: 1; filter: drop-shadow(0 2px 3px rgba(0,0,0,.12)); }
+  body.gestion #ecran-app > .tabbar button:hover { background: var(--f-creme); }
+  body.gestion #ecran-app > .tabbar button.actif { background: var(--f-creme); color: var(--f-vert); box-shadow: inset 3px 0 0 var(--f-or); }
+  body.gestion #ecran-app > .tabbar button .badge-pb { position: absolute; top: 4px; right: 10px; }
+  body.gestion #ecran-app > .tabbar.dock-off button:hover { transform: scale(1.12); }
 }
+@media (min-width: 900px) and (prefers-reduced-motion: reduce) { body.gestion #ecran-app > .tabbar button { transition: none; transform: none !important; } }
 .btn-caisse { background: transparent !important; color: var(--f-creme) !important; border: 1.5px solid rgba(245, 239, 228, .45); border-radius: 999px !important; }
 
 /* ---------------------------------------------------------------- Schedule : planning, pointeuse */
@@ -141,7 +154,7 @@ body.kds.sombre .kds-tete { background: #0c120e; }
   .tabbar button { color: rgba(245, 239, 228, .75); }
   .tabbar button.active { color: var(--f-creme); background: rgba(245, 239, 228, .12); border-radius: 8px; box-shadow: inset 0 -2px 0 var(--f-or); }
   body.gestion #ecran-app > .tabbar button { color: var(--f-gris); }
-  body.gestion #ecran-app > .tabbar button.actif { box-shadow: inset 0 -3px 0 var(--f-or); }
+  body.gestion #ecran-app > .tabbar button.actif { box-shadow: inset 3px 0 0 var(--f-or); }
 }
 
 /* ---------------------------------------------------------------- Caisse : colonne d'actions de la commande en vert bouteille */
