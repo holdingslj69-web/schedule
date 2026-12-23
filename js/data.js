@@ -320,6 +320,16 @@ export const db = {
   },
   async lienJustificatif(chemin) { return check(await sb.storage.from('justificatifs').createSignedUrl(chemin, 300)).signedUrl; },
   async annulerDemande(id) { check(await sb.rpc('annuler_demande', { p_id: id })); },
+  // ---- Copilote (v27)
+  async copiloteDonnees(debut, fin) { return check(await sb.rpc('copilote_donnees', { p_debut: debut, p_fin: fin })); },
+  async coutPersonnel(debut, fin) { return check(await sb.rpc('cout_personnel_jours', { p_debut: debut, p_fin: fin })); },
+  async copiloteReglages(r) {
+    const l = check(await sb.from('copilote_reglages').update(r).gte('loyer', 0).select('loyer'));   // une seule ligne : la règle d'accès limite à l'établissement
+    if (!l.length) check(await sb.from('copilote_reglages').insert(r));
+  },
+  async copiloteVentes(l) { check(await sb.from('copilote_ventes').upsert(l, { onConflict: 'owner_id,jour' })); },
+  async copiloteVider() { check(await sb.from('copilote_ventes').delete().gte('jour', '1900-01-01')); },
+  async copiloteMeteo(oui) { check(await sb.rpc('copilote_meteo_activer', { p_oui: oui })); },
   // ---- Cagnotte de primes (v25) : calculs dans la base
   async mesPrimes() { return check(await sb.rpc('primes_moi')); },
   async primesTrimestres() { return check(await sb.from('primes_trimestres').select('*').order('debut', { ascending: false })); },

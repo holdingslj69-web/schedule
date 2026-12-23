@@ -1,0 +1,16 @@
+/* Copilote (avec css/primes.css) */
+.co-moins { color: #f0a08f; } .co-ok { color: #2e7d4f; } .co-ko { color: #b3402e; }
+.co-feux { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: .6rem; margin-bottom: .8rem; }
+.co-feu { background: #fffdf8; border: 1px solid var(--ligne); border-radius: 12px; padding: .7rem .9rem; display: grid; gap: .1rem; font-size: .92rem; }
+.co-feu strong::before { content: ''; display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #c9c2b4; margin-right: .5rem; }
+.co-feu.ok strong::before { background: #2e7d4f; } .co-feu.att strong::before { background: #d99a2b; } .co-feu.ko strong::before { background: #b3402e; }
+.co-alerte { background: #f6ead2; } .co-alerte p { margin: .3rem 0 0; }
+.co-j { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr) auto; gap: .6rem; align-items: center; padding: .6rem 0; border-bottom: 1px solid var(--ligne); }
+.co-j.ferme { opacity: .55; } .co-d, .co-v { display: grid; gap: .05rem; } .co-d span { font-size: .85rem; color: var(--gris); } .co-v { display: block; } .co-v .muted { display: block; }
+.co-pastille { font-size: .8rem; border-radius: 99px; padding: .2rem .6rem; white-space: nowrap; } .co-pastille { background: #ece4d6; color: var(--gris); } .co-pastille.ok { background: #e3efe6; color: #1f5a38; } .co-pastille.ko { background: #f6e2dc; color: #8f2f20; }
+.co-cartes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: .6rem; } .co-cartes .card { margin: 0; } .co-cartes { margin-bottom: .8rem; }
+.co-ecart.co-ok { color: #2e7d4f; } .co-ecart.co-ko { color: #b3402e; }
+.co-sem { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; } .co-sem .check { min-height: 44px; }
+#f-reg .row > label, #f-import .row > label { flex: 1 1 170px; align-content: end; } #f-reg > .btn { display: block; margin-top: .8rem; } #f-import > label { display: block; margin-bottom: .7rem; } #f-import textarea { width: 100%; font: inherit; }
+#co-date { min-width: 0; } .vue-head .pr-choix:has(#co-date) { flex: 0 1 175px; }
+@media (max-width: 480px) { .co-j { grid-template-columns: 5.6rem minmax(0, 1fr) auto; } }
