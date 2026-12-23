@@ -6,6 +6,7 @@ import { $, $$, esc, toast, modal, confirmer, POSTES, TYPES_DEMANDE, STATUTS, EV
 import { joursFeries } from './compteurs.js';
 import { textePauses } from './pauses.js';
 import { vueCoffreSalarie } from './coffre.js';
+import { vuePrimesSalarie } from './primes.js';
 import { etatPush, activerPush } from './alertes.js';
 import { JOURS, addDays, mondayOf, today, weekDays, fmtDay, fmtDayLong, fmtWeek, fmtH, fmtHeure, shiftMinutes, shiftSpan, fromISO } from './dates.js';
 
@@ -15,13 +16,16 @@ const S = { moi: null, week: mondayOf(today()), equipe: false, vue: 'planning', 
 function lireAffichage() { try { return localStorage.getItem('schedule-affichage') === 'tableau' ? 'tableau' : 'liste'; } catch { return 'liste'; } }
 function garderAffichage(a) { try { localStorage.setItem('schedule-affichage', a); } catch { /* sans stockage : choix gardé pour la session */ } }
 
-export function lancer(employe, niveau = 'employe') {
+export async function lancer(employe, niveau = 'employe') {
   S.moi = employe;
+  // Onglet « Ma prime » seulement quand une cagnotte est ouverte (et que la base est à jour)
+  const prime = await Promise.race([db.mesPrimes().catch(() => null), new Promise(r => setTimeout(r, 4000))]);
   $('#titre-app').textContent = `Bonjour ${employe.prenom}`;
   const aller = onglets([
     { id: 'planning', icone: '📅', label: 'Planning' },
     { id: 'demandes', icone: '📨', label: 'Demandes' },
     { id: 'releves', icone: '✍️', label: 'Relevés' },
+    ...(prime ? [{ id: 'prime', icone: '🏆', label: 'Ma prime' }] : []),
     { id: 'paie', icone: '🔒', label: 'Fiches de paie' },
     { id: 'compte', icone: '👤', label: 'Compte' },
   ], vue => { S.vue = vue; rendre(); });
@@ -31,6 +35,7 @@ export function lancer(employe, niveau = 'employe') {
     { icone: '🌴', label: 'Demander un congé ou une absence', action: () => { aller('demandes'); setTimeout(nouvelleDemande, 300); } },
     { icone: '📨', label: 'Mes demandes', action: () => aller('demandes') },
     { icone: '✍️', label: 'Mes relevés d\'heures à signer', action: () => aller('releves') },
+    ...(prime ? [{ icone: '🏆', label: 'Ma prime', action: () => aller('prime') }] : []),
     { icone: '🔒', label: 'Mes fiches de paie', action: () => aller('paie') },
     { icone: '🔢', label: 'Mon code pointeuse', action: () => { aller('compte'); setTimeout(definirPin, 300); } },
     { separateur: true },
@@ -52,6 +57,7 @@ async function rendre() {
     if (S.vue === 'planning') await vuePlanning(v);
     if (S.vue === 'demandes') await vueDemandes(v);
     if (S.vue === 'releves') await vueReleves(v);
+    if (S.vue === 'prime') await vuePrimesSalarie(v);
     if (S.vue === 'compte') await vueCompte(v);
     if (S.vue === 'paie') await vueCoffreSalarie(v, S.moi.prenom);
   } catch (e) { v.innerHTML = `<p class="erreur">${esc(e.message)}</p>`; }
@@ -349,7 +355,7 @@ async function vueCompte(v) {
       <ul class="pt-liste">${pts.length ? pts.map(p => `<li><span>${fmtDayLong(p.day)}</span><span>${heure(p.start_at)} – ${p.end_at ? heure(p.end_at) : 'en cours'}</span><strong>${p.end_at ? fmtH(duree(p)) : ''}</strong></li>`).join('') : '<li class="muted">Aucun pointage cette semaine.</li>'}</ul>
       <p class="muted small">Une erreur ? Signale-la à ton responsable, il peut corriger.</p></div>
     <div class="card"><h3>Installer l'appli</h3><p class="small">Sur iPhone : ouvre ${esc(CONFIG.appUrl)} dans Safari, puis Partager → « Sur l'écran d'accueil ». Sur Android : menu de Chrome → « Installer l'application ». Connecte-toi une fois dans l'appli installée : tu resteras connecté.</p></div>
-    <div class="card"><h3>Tes données</h3><p class="small">${esc(CONFIG.etablissement)} utilise Schedule pour organiser les plannings, suivre le temps de travail et préparer la paie. Sont enregistrés : ton identité, ton poste, ton contrat, tes horaires prévus et pointés, tes demandes d'absence et leurs justificatifs (visibles uniquement par toi et ton responsable). Le pointage se fait sur la tablette de l'établissement, sans géolocalisation ni photo. Ton code pointeuse est enregistré sous forme chiffrée. Données hébergées en France. Tu peux demander à ton employeur l'accès à tes données ou leur rectification.</p></div>`;
+    <div class="card"><h3>Tes données</h3><p class="small">${esc(CONFIG.etablissement)} utilise Schedule pour organiser les plannings, suivre le temps de travail et préparer la paie. Sont enregistrés : ton identité, ton poste, ton contrat, tes horaires prévus et pointés, tes demandes d'absence et leurs justificatifs (visibles uniquement par toi et ton responsable), et le calcul de ta prime (ta part et tes retards, visibles par toi et le gérant). Le pointage se fait sur la tablette de l'établissement, sans géolocalisation ni photo. Ton code pointeuse est enregistré sous forme chiffrée. Données hébergées en France. Tu peux demander à ton employeur l'accès à tes données ou leur rectification.</p></div>`;
   $('#btn-mdp', v).addEventListener('click', changerMdp);
   $('#btn-logout', v).addEventListener('click', deconnexion);
   $('#btn-pin', v).addEventListener('click', definirPin);

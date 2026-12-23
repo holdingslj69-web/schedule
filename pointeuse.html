@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/pointeuse.css">
   <link rel="stylesheet" href="css/bistrot.css">
+  <link rel="stylesheet" href="css/primes.css">
 </head>
 <body class="kiosque">
   <header class="k-haut">
@@ -46,10 +47,12 @@
 
   <!-- Confirmation -->
   <div id="k-ok" class="k-voile" hidden>
-    <div class="k-carte k-confirm">
+    <div class="k-carte k-confirm" id="k-ok-carte">
       <div class="k-icone" id="k-ok-icone">✓</div>
       <p class="k-ok-titre" id="k-ok-titre"></p>
       <p id="k-ok-texte"></p>
+      <div id="k-ok-primes"></div>
+      <button class="btn primary" id="k-ok-fermer" hidden>Terminé</button>
     </div>
   </div>
 

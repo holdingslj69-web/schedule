@@ -64,6 +64,7 @@ export async function lancer(user, profil) {
       const encours = await db.feries(an).catch(() => null);
       ouvrirFeries(!encours ? an : (rappelFeriesAnnee() || an));
     } }] : []),
+    ...(S.admin ? [{ icone: '🏆', label: 'Primes de l\'équipe', action: () => { location.href = 'primes.html'; } }] : []),
     ...(S.admin ? [{ icone: '📒', label: 'Registre du personnel et DPAE', action: () => aller('registre') }] : []),
     ...(S.admin ? [{ icone: '🔒', label: 'Coffre-fort des fiches de paie', action: async () => { S.employees = await db.employees(); coffreAdmin(S.employees); } }] : []),
     ...(S.admin ? [{ icone: '⚙️', label: 'Réglages', action: () => aller('reglages') }] : []),
