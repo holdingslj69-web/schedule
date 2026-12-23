@@ -34,3 +34,7 @@
 [data-ong][hidden] { display: none; }
 #f-obj .row > label { flex: 1 1 150px; align-content: end; }
 .tabbar:empty { display: none; }
+.pr-plan td:not(:first-child), .pr-plan th:not(:first-child) { text-align: right; white-space: nowrap; }
+.pr-plan .pr-tot td { font-weight: 700; background: var(--creme); }
+#f-annee .row > label { flex: 1 1 170px; align-content: end; } #f-annee .row { margin-bottom: .6rem; } .pr-saisons { margin-bottom: .6rem; }
+#f-annee > .btn { margin-top: .8rem; } #pr-reprendre { margin-bottom: .8rem; }

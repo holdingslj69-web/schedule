@@ -2,6 +2,7 @@
 import { db } from './data.js';
 import { $, $$, esc, toast, confirmer } from './ui.js';
 import { today, addDays } from './dates.js';
+import { carteAnnee, brancherAnnee } from './primes-annee.js';
 
 const nf = (x, d = 0) => Number(x || 0).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const eur = (x, d = 0) => `${nf(x, d)} €`;
@@ -37,7 +38,7 @@ export function phraseEtat(c) {
   const val = enEuros ? eur(Math.abs(a)) : `${nf(Math.abs(a), 1)} %`;
   if (a > 0) return `<strong>${val} d'avance</strong> sur l'objectif. ${reste ? 'Plus on vend, plus la cagnotte se remplit.' : 'Objectif dépassé, bravo à tous !'}`;
   if (a < 0) return `<strong>${val} de retard.</strong> ${!reste ? 'Objectif non atteint : pas de prime ce trimestre.'
-    : enEuros ? `Avec ${eur(Math.ceil(-a / reste))} de plus que l'objectif chaque jour, on rattrape et la cagnotte se remplit de nouveau.` : 'On rattrape, et la cagnotte se remplit de nouveau.'}`;
+    : enEuros ? (c.ajuste ? 'L\'objectif des prochains jours est déjà ajusté pour rattraper.' : `Avec ${eur(Math.ceil(-a / reste))} de plus que l'objectif chaque jour, on rattrape et la cagnotte se remplit de nouveau.`) : 'On rattrape, et la cagnotte se remplit de nouveau.'}`;
   return 'Pile à l\'objectif : chaque vente en plus remplit la cagnotte.';
 }
 
@@ -52,7 +53,7 @@ export function listeDefis(defis, f = null) {
 
 // Tablette, après le pointage d'arrivée : l'équipe seulement, jamais la part personnelle
 export function ecranPointeuse(d) {
-  const c = d.cagnotte;
+  const c = { ...d.cagnotte, ajuste: d.objectif_jour != null };
   return `<div class="pr-heros"><div class="pr-pot">${bocal(c.niveau)}<div>
       ${Number(d.objectif_jour) > 0 ? `<p>Objectif du jour, toute l'équipe</p><div class="pr-gros">${eur(Math.ceil(d.objectif_jour / 10) * 10)}</div>` : ''}
       <p>Cagnotte de l'équipe</p><div class="pr-gros">${eur(c.brut)}</div>
@@ -64,11 +65,11 @@ export function ecranPointeuse(d) {
 export async function vuePrimesSalarie(v) {
   const d = await db.mesPrimes();
   if (!d) { v.innerHTML = '<h2>Ma prime</h2><p class="vide">Pas de cagnotte en ce moment.</p>'; return; }
-  const c = d.cagnotte, m = d.moi, r = d.regles, H = d.historique, mx = Math.max(1, ...H.map(h => Number(h.brut)));
+  const c = { ...d.cagnotte, ajuste: d.objectif_jour != null }, m = d.moi, r = d.regles, H = d.historique, mx = Math.max(1, ...H.map(h => Number(h.brut)));
   const f = Math.min(m.heures / 39, 1), jours = [0, 1, 2].map(k => moisPlus(r.debut, k));
   v.innerHTML = `<h2>Ma prime</h2>
     <div class="pr-heros"><div class="pr-pot">${bocal(c.niveau)}<div><p>Ma part, ${d.cloture ? 'validée' : 'à ce jour'}</p><div class="pr-gros">${eur(m.total, 2)}</div><p>Cagnotte de l'équipe : <strong>${eur(c.brut)}</strong></p></div></div>
-      <p class="pr-etat">${phraseEtat(c)}</p>
+      <p class="pr-etat">${phraseEtat(c)}</p>${Number(d.objectif_jour) > 0 ? `<p>Objectif du jour, toute l'équipe : <strong>${eur(Math.ceil(d.objectif_jour / 10) * 10)}</strong></p>` : ''}
       <p class="pr-doux">${d.cloture ? 'Montant brut définitif, versé avec la paie.' : `Estimation brute. La prime est due seulement si l'objectif est dépassé le ${jourFr(r.fin)}.`}${c.dernier ? ` Ventes saisies jusqu'au ${jourFr(c.dernier)}.` : ''}</p></div>
     ${H.length > 1 ? `<div class="card"><h3>Les derniers jours</h3><div class="pr-jours">${H.map((h, i) => `<div title="${jourFr(h.jour)} : ${eur(h.brut)}"><i class="${i && Number(h.brut) < Number(H[i - 1].brut) ? 'baisse' : ''}" style="height:${Math.max(1, h.brut / mx * 100)}%"></i><span>${Number(h.jour.slice(8))}</span></div>`).join('')}</div><p class="muted small">En rouge, les jours où la cagnotte a baissé.</p></div>` : ''}
     <div class="card"><h3>D'où vient ma part</h3><table class="table-mini"><tbody>
@@ -83,8 +84,10 @@ export async function vuePrimesSalarie(v) {
 // ================================================================ GÉRANT
 let choisi = null, jourSaisie = null, onglet = 'jour';
 // Onglets du module Primes : Aujourd'hui, Objectifs, Règles, Équipe
-export const ONGLETS_GERANT = [{ id: 'jour', icone: '🏆', label: 'Aujourd\'hui' }, { id: 'objectifs', icone: '🎯', label: 'Objectifs' }, { id: 'regles', icone: '⚖️', label: 'Règles' }, { id: 'equipe', icone: '👥', label: 'Équipe' }];
+export const ONGLETS_GERANT = [{ id: 'jour', icone: '🏆', label: 'Aujourd\'hui' }, { id: 'annee', icone: '📅', label: 'Année' }, { id: 'objectifs', icone: '🎯', label: 'Objectifs' }, { id: 'regles', icone: '⚖️', label: 'Règles' }, { id: 'equipe', icone: '👥', label: 'Équipe' }];
 export function allerOnglet(v, id) { onglet = id; $$('[data-ong]', v).forEach(x => { x.hidden = x.dataset.ong !== id; }); }
+
+const allerAnnee = () => { onglet = 'annee'; $$('#tabs button').forEach(x => x.classList.toggle('active', x.dataset.vue === 'annee')); };
 
 export async function vuePrimesGerant(v) {
   let liste;
@@ -93,11 +96,14 @@ export async function vuePrimesGerant(v) {
     v.innerHTML = '<h2>Primes</h2><div class="card"><p>Il reste une étape : lancer le script <strong>v25.sql</strong> dans Supabase (SQL Editor, puis Run). Cette page s\'ouvrira ensuite.</p></div>'; return;
   }
   const auj = today();
-  let t = liste.find(x => x.id === choisi) || liste.find(x => x.debut <= auj && finDe(x.debut) >= auj) || liste[0];
-  if (choisi === 'nouveau' || !t) return nouveau(v, liste);
+  const annees = await db.primesAnnees().catch(() => null);   // null : script v26 pas encore lancé
+  let t = liste.find(x => x.id === choisi) || liste.find(x => x.debut <= auj && finDe(x.debut) >= auj) || liste.filter(x => x.debut > auj).at(-1) || liste[0];
+  if (choisi === 'nouveau' || !t) return nouveau(v, liste, annees);
   choisi = t.id;
-  const [d, defis] = await Promise.all([db.primesGerant(t.id), db.primesDefis(t.id)]);
-  const c = d.cagnotte, clos = !!t.cloture_le, fin = finDe(t.debut), debute = t.debut <= auj, dis = clos ? 'disabled' : '';
+  // L'année qui contient ce trimestre, sinon la dernière créée
+  const an = annees?.find(x => x.debut <= t.debut && moisPlus(x.debut, 12) > t.debut) || annees?.[0] || null;
+  const [d, defis, mois] = await Promise.all([db.primesGerant(t.id), db.primesDefis(t.id), an ? db.primesAnnee(an.id) : null]);
+  const c = { ...d.cagnotte, ajuste: !!annees }, clos = !!t.cloture_le, fin = finDe(t.debut), debute = t.debut <= auj, dis = clos ? 'disabled' : '';
   const brut = d.parts.reduce((a, p) => a + Number(p.total), 0), cout = brut * t.charge;
   const manque = d.jours.filter(j => j.ouvert && j.ventes == null && j.jour < auj);
   if (!jourSaisie || jourSaisie < t.debut || jourSaisie > fin) jourSaisie = auj < t.debut ? t.debut : auj > fin ? fin : auj;
@@ -120,13 +126,16 @@ export async function vuePrimesGerant(v) {
       <div class="row"><label>Jour<input type="date" name="jour" min="${t.debut}" max="${fin}" value="${jourSaisie}"></label>
       ${num('ventes', 'Ventes hors taxes, €', js?.ventes)}</div>
       ${GROUPES.map(([g, titre]) => { const l = actifs.filter(x => x.pour === g); return l.length ? `<p class="small pr-titre"><strong>${titre}</strong></p><div class="row">${l.map(x => num(`q_${x.id}`, `${esc(x.nom)}${g === 'employe' ? ` · ${esc(nomDe(x.employe_id))}` : ''}${x.mode === 'releve' ? ' (si relevé)' : ''}`, js?.quantites?.[x.id])).join('')}</div>` : ''; }).join('')}
-      <p class="muted small">À recopier du ticket de fermeture. ${js?.ouvert ? `Objectif de ce jour : ${eur(js.objectif)} hors taxes.` : 'Jour fermé : pas d\'objectif.'}</p>
+      <p class="muted small">À recopier du ticket de fermeture. ${js?.ouvert ? `Objectif de ce jour : ${eur(js.cap ?? js.objectif)} hors taxes.` : 'Jour fermé : pas d\'objectif.'}</p>
       <button class="btn primary" ${dis}>Enregistrer la journée</button></form>
     <div class="card"><h3>Retards du pointage</h3>${d.retards.length ? d.retards.map(r => `<label class="check pr-ret"><input type="checkbox" data-ret="${r.pointage_id}" ${r.justifie ? 'checked' : ''} ${dis}> <span>${esc(r.nom)}, ${jourFr(r.jour)}, ${r.minutes} min · justifié</span></label>`).join('') : `<p class="muted small">Aucun retard de plus de ${t.tolerance} minutes.</p>`}</div></div>
+    <div data-ong="annee">${!annees ? '<div class="card"><p>Il reste une étape : lancer le script <strong>v26.sql</strong> dans Supabase (SQL Editor, puis Run).</p></div>' : carteAnnee(an, mois, d.jours, libelle(t))}</div>
     <div data-ong="objectifs">
+    ${annees && !clos && !t.publie && !defis.length && liste.some(x => x.debut < t.debut) ? '<button class="btn" id="pr-reprendre">Reprendre les règles et objectifs du trimestre d\'avant</button>' : ''}
     <form class="card" id="f-obj"><h3>Objectif général : les ventes</h3>
       ${avis}
       <p class="small">Objectif du trimestre : <strong>${eur(obj)}</strong> hors taxes. C'est la somme qu'il te faut : rien n'est versé en dessous.</p>
+      ${an && !t.publie && t.debut > auj ? '<p class="note">Ces montants viennent de ton objectif de l\'année et se recalculent tout seuls. Pour les changer, va dans l\'onglet Année.</p>' : ''}
       <div class="row">${[0, 1, 2].map(k => num(`o${k}`, `${nomMois(moisPlus(t.debut, k))}, €`, t.objectifs[k])).join('')}</div>
       <p class="small pr-titre">Force de chaque jour : 100 pour un jour normal, 0 si tu es fermé.</p>
       <div class="pr-sept">${JOURS.map((j, k) => num(`p${k}`, j, t.poids[k])).join('')}</div>
@@ -164,6 +173,8 @@ export async function vuePrimesGerant(v) {
   const garderPlace = fn => async (...a) => { const y = window.scrollY; await fn(...a); window.scrollTo(0, y); };
   const agir = garderPlace(faire);
   allerOnglet(v, onglet);
+  brancherAnnee(v, an, () => vuePrimesGerant(v));
+  $('#pr-reprendre', v)?.addEventListener('click', () => agir(() => db.primesReprendre(t.id), 'Règles et objectifs repris.'));
   const val = (f, n) => (f[n].value === '' ? null : Number(f[n].value));
   $('#pr-trim', v).addEventListener('change', e => { choisi = e.target.value; jourSaisie = null; faire(async () => {}); });
   const fj = $('#f-jour', v);
@@ -173,7 +184,7 @@ export async function vuePrimesGerant(v) {
     e.preventDefault();
     const q = { ...(js?.quantites || {}) };
     actifs.forEach(x => { const n = val(fj, `q_${x.id}`); if (n == null) delete q[x.id]; else q[x.id] = n; });
-    agir(() => db.primesJour({ trimestre_id: t.id, jour: jourSaisie, ventes: val(fj, 'ventes'), quantites: q }), 'Journée enregistrée.');
+    agir(async () => { await db.primesJour({ trimestre_id: t.id, jour: jourSaisie, ventes: val(fj, 'ventes'), quantites: q }); if (an) await db.primesAnneeAppliquer(an.id); }, an ? 'Journée enregistrée, objectifs ajustés.' : 'Journée enregistrée.');
   });
   // Règles déjà remises à l'équipe : on demande confirmation avant tout changement
   const sur = async () => !(debute && t.publie) || confirmer('Changer les règles en cours de trimestre ?', 'L\'équipe a déjà reçu le règlement. Un changement qui lui est défavorable ne peut s\'appliquer qu\'au trimestre suivant.', 'Changer quand même');
@@ -221,15 +232,17 @@ function formDefi(x, dis, num, equipe) {
     <div class="pr-ligne"><label class="check"><input type="checkbox" name="actif" ${x.actif ? 'checked' : ''} ${dis}> <span>Actif</span></label>${dis ? '' : '<button class="btn">Enregistrer</button><button type="button" class="btn ghost" data-suppr>Supprimer</button>'}</div></form>`;
 }
 
-function nouveau(v, liste) {
+function nouveau(v, liste, annees) {
   const p = liste[0], auj = today();   // liste[0] = le plus récent : on repart de ses règles
   const debut = p ? moisPlus(p.debut, 3) : moisPlus(auj, 1);
-  v.innerHTML = `<div class="vue-head"><h2>Nouveau trimestre</h2>${liste.length ? '<button class="btn" id="pr-retour">Retour</button>' : ''}</div>
+  v.innerHTML = `<div class="vue-head"><h2>${annees && !annees.length ? 'Tes objectifs' : 'Nouveau trimestre'}</h2>${liste.length ? '<button class="btn" id="pr-retour">Retour</button>' : ''}</div>
+    ${annees && !annees.length ? carteAnnee(null) + '<h3 class="pr-titre">Ou un seul trimestre</h3>' : ''}
     <form class="card" id="f-nouv"><p class="small">La cagnotte se remplit quand les ventes dépassent l'objectif, et redescend en cas de retard. Sous l'objectif, aucune prime.</p>
       <label>Premier mois<input type="month" name="mois" value="${debut.slice(0, 7)}" required></label>
       <div class="row">${[0, 1, 2].map(k => `<label>Ventes visées, mois ${k + 1}, € hors taxes<input type="number" name="o${k}" min="1" step="any" required value="${p?.objectifs[k] ?? ''}"></label>`).join('')}</div>
       <p class="muted small">${p ? 'Les autres règles sont reprises du trimestre précédent.' : 'Tu régleras les objectifs et la part de l\'équipe juste après.'} Rien n'est montré à l'équipe tant que tu ne le décides pas.</p>
       <button class="btn primary">Créer le trimestre</button></form>`;
+  brancherAnnee(v, null, () => { choisi = null; allerAnnee(); return vuePrimesGerant(v); });
   $('#pr-retour', v)?.addEventListener('click', () => { choisi = null; vuePrimesGerant(v); });
   $('#f-nouv', v).addEventListener('submit', async e => {
     e.preventDefault(); const f = e.target;
