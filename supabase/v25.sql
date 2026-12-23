@@ -36,11 +36,16 @@ create table if not exists public.primes_defis (
   trimestre_id uuid not null references public.primes_trimestres(id) on delete cascade,
   nom text not null check (char_length(nom) between 1 and 60),
   periode text not null default 's' check (periode in ('j', 's', 'm', 't')),
-  quantite int not null check (quantite > 0),
+  quantite numeric not null check (quantite >= 0),
   montant numeric not null check (montant >= 0),       -- € bruts par personne à 39 h
-  pour text not null default 'tous' check (pour in ('tous', 'salle', 'cuisine')),
+  pour text not null default 'tous' check (pour in ('tous', 'salle', 'cuisine', 'employe')),
+  employe_id uuid references public.employees(id) on delete cascade,        -- objectif d'un seul salarié
+  sens text not null default 'min' check (sens in ('min', 'max')),          -- atteindre au moins / ne pas dépasser
+  mode text not null default 'cumul' check (mode in ('cumul', 'releve')),   -- additionner les jours / dernier chiffre relevé
   actif boolean not null default true,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  check ((pour = 'employe') = (employe_id is not null)),
+  check (sens = 'max' or quantite > 0)
 );
 create table if not exists public.primes_jours (
   trimestre_id uuid not null references public.primes_trimestres(id) on delete cascade,
@@ -71,6 +76,7 @@ create policy "primes_admin" on public.primes_trimestres for all to authenticate
 create policy "primes_admin" on public.primes_defis for all to authenticated
   using (owner_id = public.mon_etablissement() and public.est_admin())
   with check (owner_id = public.mon_etablissement() and public.est_admin()
+    and (employe_id is null or exists (select 1 from public.employees e where e.id = employe_id and e.owner_id = public.mon_etablissement()))
     and exists (select 1 from public.primes_trimestres t where t.id = trimestre_id and t.owner_id = public.mon_etablissement()));
 create policy "primes_admin" on public.primes_jours for all to authenticated
   using (owner_id = public.mon_etablissement() and public.est_admin())
@@ -172,28 +178,44 @@ language sql stable security definer set search_path = public as $$
   where b.premier = 1 and b.mn > t.tolerance;
 $$;
 
--- Les défis : avancée de la période en cours et nombre de fois gagnés
-create or replace function public.primes_defis_etat(p_id uuid, p_jour date)
-returns table (id uuid, nom text, periode text, montant numeric, pour text, fait numeric, cible int, gagnes int)
+-- À qui s'adresse un objectif : toute l'équipe, un poste ou un seul salarié
+create or replace function public.primes_concerne(p_pour text, p_cible uuid, p_poste text, p_employe uuid) returns boolean
+language sql immutable as $$ select p_pour = 'tous' or p_pour = p_poste or (p_pour = 'employe' and p_cible = p_employe) $$;
+
+-- Les objectifs (« défis ») : avancée de la période en cours et nombre de fois gagnés
+--  - cumul : on additionne les chiffres de chaque jour ; releve : le dernier chiffre noté compte (un pourcentage, une note) ;
+--  - min : gagné dès que la cible est atteinte ; max : gagné seulement en fin de période, si tout a été noté et que la cible n'est pas dépassée ;
+--  - cible réduite pour une semaine incomplète et, pour un objectif personnel, en proportion des absences acceptées du salarié.
+drop function if exists public.primes_defis_etat(uuid, date);
+create function public.primes_defis_etat(p_id uuid, p_jour date)
+returns table (id uuid, nom text, periode text, montant numeric, pour text, employe_id uuid, sens text, mode text, fait numeric, cible numeric, gagne boolean, gagnes int)
 language sql stable security definer set search_path = public as $$
   with cle as (
-    select d.*, b.jour, b.ouvert, coalesce((b.quantites->>d.id::text)::numeric, 0) as q,
+    select d.*, b.jour, b.ouvert, (b.quantites->>d.id::text)::numeric as q,
+      b.ouvert and not (d.pour = 'employe' and exists (select 1 from requests r where r.employee_id = d.employe_id and r.status = 'acceptee'
+        and r.type not in ('soiree', 'indispo') and b.jour between r.date_from and r.date_to)) as utile,
       case d.periode when 'j' then b.jour when 's' then date_trunc('week', b.jour)::date when 'm' then date_trunc('month', b.jour)::date else t.debut end as k,
       case d.periode when 'j' then p_jour when 's' then date_trunc('week', p_jour)::date when 'm' then date_trunc('month', p_jour)::date else t.debut end as k0,
       (select count(*) from unnest(t.poids) x where x > 0) as semaine
     from primes_trimestres t join primes_defis d on d.trimestre_id = t.id and d.actif cross join primes_base(t.id) b where t.id = p_id
   ),
   g as (
-    select c.id, c.k, c.k = c.k0 as encours, sum(c.q) filter (where c.jour <= p_jour) as fait,
-      -- semaine incomplète (jour férié fermé, début ou fin de trimestre) : cible réduite en proportion
-      case when c.periode = 's' then ceil(max(c.quantite)::numeric * count(*) filter (where c.ouvert) / greatest(max(c.semaine), 1))::int else max(c.quantite) end as cible,
-      count(*) filter (where c.ouvert) as jours
-    from cle c group by c.id, c.k, c.k0, c.periode
-  )
-  select d.id, d.nom, d.periode, d.montant, d.pour,
-    coalesce(max(g.fait) filter (where g.encours), 0), coalesce(max(g.cible) filter (where g.encours), d.quantite)::int,
-    count(*) filter (where g.jours > 0 and g.fait >= g.cible)::int
-  from primes_defis d join g on g.id = d.id group by d.id, d.nom, d.periode, d.montant, d.pour, d.quantite, d.created_at order by d.created_at;
+    select c.id, c.k, c.k = c.k0 as encours, c.sens, count(*) filter (where c.utile) as utiles,
+      case c.mode when 'cumul' then coalesce(sum(c.q) filter (where c.jour <= p_jour), 0)
+        else (array_agg(c.q order by c.jour desc) filter (where c.jour <= p_jour and c.q is not null))[1] end as fait,
+      case when c.sens = 'max' or c.mode = 'releve' then max(c.quantite)
+        when c.periode = 's' then ceil(max(c.quantite) * count(*) filter (where c.utile) / greatest(max(c.semaine), 1))
+        when c.pour = 'employe' then ceil(max(c.quantite) * count(*) filter (where c.utile) / greatest(count(*) filter (where c.ouvert), 1))
+        else max(c.quantite) end as cible,
+      coalesce(max(c.jour) filter (where c.utile) <= p_jour, false) as finie,
+      case c.mode when 'cumul' then coalesce(bool_and(c.q is not null) filter (where c.utile), false) else count(c.q) > 0 end as complet
+    from cle c group by c.id, c.k, c.k0, c.sens, c.mode, c.periode, c.pour
+  ),
+  r as (select g.*, g.utiles > 0 and case g.sens when 'min' then g.cible > 0 and coalesce(g.fait >= g.cible, false) else g.finie and g.complet and coalesce(g.fait <= g.cible, false) end as ok from g)
+  select d.id, d.nom, d.periode, d.montant, d.pour, d.employe_id, d.sens, d.mode,
+    max(r.fait) filter (where r.encours), coalesce(max(r.cible) filter (where r.encours), d.quantite),
+    coalesce(bool_or(r.ok) filter (where r.encours), false), count(*) filter (where r.ok)::int
+  from primes_defis d join r on r.id = d.id group by d.id order by d.created_at;
 $$;
 
 -- La cagnotte un jour donné
@@ -213,7 +235,7 @@ begin
   base := marge * t.part / 100 / t.charge;
   plafond := marge * greatest(t.maximum, t.part) / 100 / t.charge;
   select coalesce(sum(d.gagnes * d.montant * e.f), 0) into defis
-    from primes_defis_etat(p_id, p_jour) d join primes_equipe(p_id) e on d.pour = 'tous' or d.pour = e.poste;
+    from primes_defis_etat(p_id, p_jour) d join primes_equipe(p_id) e on primes_concerne(d.pour, d.employe_id, e.poste, e.employee_id);
   if defis > 0 then kd := least(1, (plafond - base) / defis); end if;
   return jsonb_build_object('ventes', round(v, 2), 'objectif_a_ce_jour', round(o, 2), 'objectif', tot, 'avance', round(avance, 2),
     'avance_pct', case when tot > 0 then round(avance / tot * 100, 2) else 0 end, 'marge', round(marge, 2), 'base', base, 'kd', kd,
@@ -235,7 +257,7 @@ language sql stable security definer set search_path = public as $$
       left join (select r.employee_id, r.mois, count(*) as n from primes_retards(p_id, p_jour) r where r.compte group by 1, 2) r on r.employee_id = e.employee_id and r.mois = g.m
     group by 1
   ),
-  d as (select e.employee_id, sum(d.gagnes * d.montant) as brut from e join primes_defis_etat(p_id, p_jour) d on d.pour = 'tous' or d.pour = e.poste group by 1),
+  d as (select e.employee_id, sum(d.gagnes * d.montant) as brut from e join primes_defis_etat(p_id, p_jour) d on primes_concerne(d.pour, d.employe_id, e.poste, e.employee_id) group by 1),
   p as (
     select e.employee_id, e.nom, e.poste, e.heures, m.ok,
       round(c.base * e.quote * (1 - t.ponctualite / 100), 2) as a,
@@ -246,12 +268,14 @@ language sql stable security definer set search_path = public as $$
   select employee_id, nom, poste, heures, a, b, q, a + b + q, ok from p order by nom;
 $$;
 
-create or replace function public.primes_regles(p_id uuid) returns jsonb
+-- p_employe : les objectifs personnels de ce salarié seulement (null = tous, pour le gérant)
+create or replace function public.primes_regles(p_id uuid, p_employe uuid default null) returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object('debut', t.debut, 'fin', (t.debut + interval '3 months')::date - 1, 'objectif', (select sum(x) from unnest(t.objectifs) x),
     'cout_prevu', t.cout_prevu, 'part', t.part, 'maximum', greatest(t.maximum, t.part), 'charge', t.charge, 'ponctualite', t.ponctualite, 'tolerance', t.tolerance,
     'retards_acceptes', t.retards_acceptes, 'montrer_ca', t.montrer_ca,
-    'defis', (select coalesce(jsonb_agg(jsonb_build_object('nom', d.nom, 'periode', d.periode, 'quantite', d.quantite, 'montant', d.montant, 'pour', d.pour) order by d.created_at), '[]') from primes_defis d where d.trimestre_id = t.id and d.actif))
+    'defis', (select coalesce(jsonb_agg(jsonb_build_object('nom', d.nom, 'periode', d.periode, 'quantite', d.quantite, 'montant', d.montant, 'pour', d.pour, 'employe_id', d.employe_id, 'sens', d.sens, 'mode', d.mode) order by d.created_at), '[]')
+      from primes_defis d where d.trimestre_id = t.id and d.actif and (p_employe is null or d.employe_id is null or d.employe_id = p_employe)))
   from primes_trimestres t where t.id = p_id;
 $$;
 
@@ -268,6 +292,7 @@ begin
     'jours', (select jsonb_agg(jsonb_build_object('jour', b.jour, 'ouvert', b.ouvert, 'objectif', round(b.objectif, 2), 'ventes', b.ventes, 'quantites', b.quantites) order by b.jour) from primes_base(p_id) b),
     'defis', (select coalesce(jsonb_agg(to_jsonb(d)), '[]') from primes_defis_etat(p_id, j) d),
     'retards', (select coalesce(jsonb_agg(to_jsonb(r) || jsonb_build_object('nom', e.first_name) order by r.jour desc), '[]') from primes_retards(p_id, j) r join employees e on e.id = r.employee_id and e.role <> 'direction'),
+    'equipe', (select coalesce(jsonb_agg(jsonb_build_object('id', q.employee_id, 'nom', q.nom, 'poste', q.poste) order by q.nom), '[]') from primes_equipe(p_id) q),
     'etp', (select coalesce(sum(f), 0) from primes_equipe(p_id)));
 end $$;
 
@@ -313,15 +338,15 @@ begin
     select to_jsonb(p) into moi from primes_parts(t.id, j) p where p.employee_id = e.id;
   end if;
   if moi is null then return null; end if;
-  return jsonb_build_object('jour', j, 'cloture', t.cloture_le is not null, 'moi', moi, 'regles', primes_regles(t.id),
+  return jsonb_build_object('jour', j, 'cloture', t.cloture_le is not null, 'moi', moi, 'regles', primes_regles(t.id, e.id),
     'cagnotte', case when t.montrer_ca then c - 'marge' - 'base' - 'ventes' else c - 'marge' - 'base' - 'ventes' - 'avance' - 'objectif_a_ce_jour' - 'objectif' end,
-    'defis', (select coalesce(jsonb_agg(to_jsonb(d)), '[]') from primes_defis_etat(t.id, j) d where d.pour in ('tous', e.role)),
+    'defis', (select coalesce(jsonb_agg(to_jsonb(d)), '[]') from primes_defis_etat(t.id, j) d where primes_concerne(d.pour, d.employe_id, e.role, e.id)),
     'retards', (select coalesce(jsonb_agg(jsonb_build_object('jour', r.jour, 'minutes', r.minutes, 'justifie', r.justifie) order by r.jour), '[]') from primes_retards(t.id, j) r where r.employee_id = e.id),
     'historique', (select coalesce(jsonb_agg(jsonb_build_object('jour', h.jour, 'brut', (primes_cagnotte(t.id, h.jour)->>'brut')::numeric) order by h.jour), '[]')
       from (select b.jour from primes_base(t.id) b where b.ventes is not null and b.jour <= j order by b.jour desc limit 14) h));
 end $$;
 
--- ------------------------------------------------------------------ Tablette : après le pointage d'arrivée. Aucune part personnelle.
+-- ------------------------------------------------------------------ Tablette : après le pointage d'arrivée. Ni part ni objectif personnel.
 create or replace function public.primes_pointeuse(p_token text, p_employee uuid) returns jsonb
 language plpgsql stable security definer set search_path = public, extensions as $$
 declare p pointeuses; e employees; t primes_trimestres; j date := (now() at time zone 'Europe/Paris')::date; c jsonb; d0 date; dif numeric;
@@ -358,7 +383,7 @@ begin
 end $$;
 
 revoke all on function public.primes_garde(), public.primes_base(uuid), public.primes_equipe(uuid), public.primes_retards(uuid, date), public.primes_defis_etat(uuid, date),
-  public.primes_cagnotte(uuid, date), public.primes_parts(uuid, date), public.primes_regles(uuid), public.primes_gerant(uuid), public.primes_cloturer(uuid, boolean),
+  public.primes_cagnotte(uuid, date), public.primes_parts(uuid, date), public.primes_regles(uuid, uuid), public.primes_concerne(text, uuid, text, uuid), public.primes_gerant(uuid), public.primes_cloturer(uuid, boolean),
   public.primes_moi(), public.primes_pointeuse(text, uuid) from public, anon, authenticated;
 grant execute on function public.primes_gerant(uuid), public.primes_cloturer(uuid, boolean), public.primes_moi() to authenticated;
 grant execute on function public.primes_pointeuse(text, uuid) to anon, authenticated;

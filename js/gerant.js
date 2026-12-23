@@ -21,7 +21,6 @@ import { REGLES_VERIFIEES, MINIMA_DATE, repereDe, tauxMinimum, libelleQualif } f
 import { BASES_HORAIRES, detailSalaire, tauxDepuisBrut, contingent, tableauSalaire, euros as eur, cotisationMutuelle, paieMois } from './salaire.js';
 import { carteMutuelle } from './mutuelle.js';
 import { coffreAdmin, coffreEmploye, assistantTese, imprimerTese } from './coffre.js';
-import { vuePrimesGerant } from './primes.js';
 import { initAlertes, allerVers, carteAlertes, ouvrirAlertes } from './alertes.js';
 
 const S = {
@@ -47,7 +46,7 @@ export async function lancer(user, profil) {
     { id: 'demandes', icone: '📨', label: 'Demandes' },
     { id: 'equipe', icone: '👥', label: 'Équipe' },
     { id: 'heures', icone: '⏱️', label: 'Heures' },
-    ...(S.admin ? [{ id: 'primes', icone: '🏆', label: 'Primes' }, { id: 'registre', icone: '📒', label: 'Registre' }, { id: 'reglages', icone: '⚙️', label: 'Réglages' }] : []),
+    ...(S.admin ? [{ id: 'registre', icone: '📒', label: 'Registre' }, { id: 'reglages', icone: '⚙️', label: 'Réglages' }] : []),
   ];
   const aller = onglets(tabs, vue => { S.vue = vue; rendre(); });
   menuLogo([
@@ -65,7 +64,7 @@ export async function lancer(user, profil) {
       const encours = await db.feries(an).catch(() => null);
       ouvrirFeries(!encours ? an : (rappelFeriesAnnee() || an));
     } }] : []),
-    ...(S.admin ? [{ icone: '🏆', label: 'Primes de l\'équipe', action: () => aller('primes') }] : []),
+    ...(S.admin ? [{ icone: '🏆', label: 'Primes de l\'équipe', action: () => { location.href = 'primes.html'; } }] : []),
     ...(S.admin ? [{ icone: '📒', label: 'Registre du personnel et DPAE', action: () => aller('registre') }] : []),
     ...(S.admin ? [{ icone: '🔒', label: 'Coffre-fort des fiches de paie', action: async () => { S.employees = await db.employees(); coffreAdmin(S.employees); } }] : []),
     ...(S.admin ? [{ icone: '⚙️', label: 'Réglages', action: () => aller('reglages') }] : []),
@@ -98,7 +97,6 @@ async function rendre() {
     if (S.vue === 'demandes') await vueDemandes(v);
     if (S.vue === 'equipe') { S.employees = await db.employees(); vueEquipe(v); }
     if (S.vue === 'heures') await vueHeures(v);
-    if (S.vue === 'primes') await vuePrimesGerant(v);
     if (S.vue === 'reglages') vueReglages(v);
     if (S.vue === 'registre') { S.employees = await db.employees(); await vueRegistre(v, S.employees); }
   } catch (e) { v.innerHTML = `<p class="erreur">Erreur : ${esc(e.message)}</p>`; }

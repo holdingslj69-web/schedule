@@ -54,6 +54,21 @@ select pg_temp.verifier((select abs(max(equipe) - 2 * min(equipe)) < 0.05 from p
 update primes_defis set montant = 50000 where nom = 'Formules';
 select pg_temp.verifier((primes_cagnotte(id, fin)->>'brut')::numeric * 1.5 <= 6030 * 0.6 + 0.1, 'Plafond : le gérant garde toujours au moins 40 % de la marge en plus') from q;
 update primes_defis set montant = 30 where nom = 'Formules';
+-- objectifs cuisine et personnels
+insert into primes_defis (trimestre_id, owner_id, nom, periode, quantite, montant, pour, sens, mode) select id, 'abababab-0000-0000-0000-000000000001', 'Coût des produits', 't', 30, 20, 'cuisine', 'max', 'releve' from q;
+insert into primes_defis (trimestre_id, owner_id, nom, periode, quantite, montant, pour, sens) select id, 'abababab-0000-0000-0000-000000000001', 'Plats renvoyés', 't', 100, 20, 'cuisine', 'max' from q;
+insert into primes_defis (trimestre_id, owner_id, nom, periode, quantite, montant, pour, employe_id) select q.id, 'abababab-0000-0000-0000-000000000001', 'Secret de Lea', 't', 90, 10, 'employe', e.id from q, employees e where e.first_name = 'Lea' and e.last_name = 'P';
+update primes_jours set quantites = quantites || jsonb_build_object((select id from primes_defis where nom = 'Coût des produits')::text, case when jour = (select fin from q) then 29.5 else 33 end, (select id from primes_defis where nom = 'Plats renvoyés')::text, 1) where trimestre_id = (select id from q);
+select pg_temp.verifier((select d.gagne and d.fait = 29.5 from primes_defis_etat(id, fin) d where d.nom = 'Coût des produits'), 'Cuisine : le dernier chiffre relevé compte, cible non dépassée = gagné') from q;
+select pg_temp.verifier((select not d.gagne from primes_defis_etat(id, fin - 1) d where d.nom = 'Plats renvoyés') and (select d.gagne from primes_defis_etat(id, fin) d where d.nom = 'Plats renvoyés'), 'Cuisine : « ne pas dépasser » se gagne seulement en fin de période') from q;
+update primes_jours set quantites = quantites - (select id from primes_defis where nom = 'Plats renvoyés')::text where jour = (select debut + 3 from q);
+select pg_temp.verifier((select not d.gagne from primes_defis_etat(id, fin) d where d.nom = 'Plats renvoyés'), 'Cuisine : un jour non noté, pas de gain automatique') from q;
+select pg_temp.verifier((select min(p.defis) filter (where p.nom like 'Lea%') = 10 and min(p.defis) filter (where p.nom like 'Paul%') = 30 from primes_parts(id, fin) p), 'Cuisine : payé à la cuisine seulement, au prorata des heures') from q;
+insert into requests (owner_id, employee_id, type, date_from, date_to, status) select e.owner_id, e.id, 'conges', q.debut, q.debut + 29, 'acceptee' from q, employees e where e.first_name = 'Lea' and e.last_name = 'P';
+select pg_temp.verifier((select d.cible between 55 and 62 from primes_defis_etat(id, fin) d where d.nom = 'Secret de Lea'), 'Personnel : cible réduite en proportion des absences') from q;
+delete from requests where employee_id in (select id from employees where first_name = 'Lea' and last_name = 'P');
+update primes_jours set quantites = quantites || jsonb_build_object((select id from primes_defis where nom = 'Secret de Lea')::text, 1);
+select pg_temp.verifier((select min(p.defis) filter (where p.nom like 'Lea%') = 15 and min(p.defis) filter (where p.nom like 'Paul%') = 30 from primes_parts(id, fin) p), 'Personnel : payé à ce salarié seulement') from q;
 -- un mauvais jour fait redescendre
 update primes_jours set ventes = 0 where trimestre_id = (select id from q) and jour = (select fin from q);
 select pg_temp.verifier((primes_cagnotte(id, fin)->>'brut')::numeric < (primes_cagnotte(id, fin - 1)->>'brut')::numeric, 'Mauvais jour : la cagnotte redescend') from q;
@@ -78,7 +93,7 @@ set role authenticated;
 select set_config('test.uid', 'abababab-0000-0000-0000-0000000000a1', false);
 do $$ declare r jsonb; begin
   r := primes_moi();
-  perform pg_temp.verifier(r->'moi'->>'nom' = 'Paul P.' and r::text !~ 'Lea', 'Salarié : voit sa part, rien sur ses collègues');
+  perform pg_temp.verifier(r->'moi'->>'nom' = 'Paul P.' and r::text !~ '(Lea|Secret)', 'Salarié : voit sa part, rien sur ses collègues ni leurs objectifs');
   perform pg_temp.verifier(not (r->'cagnotte' ? 'marge'), 'Salarié : ne voit pas la marge');
 end $$;
 select pg_temp.verifier((select count(*) from primes_trimestres) + (select count(*) from primes_jours) = 0, 'Salarié : aucun accès direct aux ventes et réglages');
