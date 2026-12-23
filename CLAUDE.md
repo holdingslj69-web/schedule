@@ -37,3 +37,8 @@ Toujours **répondre en français**, simplement. Yannis n'est pas développeur :
 ## Tableau de bord commun (v24)
 - `supabase/v24.sql` : `tableau_equipe()` (lecture seule, `peut_gerer()`, nombres seulement), utilisé par le tableau de bord du dépôt caisse (`/caisse/tableau/`). Tests `tests/40_tableau_equipe.sql`.
 - `js/applis.js` (même fichier que la caisse) contient l'entrée « Tableau de bord » du menu des applis.
+
+## Cagnotte de primes (v25, version 1.57)
+- Décision de Yannis (23/12/2026) : pas de paliers, une cagnotte qui se remplit et redescend ; **aucune prime si l'objectif du trimestre n'est pas dépassé** (défis compris) ; sans lien avec la caisse (ventes recopiées chaque soir).
+- `supabase/v25.sql` : tables `primes_*` (gérant et administrateurs), calcul uniquement dans la base (`primes_cagnotte`, `primes_parts`). `primes_moi()` = salarié (sa part seulement), `primes_pointeuse()` = tablette (jamais de part personnelle), `primes_cloturer()` fige les montants. Tests `tests/50_primes.sql`.
+- `js/primes.js` + `css/primes.css` : onglet Primes (gérant), Ma prime (salarié), écran après le pointage d'arrivée. Tout marche sans la v25 (onglet salarié caché, pointeuse inchangée). Règlement = modèle 📌 à faire relire.

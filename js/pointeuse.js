@@ -3,6 +3,7 @@ import './applis.js';   // pied de page légal (version, mentions)
 import { CONFIG } from './config.js';
 import { sb } from './data.js';
 import { $, $$, esc } from './ui.js';
+import { ecranPointeuse } from './primes.js';
 
 const jeton = localStorage.getItem('schedule-pointeuse');
 let equipe = [], choisi = null, code = '', minuterie = null;
@@ -88,19 +89,37 @@ async function valider() {
     const { data, error } = await sb.rpc('pointeuse_pointer', { p_token: jeton, p_employee: e.id, p_pin: code });
     if (error) throw error;
     if (!data.ok) { code = ''; points(); $('#k-erreur').textContent = data.message; return; }
-    fermer();
+    fermer(); passage++;
     const arrivee = data.action === 'arrivee';
     $('#k-ok-icone').textContent = arrivee ? '👋' : '✓';
     $('#k-ok-titre').textContent = arrivee ? `Bonjour ${data.prenom} !` : `Merci ${data.prenom}, à bientôt !`;
     $('#k-ok-texte').textContent = arrivee ? `Arrivée enregistrée à ${hhmm(data.heure)}. Bon service !`
       : `Départ enregistré à ${hhmm(data.heure)}${data.duree_min ? ` · ${Math.floor(data.duree_min / 60)}h${String(data.duree_min % 60).padStart(2, '0')} de présence` : ''}.`;
+    $('#k-ok-primes').innerHTML = ''; $('#k-ok-carte').classList.remove('k-primes'); $('#k-ok-fermer').hidden = true;
     $('#k-ok').hidden = false;
-    setTimeout(() => { $('#k-ok').hidden = true; }, 3500);
+    clearTimeout(minuterieOk);
+    minuterieOk = setTimeout(fermerOk, 3500);
+    if (arrivee) montrerCagnotte(e.id);
     charger();
   } catch {
     code = ''; points();
     $('#k-erreur').textContent = 'Pas de connexion internet : réessaie dans un instant.';
   }
+}
+
+// Après une arrivée : la cagnotte de l'équipe, 15 secondes. Facultatif : une panne ici ne gêne jamais le pointage.
+let minuterieOk = null, passage = 0;
+function fermerOk() { passage++; $('#k-ok').hidden = true; clearTimeout(minuterieOk); }
+$('#k-ok-fermer').addEventListener('click', fermerOk);
+async function montrerCagnotte(id) {
+  const moi = ++passage;
+  try {
+    const { data, error } = await sb.rpc('primes_pointeuse', { p_token: jeton, p_employee: id });
+    if (error || !data || moi !== passage) return;   // écran déjà refermé, ou quelqu'un d'autre a pointé
+    $('#k-ok-primes').innerHTML = ecranPointeuse(data);
+    $('#k-ok-carte').classList.add('k-primes'); $('#k-ok-fermer').hidden = false;
+    clearTimeout(minuterieOk); minuterieOk = setTimeout(fermerOk, 15000);
+  } catch { /* pas de cagnotte : le message d'arrivée suffit */ }
 }
 
 charger();
