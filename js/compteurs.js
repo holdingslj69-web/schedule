@@ -1,6 +1,17 @@
 // Compteurs légaux par salarié : heures sup et contingent, repas, jours fériés, heures de nuit, absences.
 import { addDays, mondayOf, fromISO, toISO, shiftSpan, shiftMinutes, tMin } from './dates.js';
 import { CONFIG } from './config.js';
+import { semaineSalarie } from './cout.js';
+
+// Jour ouvrable : du lundi au samedi, hors 1er mai (comme le compteur de congés payés)
+export const ouvrable = d => fromISO(d).getDay() !== 0 && d.slice(5) !== '05-01';
+// Un repas fourni en HCR = 1 minimum garanti (arrêté du 22 mai 2026 : 4,35 € depuis le 1er juin 2026). À compléter à chaque hausse.
+const MINIMUM_GARANTI = [['2026-06-01', 4.35], ['2026-01-01', 4.25], ['0000', 4.22]];
+// Valeur saisie dans les Réglages, sauf si c'est une ancienne valeur légale : on prend alors celle du mois
+export function valeurRepas(reglage, jour) {
+  const x = Number(reglage), legal = MINIMUM_GARANTI.find(([d]) => jour >= d)[1];
+  return !x || MINIMUM_GARANTI.some(([, v]) => v === x) ? legal : x;
+}
 
 export const CONTINGENT_HCR = 360 * 60; // heures sup par an et par salarié (établissement permanent)
 
@@ -26,10 +37,22 @@ export function joursFeries(an) {
 
 // ---------------------------------------------------------------- Intervalles travaillés d'une journée
 // Pointages réels quand il y en a pour le jour, sinon les créneaux prévus (jours passés uniquement)
-export function intervallesJour(empId, day, shifts, pointages, jusquA) {
+// Jour d'absence accordée sans pointage : zéro heure, même si un créneau est resté au planning
+const absent = (empId, day, absences) => absences.some(a => (!a.employee_id || a.employee_id === empId) && a.type !== 'soiree' && day >= a.date_from && day <= a.date_to);
+// Minutes « d'horloge » d'un pointage depuis minuit : exact aussi les jours de changement d'heure
+const horloge = (iso, day) => { const t = new Date(iso), m = fromISO(day); return m.getTime() / 60000 + Math.round((t - m) / 60000) - (t.getTimezoneOffset() - m.getTimezoneOffset()); };
+// Heures d'un jour pour la paie : pointées s'il y en a, sinon prévues (jours à venir compris), zéro si absent
+export function minutesJour(empId, day, shifts, pointages, absences = []) {
+  const p = pointages.filter(x => x.employee_id === empId && x.day === day && x.end_at);
+  if (p.length) return p.reduce((t, x) => t + Math.max(0, (new Date(x.end_at) - new Date(x.start_at)) / 60000 - (x.pause || 0)), 0);
+  return absent(empId, day, absences) ? 0 : shifts.filter(s => s.employee_id === empId && s.day === day).reduce((t, s) => t + shiftMinutes(s), 0);
+}
+
+export function intervallesJour(empId, day, shifts, pointages, jusquA, absences = []) {
   if (day > jusquA) return [];
   const pts = pointages.filter(p => p.employee_id === empId && p.day === day && p.end_at);
-  if (pts.length) return pts.map(p => ({ start: new Date(p.start_at).getTime() / 60000, end: new Date(p.end_at).getTime() / 60000, pause: p.pause || 0 }));
+  if (pts.length) return pts.map(p => ({ start: horloge(p.start_at, day), end: horloge(p.end_at, day), pause: p.pause || 0 }));
+  if (absent(empId, day, absences)) return [];
   return shifts.filter(s => s.employee_id === empId && s.day === day).map(s => ({ ...shiftSpan(s), pause: Number(s.pause) || 0 }));
 }
 
@@ -41,7 +64,7 @@ export function retardsJour(empId, day, shifts, pointages, seuil = 15) {
   if (!prevus.length) return [];
   const premiers = new Map();
   for (const p of pointages.filter(p => p.employee_id === empId && p.day === day)) {
-    const arrivee = Math.round(new Date(p.start_at).getTime() / 60000);
+    const arrivee = Math.round(horloge(p.start_at, day));
     let k = 0;
     prevus.forEach((d, i) => { if (Math.abs(arrivee - d) < Math.abs(arrivee - prevus[k])) k = i; });
     if (!premiers.has(k) || arrivee < premiers.get(k).arrivee) premiers.set(k, { arrivee, pointage: p });
@@ -54,7 +77,7 @@ const debutJour = iso => fromISO(iso).getTime() / 60000;
 const chevauche = (iv, a, b) => Math.max(0, Math.min(iv.end, b) - Math.max(iv.start, a));
 
 // ---------------------------------------------------------------- Calcul complet pour une période
-export function compteurs(e, { from, to, shifts, pointages, absences, valeurRepas = 4.25, aujourdhui, seuilRetard = 15 }) {
+export function compteurs(e, { from, to, shifts, pointages, absences, valeurRepas = 4.35, aujourdhui, seuilRetard = 15 }) {
   const jusquA = aujourdhui < to ? aujourdhui : to;
   const res = { minutes: 0, hs: 0, hs10: 0, hs20: 0, hs50: 0, compl: 0, nuit: 0, repasMidi: 0, repasSoir: 0, feries: [], absences: {}, retards: [], minutesRetard: 0 };
 
@@ -63,12 +86,14 @@ export function compteurs(e, { from, to, shifts, pointages, absences, valeurRepa
   for (let w = mondayOf(from); w <= to; w = addDays(w, 7)) {
     const jeudi = addDays(w, 3);
     if (jeudi < from || jeudi > to) continue;
-    let sem = 0;
+    let sem = 0; const jours = [], parJour = {};
     for (let i = 0; i < 7; i++) {
-      const d = addDays(w, i);
-      sem += intervallesJour(e.id, d, shifts, pointages, jusquA).reduce((t, iv) => t + Math.max(0, iv.end - iv.start - iv.pause), 0);
+      const d = addDays(w, i); jours.push(d);
+      parJour[d] = d > jusquA ? 0 : minutesJour(e.id, d, shifts, pointages, absences);
+      sem += parJour[d];
     }
     res.minutes += sem;
+    sem += semaineSalarie(e, jours, parJour, absences).minutesCp;   // les congés payés comptent pour déclencher les heures sup
     if (e.contract === 'extra' || !contrat) continue;
     if (contrat >= 35 * 60) {
       const h10 = Math.min(Math.max(sem - 35 * 60, 0), 240), h20 = Math.min(Math.max(sem - 39 * 60, 0), 240), h50 = Math.max(sem - 43 * 60, 0);
@@ -80,7 +105,7 @@ export function compteurs(e, { from, to, shifts, pointages, absences, valeurRepa
   const feries = new Map();
   for (let an = Number(from.slice(0, 4)); an <= Number(to.slice(0, 4)); an++) joursFeries(an).forEach(f => feries.set(f.d, f.nom));
   for (let d = from; d <= to; d = addDays(d, 1)) {
-    const ivs = intervallesJour(e.id, d, shifts, pointages, jusquA);
+    const ivs = intervallesJour(e.id, d, shifts, pointages, jusquA, absences);
     const j0 = debutJour(d);
     // Repas pris sur place : salarié présent pendant le repas du personnel (déjeuner 11h–11h30, dîner 18h–18h30)
     const [midi, soir] = CONFIG.pausesStaff.map(p => [tMin(p.start), tMin(p.end)]);
@@ -103,7 +128,7 @@ export function compteurs(e, { from, to, shifts, pointages, absences, valeurRepa
   // Jours d'absence par type sur la période
   for (const a of absences) {
     for (let d = a.date_from > from ? a.date_from : from; d <= a.date_to && d <= to; d = addDays(d, 1)) {
-      res.absences[a.type] = (res.absences[a.type] || 0) + 1;
+      if (a.type !== 'conges' || ouvrable(d)) res.absences[a.type] = (res.absences[a.type] || 0) + 1;
     }
   }
   res.injustifiees = absences.filter(a => a.justifiee === false || a.type === 'injustifiee')

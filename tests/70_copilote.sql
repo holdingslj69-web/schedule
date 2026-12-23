@@ -42,12 +42,24 @@ select pg_temp.verifier(not (pg_temp.jour(j) ? 'v'), 'Ventes : rien d''inventé 
 select pg_temp.verifier((copilote_donnees(j - 1, j - 1)#>>'{achats,0,total}')::numeric = 70, 'Factures : total du mois, ligne illisible ignorée') from auj;
 
 reset role;
+insert into brigade_docs select 'adadadad-0000-0000-0000-000000000001', 'data/users/adadadad-0000-0000-0000-000000000001/compta/litiges', 'l1', jsonb_build_object('statut', 'avoir', 'avoir', 20, 'maj', extract(epoch from (j - 1 + time '12:00') at time zone 'Europe/Paris') * 1000) from auj;
+set role authenticated;
+select pg_temp.verifier((copilote_donnees(j - 1, j - 1)#>>'{achats,0,total}')::numeric = 50 and copilote_donnees(j - 1, j - 1)#>>'{achats,0,n}' = '1', 'Factures : avoirs reçus déduits') from auj;
+select pg_temp.verifier(copilote_donnees(j, j)->>'tva' is null or copilote_donnees(j, j)#>>'{tva,source}' like 'Schedule%', 'TVA : pas de taux inventé avec trop peu de ventes') from auj;
+reset role;
+insert into brigade_docs select 'adadadad-0000-0000-0000-000000000001', 'data/users/adadadad-0000-0000-0000-000000000001/inventaire/ventes', 't' || k, jsonb_build_object('per', 'jour', 'd', j - k, 'ht10', 800, 'ht20', 200) from auj, generate_series(5, 40) k;
+insert into brigade_docs select 'adadadad-0000-0000-0000-000000000001', 'data/users/adadadad-0000-0000-0000-000000000001/inventaire/resume', to_char(j - 60, 'YYYY-MM') || '', jsonb_build_object('jours', jsonb_build_object((j - 60)::text, jsonb_build_object('mat', 96, 'couv', 0.2))) from auj;
+set role authenticated;
+select pg_temp.verifier(abs((copilote_donnees(j, j)#>>'{tva,taux}')::numeric - 12) < 0.11, 'TVA : moyenne réelle des ventes, 80 % à 10 % et 20 % à 20 % font 12 %') from auj;
+select pg_temp.verifier(not (pg_temp.jour(j - 60) ? 'mat'), 'Coût des produits : ignoré quand les fiches couvrent trop peu de ventes') from auj;
+reset role;
 insert into brigade_docs select 'adadadad-0000-0000-0000-000000000001', 'data/users/adadadad-0000-0000-0000-000000000001/inventaire/ventesProd', 'p' || k, jsonb_build_object('d', date_trunc('week', j)::date - 7 + k, 'items', '[{"p":"Cookie","c":"Desserts","q":4,"ht":12},{"p":"","q":3},{"p":"Tarte","q":"x"}]'::jsonb) from auj, generate_series(0, 2) k;
 set role authenticated;
 select pg_temp.verifier((select count(*) = 2 and max(x->>'q') filter (where x->>'p' = 'Cookie') = '12' from jsonb_array_elements(copilote_produits(j - 30, j)) x), 'Produits : quantités additionnées par semaine, lignes abîmées ignorées') from auj;
 -- Météo
-insert into copilote_reglages (loyer, ouverts) values (1750, '{t,t,t,t,t,t,t}');
 select copilote_meteo_activer(true);
+select pg_temp.verifier(copilote_donnees(j, j)#>>'{reglages,valide}' = 'false', 'Activer la météo ne valide pas des charges à zéro') from auj;
+update copilote_reglages set loyer = 1750, valide = true;
 reset role;
 select pg_temp.verifier((select count(*) from net.appels where url like 'https://api.met.no/%lat=45.77&lon=4.85') = 1 and (select headers->>'User-Agent' from net.appels where url like 'https://api.met.no/%') like '%le-bistrot.pages.dev%', 'Météo : une demande, position arrondie, appli identifiée');
 select copilote_meteo_demander();
@@ -69,6 +81,7 @@ select pg_temp.verifier((select erreur = 'réponse illisible' and expire_le > no
 -- Droits
 set role authenticated;
 select set_config('test.uid', 'adadadad-0000-0000-0000-0000000000a1', false);
+select pg_temp.verifier(copilote_meteo_jours(j, j + 3)->>'active' = 'true' and copilote_meteo_jours(j, j + 3)->'jours' ? (j + 1)::text and copilote_meteo_jours(j, j + 3)::text !~ 'loyer|ventes', 'Responsable : voit la météo du planning, et rien d''autre') from auj;
 select pg_temp.refuse('select copilote_donnees(current_date, current_date)', 'Responsable : Copilote refusé (réservé au gérant et aux administrateurs)');
 select pg_temp.refuse('select copilote_produits(current_date, current_date)', 'Responsable : ventes par produit refusées');
 select pg_temp.refuse('select copilote_meteo_activer(true)', 'Responsable : ne peut pas activer la météo');

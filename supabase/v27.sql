@@ -18,6 +18,7 @@ create table if not exists public.copilote_reglages (
   seuil_equipe numeric not null default 35 check (seuil_equipe between 5 and 90),   -- équipe, % des ventes à ne pas dépasser
   heures_min numeric not null default 16 check (heures_min between 0 and 200),        -- équipe, minimum d'heures par jour ouvert (hors direction)
   ouverts boolean[] not null default '{t,t,t,t,t,t,t}' check (array_length(ouverts, 1) = 7),   -- lundi … dimanche
+  valide boolean not null default false,                                     -- charges vérifiées et enregistrées par le gérant (activer la météo ne suffit pas)
   meteo boolean not null default false,                                      -- activée par le gérant, qui accepte les conditions du service
   latitude numeric(5,2) not null default 45.77 check (latitude between -90 and 90),
   longitude numeric(5,2) not null default 4.85 check (longitude between -180 and 180)
@@ -54,8 +55,8 @@ do $$ declare t text; begin
 end $$;
 -- La météo ne s'active que par copilote_meteo_activer
 revoke insert, update on public.copilote_reglages from authenticated;
-grant insert (owner_id, loyer, fonctionnement, remuneration, prets, cout_matiere, frais_carte, seuil_equipe, heures_min, ouverts),
-  update (loyer, fonctionnement, remuneration, prets, cout_matiere, frais_carte, seuil_equipe, heures_min, ouverts) on public.copilote_reglages to authenticated;
+grant insert (owner_id, loyer, fonctionnement, remuneration, prets, cout_matiere, frais_carte, seuil_equipe, heures_min, ouverts, valide),
+  update (loyer, fonctionnement, remuneration, prets, cout_matiere, frais_carte, seuil_equipe, heures_min, ouverts, valide) on public.copilote_reglages to authenticated;
 
 -- ------------------------------------------------------------------ Météo : demande, puis lecture de la réponse
 create or replace function public.copilote_meteo_demander(p_owner uuid default null) returns void
@@ -140,7 +141,7 @@ end $$;
 -- ------------------------------------------------------------------ Toutes les données, jour par jour
 create or replace function public.copilote_donnees(p_debut date, p_fin date) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare o uuid := public.mon_etablissement(); g copilote_reglages; bri jsonb := '{}'; mat jsonb := '{}'; ach jsonb := '[]'; resa jsonb := '{}'; obj jsonb := '{}'; r jsonb;
+declare o uuid := public.mon_etablissement(); g copilote_reglages; bri jsonb := '{}'; mat jsonb := '{}'; ach jsonb := '[]'; resa jsonb := '{}'; obj jsonb := '{}'; r jsonb; ht numeric; tv numeric; tva jsonb;
 begin
   if o is null or not public.est_admin() then raise exception 'Réservé au gérant et aux administrateurs.'; end if;
   if p_debut is null or p_fin is null or p_fin < p_debut or p_fin - p_debut > 900 then raise exception 'Période incorrecte.'; end if;
@@ -152,15 +153,24 @@ begin
       -- ventes par jour (rapport importé ou caisse)
       select coalesce(jsonb_object_agg(d.data->>'d', jsonb_build_object('v', round(coalesce((d.data->>'ht55')::numeric, 0) + coalesce((d.data->>'ht10')::numeric, 0) + coalesce((d.data->>'ht20')::numeric, 0), 2), 'c', d.data->'couverts')), '{}')
         into bri from brigade_docs d where d.owner_id = o and d.col = 'data/users/' || o || '/inventaire/ventes' and d.data->>'per' = 'jour' and d.data->>'d' between p_debut::text and p_fin::text;
-      -- coût des produits calculé par le point du soir
-      select coalesce(jsonb_object_agg(e.k, e.v->'mat'), '{}') into mat from brigade_docs d cross join lateral jsonb_each(coalesce(d.data->'jours', '{}')) e(k, v)
+      -- coût des produits calculé par le point du soir ; ignoré si les fiches techniques couvrent moins de la moitié des ventes
+      select coalesce(jsonb_object_agg(e.k, e.v->'mat') filter (where coalesce((e.v->>'couv')::numeric, (d.data->>'couverture')::numeric, 1) >= 0.5 and jsonb_typeof(e.v->'mat') = 'number'), '{}') into mat from brigade_docs d cross join lateral jsonb_each(coalesce(d.data->'jours', '{}')) e(k, v)
         where d.owner_id = o and d.col = 'data/users/' || o || '/inventaire/resume' and d.id between to_char(p_debut, 'YYYY-MM') and to_char(p_fin, 'YYYY-MM');
-      -- factures reçues, par mois
+      -- TVA moyenne réelle : les ventes par taux des 90 derniers jours connus (5,5 %, 10 % et 20 %)
+      select sum(a + b + c), sum(a * .055 + b * .1 + c * .2) into ht, tv from (
+        select coalesce((d.data->>'ht55')::numeric, 0) as a, coalesce((d.data->>'ht10')::numeric, 0) as b, coalesce((d.data->>'ht20')::numeric, 0) as c
+        from brigade_docs d where d.owner_id = o and d.col = 'data/users/' || o || '/inventaire/ventes' and d.data->>'per' = 'jour'
+          and d.data->>'d' between (current_date - 90)::text and current_date::text) x having count(*) >= 10;
+      -- factures reçues, par mois (total du document s'il est connu), moins les avoirs reçus
       select coalesce(jsonb_agg(jsonb_build_object('mois', m, 'n', n, 'total', round(total, 2)) order by m), '[]') into ach from (
-        select left(d.data->>'d', 7) as m, count(distinct d.id) as n,
-          sum(case when jsonb_typeof(l->'t') = 'number' then (l->>'t')::numeric when jsonb_typeof(l->'qb') = 'number' and jsonb_typeof(l->'prix') = 'number' then (l->>'qb')::numeric * (l->>'prix')::numeric else 0 end) as total
+        select m, sum(n) as n, sum(total) as total from (
+        select left(d.data->>'d', 7) as m, 1 as n, coalesce(case when jsonb_typeof(d.data->'totalDoc') = 'number' then nullif((d.data->>'totalDoc')::numeric, 0) end, sum(case when jsonb_typeof(l->'t') = 'number' then (l->>'t')::numeric when jsonb_typeof(l->'qb') = 'number' and jsonb_typeof(l->'prix') = 'number' then (l->>'qb')::numeric * (l->>'prix')::numeric else 0 end)) as total
         from brigade_docs d left join lateral jsonb_array_elements(case when jsonb_typeof(d.data->'lignes') = 'array' then d.data->'lignes' else '[]'::jsonb end) l on true
-        where d.owner_id = o and d.col = 'data/users/' || o || '/compta/factures' and d.data->>'d' between p_debut::text and (p_fin::text || 'z') group by 1) x;
+        where d.owner_id = o and d.col = 'data/users/' || o || '/compta/factures' and d.data->>'d' between p_debut::text and (p_fin::text || 'z') group by d.id, d.data
+        union all
+        select to_char(to_timestamp((d.data->>'maj')::numeric / 1000) at time zone 'Europe/Paris', 'YYYY-MM'), 0, -coalesce((d.data->>'avoir')::numeric, 0)
+        from brigade_docs d where d.owner_id = o and d.col = 'data/users/' || o || '/compta/litiges' and d.data->>'statut' = 'avoir' and jsonb_typeof(d.data->'maj') = 'number'
+          and to_timestamp((d.data->>'maj')::numeric / 1000) at time zone 'Europe/Paris' between p_debut::timestamp and (p_fin + 1)::timestamp) y group by m) x;
     exception when others then null;   -- un document abîmé n'empêche jamais le reste
     end;
   end if;
@@ -184,9 +194,22 @@ begin
     into r from (select x::date as j, exists (select 1 from feries_annee f where f.owner_id = o and x::date = any (f.chomes)) as ferie from generate_series(p_debut, p_fin, interval '1 day') x) d
       left join copilote_ventes cv on cv.owner_id = o and cv.jour = d.j left join copilote_meteo w on w.owner_id = o and w.jour = d.j;
 
-  return jsonb_build_object('reglages', case when g.owner_id is not null then to_jsonb(g) end, 'jours', r, 'achats', ach,
+  if ht > 0 then tva := jsonb_build_object('taux', round(tv / ht * 100, 1), 'source', 'tes ventes des 90 derniers jours');
+  else
+    select jsonb_build_object('taux', a.tva, 'source', 'ton objectif de l''année') into tva from primes_annees a where a.owner_id = o order by a.debut desc limit 1;
+    if tva is null then select jsonb_build_object('taux', x.tva_moyenne, 'source', 'Schedule › Réglages') into tva from reglages x where x.owner_id = o; end if;
+  end if;
+  return jsonb_build_object('tva', tva, 'reglages', case when g.owner_id is not null then to_jsonb(g) end, 'jours', r, 'achats', ach,
     'meteo', (select jsonb_build_object('attente', a.requete is not null, 'recu_le', a.recu_le, 'erreur', a.erreur) from copilote_meteo_appels a where a.owner_id = o));
 end $$;
+
+-- Météo d'une semaine, pour la grille du planning (gérant et responsables) : aucune donnée de l'établissement
+create or replace function public.copilote_meteo_jours(p_debut date, p_fin date) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select case when public.peut_gerer() then jsonb_build_object(
+    'active', coalesce((select meteo from copilote_reglages where owner_id = public.mon_etablissement()), false),
+    'jours', coalesce((select jsonb_object_agg(jour, jsonb_build_object('t', tmax, 'n', tmin, 'p', pluie, 's', symbole)) from copilote_meteo where owner_id = public.mon_etablissement() and jour between p_debut and p_fin), '{}')) end;
+$$;
 
 -- Quantités vendues par semaine et par produit (rapports du soir importés dans Brigade), pour proposer des objectifs de prime
 create or replace function public.copilote_produits(p_debut date, p_fin date) returns jsonb
@@ -209,7 +232,7 @@ begin
   return r;
 end $$;
 
-revoke all on function public.copilote_produits(date, date), public.copilote_meteo_demander(uuid), public.copilote_meteo_ranger(uuid, jsonb), public.copilote_meteo_traiter(uuid), public.copilote_meteo_activer(boolean), public.copilote_donnees(date, date) from public, anon, authenticated;
-grant execute on function public.copilote_produits(date, date), public.copilote_meteo_activer(boolean), public.copilote_donnees(date, date) to authenticated;
+revoke all on function public.copilote_meteo_jours(date, date), public.copilote_produits(date, date), public.copilote_meteo_demander(uuid), public.copilote_meteo_ranger(uuid, jsonb), public.copilote_meteo_traiter(uuid), public.copilote_meteo_activer(boolean), public.copilote_donnees(date, date) from public, anon, authenticated;
+grant execute on function public.copilote_meteo_jours(date, date), public.copilote_produits(date, date), public.copilote_meteo_activer(boolean), public.copilote_donnees(date, date) to authenticated;
 
 select 'Schedule v27 installée : Copilote' as resultat;

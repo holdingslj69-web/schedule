@@ -615,6 +615,11 @@ table.detail-salaire tr.total td { font-weight: 700; border-top: 2px solid rgba(
 }
 
 /* Conseils du Copilote dans le planning */
+.grid tfoot tr .ht { font-size: .74rem; opacity: .85; } .grid tfoot small { font-size: .68rem; }
+.grid tfoot tr.ligne-ventes td, .grid tfoot tr.ligne-ventes th { background: #fbf6ea; color: var(--encre); font-size: .84rem; border-top: 2px solid #c8a45c; }
+.grid tfoot tr.ligne-cout td, .grid tfoot tr.ligne-cout th { background: #f3eee2; color: var(--encre); font-size: .8rem; }
+.grid tfoot tr.ligne-notes td { text-align: left; font-size: .74rem; line-height: 1.4; } .grid tfoot tr.ligne-notes .alerte-txt { font-size: .8rem; margin-bottom: .2rem; }
+.grid tbody.infos-jours tr.ligne-meteo td { font-size: .78rem; text-align: center; padding: .35rem .3rem; } .ligne-meteo .mt-i { font-size: 1.1rem; }
 .grid tfoot tr.ligne-copilote td, .grid tfoot tr.ligne-copilote th { background: #1f2a24; color: #f5efe4; font-size: .8rem; }
 .grid tfoot tr.ligne-copilote .emp-meta, .grid tfoot tr.ligne-copilote .muted { color: #cfd6cf; font-size: .72rem; }
 .cp-plus { color: #f0b7a8; font-weight: 700; } .cp-moins { color: #e6cb91; font-weight: 700; } .cp-ok { color: #a9d6b8; }

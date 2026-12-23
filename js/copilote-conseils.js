@@ -29,7 +29,7 @@ export function conseillerPlanning({ jours, coutHeure, contrats, seuil, minimum 
   }
   if (contrats > budget * 1.05) messages.push({ type: 'contrats', heures: Math.round(contrats - budget) });
   else if (budget - contrats >= 5) messages.push({ type: 'extras', heures: Math.round(budget - contrats) });
-  return { jours: R, ventes, budget, total: Math.round(total), prevues, messages, part: prevues * coutHeure / ventes * 100 };
+  return { jours: R, ventes, budget, total: somme(R.map(j => j.conseil || 0)), prevues, messages };
 }
 
 // ---------------------------------------------------------------- Objectif de ventes : est-il réaliste ?
