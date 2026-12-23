@@ -14,7 +14,7 @@ const jourFr = (iso, o = { weekday: 'long', day: 'numeric', month: 'long' }) => 
 const ONGLETS = [['jour', '🧭', 'Aujourd\'hui'], ['prevision', '🌤️', 'Prévisions'], ['comparer', '📊', 'Comparer'], ['reglages', '⚙️', 'Réglages']];
 const JOURS = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
 // Départ : business plan, année 1, par mois
-const DEPART = { loyer: 1750, fonctionnement: 4950, remuneration: 1617, prets: 2158, cout_matiere: 32, frais_carte: 1, seuil_equipe: 35, ouverts: [true, true, true, true, true, true, true], meteo: false };
+const DEPART = { loyer: 1750, fonctionnement: 4950, remuneration: 1617, prets: 2158, cout_matiere: 32, frais_carte: 1, seuil_equipe: 35, heures_min: 16, ouverts: [true, true, true, true, true, true, true], meteo: false };
 const SOURCES = { brigade: 'Brigade', primes: 'Primes', copilote: 'saisie du Copilote' };
 let S = null, onglet = 'jour', choisi = null;
 if (!CONFIG.commercial) brancherMenuApplis('.brand', 'copilote');
@@ -77,7 +77,7 @@ function alertes() {
     const t = C.equipeTrop(b.ventes, b.e?.cout, b.e?.minutes, Number(S.R.seuil_equipe));
     if (t?.heures >= 3 && (!pire || t.heures > pire.t.heures)) pire = { j, t, b };
   }
-  if (pire) A.push({ titre: `${nom(pire.j)} : trop de monde au planning`, texte: `L'équipe coûterait ${pc(pire.t.part / 100)} des ventes prévues (${eur(pire.b.ventes)}). Environ ${pire.t.heures} h de trop : déplace-les vers un jour plus chargé, ou réduis les extras. Préviens les salariés dans le délai légal.` });
+  if (pire) A.push({ titre: `${nom(pire.j)} : trop de monde au planning`, texte: `L'équipe coûterait ${pc(pire.t.part / 100)} des ventes prévues (${eur(pire.b.ventes)}). Environ ${pire.t.heures} h de trop : déplace-les vers un jour plus chargé, ou réduis les extras. Préviens les salariés dans le délai légal. <a href="./">Ouvrir le planning</a>` });
   const mois = S.jours.filter(x => x.j.startsWith(S.auj.slice(0, 7)) && x.v > 0 && x.mat != null), vt = mois.reduce((a, x) => a + x.v, 0), mt = mois.reduce((a, x) => a + x.mat, 0);
   if (mois.length >= 5 && mt / vt * 100 > Number(S.R.cout_matiere) + 2) A.push({ titre: `Produits : ${pc(mt / vt, 1)} des ventes ce mois-ci`, texte: `Tu avais prévu ${S.R.cout_matiere} %. L'écart te coûte environ ${eur((mt - vt * S.R.cout_matiere / 100) / mois.length)} par jour. Regarde dans Brigade les prix qui ont monté et les portions.` });
   const mt2 = [1, 2, 3, 4].map(k => C.plus(S.auj, k)).map(j => ({ j, p: C.prevoir(S.P, j) })).find(x => x.p.effet && Math.abs(x.p.effet) >= .07 && x.p.v);
@@ -127,7 +127,7 @@ function vueReglages() {
   const nb = S.jours.filter(x => x.s === 'copilote').length;
   return `<h2>Réglages</h2><form class="card" id="f-reg"><h3>Tes charges, par mois</h3><p class="small">Montants hors taxes. Au départ, ceux de ton business plan, année 1.</p>
       <div class="row">${n('loyer', 'Loyer et charges, €')}${n('fonctionnement', 'Énergie, assurances, autres, €')}${n('remuneration', 'Ta rémunération, cotisations comprises, €')}${n('prets', 'Remboursement des prêts, €')}</div>
-      <h3 class="pr-titre">Tes repères</h3><div class="row">${n('cout_matiere', 'Coût des produits prévu, %', 'max="95"')}${n('frais_carte', 'Frais de carte, %', 'max="10"')}${n('seuil_equipe', 'Équipe, maximum en % des ventes', 'max="90"')}</div>
+      <h3 class="pr-titre">Tes repères</h3><div class="row">${n('cout_matiere', 'Coût des produits prévu, %', 'max="95"')}${n('frais_carte', 'Frais de carte, %', 'max="10"')}${n('seuil_equipe', 'Équipe, maximum en % des ventes', 'max="90"')}${n('heures_min', 'Équipe, minimum d\'heures par jour ouvert', 'max="200"')}</div>
       <p class="small pr-titre">Jours ouverts</p><div class="co-sem">${JOURS.map((j, i) => `<label class="check"><input type="checkbox" name="o${i}" ${R.ouverts[i] ? 'checked' : ''}> <span>${j}</span></label>`).join('')}</div>
       <button class="btn primary">Enregistrer</button></form>
     <form class="card" id="f-import"><h3>Ventes de l'année précédente</h3><p class="small">Choisis un fichier CSV de ta caisse, ou colle deux colonnes : la date, puis les ventes du jour.</p>
@@ -151,7 +151,7 @@ function dessiner() {
   $('#co-meteo')?.addEventListener('click', activerMeteo);
   $('#f-reg')?.addEventListener('submit', e => {
     e.preventDefault(); const f = e.target, r = { ouverts: JOURS.map((_, i) => f[`o${i}`].checked) };
-    for (const k of ['loyer', 'fonctionnement', 'remuneration', 'prets', 'cout_matiere', 'frais_carte', 'seuil_equipe']) r[k] = Number(f[k].value);
+    for (const k of ['loyer', 'fonctionnement', 'remuneration', 'prets', 'cout_matiere', 'frais_carte', 'seuil_equipe', 'heures_min']) r[k] = Number(f[k].value);
     if (!r.ouverts.some(Boolean)) return toast('Il faut au moins un jour ouvert.');
     agir(() => db.copiloteReglages(r), 'Réglages enregistrés.');
   });

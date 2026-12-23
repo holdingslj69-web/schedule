@@ -1,6 +1,7 @@
 // Tests des calculs du Copilote : node tests/copilote.mjs
 import assert from 'node:assert/strict';
 import * as C from '../js/copilote-calculs.js';
+import * as K from '../js/copilote-conseils.js';
 const ok = (n, f) => { f(); console.log('OK  ' + n); };
 const pres = (a, b, e) => assert.ok(Math.abs(a - b) <= e, `${a} au lieu de ${b}`);
 const auj = '2028-10-16', mk = (de, a, f) => { const l = []; for (let d = de; d <= a; d = C.plus(d, 1)) l.push({ j: d, ...f(d) }); return l; };
@@ -48,4 +49,35 @@ ok('Import : formats français, TTC, lignes refusées', () => {
   assert.deepEqual(r.jours, [{ jour: '2027-09-01', ventes: 1300 }, { jour: '2027-09-02', ventes: 1500.25 }, { jour: '2027-09-03', ventes: 2100 }]); assert.equal(r.refus, 2);
   assert.equal(C.lireVentes('01/09/2027;1100', 10).jours[0].ventes, 1000);
 });
+const sem = (h, prev = [1700, 1700, 1700, 1700, 1700, 1000, 1000]) => prev.map((p, i) => ({ d: 'j' + i, prev: p, ferme: false, heures: h[i], salle: 1, cuisine: 1 }));
+ok('Planning : les heures suivent les ventes et le total est respecté', () => {
+  const r = K.conseillerPlanning({ jours: sem([0, 0, 0, 0, 0, 0, 0]), coutHeure: 18, contrats: 200, seuil: 35, minimum: 16 });
+  pres(r.jours.reduce((t, j) => t + j.conseil, 0), 204, 4); assert.ok(r.jours[0].conseil > r.jours[5].conseil); assert.ok(!r.messages.some(m => m.type === 'deplacer'));
+});
+ok('Planning : jamais sous le minimum, jour fermé à zéro', () => {
+  const j = sem([20, 20, 20, 20, 20, 20, 20], [3000, 3000, 3000, 3000, 3000, 200, 0]); j[6].ferme = true;
+  const r = K.conseillerPlanning({ jours: j, coutHeure: 18, contrats: 100, seuil: 35, minimum: 16 }); assert.equal(r.jours[5].conseil, 16); assert.equal(r.jours[6].conseil, 0); assert.equal(r.jours[6].ecart, 20);
+});
+ok('Planning : propose de déplacer du jour trop chargé vers le jour trop léger', () => {
+  const r = K.conseillerPlanning({ jours: sem([20, 33, 33, 33, 33, 32, 20]), coutHeure: 18, contrats: 204, seuil: 35, minimum: 16 });
+  assert.deepEqual(r.messages.find(m => m.type === 'deplacer') && [r.messages[0].de, r.messages[0].vers], ['j5', 'j0']);
+});
+ok('Planning : contrats au-dessus du budget, poste manquant signalé', () => {
+  const j = sem([30, 30, 30, 30, 30, 20, 20], [900, 900, 900, 900, 900, 500, 500]); j[2].cuisine = 0;
+  const r = K.conseillerPlanning({ jours: j, coutHeure: 18, contrats: 190, seuil: 35, minimum: 16 }); assert.ok(r.messages.some(m => m.type === 'contrats')); assert.ok(r.messages.some(m => m.type === 'manque' && m.d === 'j2' && m.poste === 'cuisine')); assert.ok(!r.messages.some(m => m.type === 'extras'));
+});
+ok('Objectif de ventes : jugé sur les vraies ventes, jamais sur lui-même', () => {
+  const l = f => mk('2028-08-01', '2028-11-30', d => ({ v: d < auj ? 1000 : undefined, o: d < auj ? 1000 : 1000 * f }));
+  const nu = mk(auj, '2028-11-30', () => ({ o: 5000 })); assert.equal(K.jugerVentes(C.preparer(nu, auj), nu).avis, 'inconnu');
+  const juge = o => { const j = mk('2028-08-01', '2028-11-30', d => ({ v: d < auj ? 1000 : undefined, o: d >= '2028-10-01' ? o : undefined })); return K.jugerVentes(C.preparer(j, auj), j.filter(x => x.j >= '2028-10-01')).avis; };
+  assert.equal(juge(900), 'facile'); assert.equal(juge(1030), 'realiste'); assert.equal(juge(1100), 'ambitieux'); assert.equal(juge(1300), 'haut');
+});
+ok('Produits : cible déjà atteinte de temps en temps, prime financée par la vente, pas d\'alcool', () => {
+  const Q = [40, 44, 38, 50, 42, 52, 41, 39, 48, 43], s = []; Q.forEach((q, i) => { const w = C.plus('2028-07-03', 7 * i); s.push({ s: w, p: 'Café gourmand', c: 'Desserts', q, ht: q * 8.6 }, { s: w, p: 'Verre de rouge', c: 'Vins', q: q * 3, ht: q * 15 }, { s: w, p: 'Sirop', c: '', q: 6, ht: 12 }); });
+  const r = K.proposerProduits({ semaines: s, cout: 32, charge: 1.5, effectif: 3 }); assert.equal(r.liste.length, 1); const x = r.liste[0];
+  assert.equal(x.nom, 'Café gourmand'); assert.ok(x.cible > x.moyenne && x.cible <= 52 && x.reussies >= 1 && x.reussies <= 4); assert.ok(x.montant * 3 * 1.5 <= x.gain * .41);
+  assert.equal(K.proposerProduits({ semaines: s.filter(y => y.s < '2028-08-01'), cout: 32, charge: 1.5, effectif: 3 }).liste.length, 0);
+});
+ok('Cuisine : un point de mieux que la réalité', () => { assert.equal(K.proposerCuisine({ reel: 35.2, prevu: 32, ventesMois: 40000, charge: 1.5, effectif: 2 }).cible, 34); assert.equal(K.proposerCuisine({ reel: null, prevu: 32, ventesMois: 40000, charge: 1.5, effectif: 2 }).cible, 32); assert.equal(K.proposerCuisine({ reel: 30, prevu: 32, ventesMois: 40000, charge: 1.5, effectif: 2 }).cible, 30); });
+ok('Planning : jour ouvert sans personne signalé', () => { const r = K.conseillerPlanning({ jours: sem([0, 33, 33, 33, 33, 20, 20]), coutHeure: 18, contrats: 170, seuil: 35, minimum: 16 }); assert.deepEqual(r.messages[0], { type: 'vide', jours: ['j0'] }); });
 console.log('=== CALCULS DU COPILOTE PASSÉS ===');

@@ -16,6 +16,7 @@ create table if not exists public.copilote_reglages (
   cout_matiere numeric not null default 32 check (cout_matiere between 0 and 95),   -- % des ventes HT, quand Brigade ne le connaît pas
   frais_carte numeric not null default 1 check (frais_carte between 0 and 10),
   seuil_equipe numeric not null default 35 check (seuil_equipe between 5 and 90),   -- équipe, % des ventes à ne pas dépasser
+  heures_min numeric not null default 16 check (heures_min between 0 and 200),        -- équipe, minimum d'heures par jour ouvert (hors direction)
   ouverts boolean[] not null default '{t,t,t,t,t,t,t}' check (array_length(ouverts, 1) = 7),   -- lundi … dimanche
   meteo boolean not null default false,                                      -- activée par le gérant, qui accepte les conditions du service
   latitude numeric(5,2) not null default 45.77 check (latitude between -90 and 90),
@@ -53,8 +54,8 @@ do $$ declare t text; begin
 end $$;
 -- La météo ne s'active que par copilote_meteo_activer
 revoke insert, update on public.copilote_reglages from authenticated;
-grant insert (owner_id, loyer, fonctionnement, remuneration, prets, cout_matiere, frais_carte, seuil_equipe, ouverts),
-  update (loyer, fonctionnement, remuneration, prets, cout_matiere, frais_carte, seuil_equipe, ouverts) on public.copilote_reglages to authenticated;
+grant insert (owner_id, loyer, fonctionnement, remuneration, prets, cout_matiere, frais_carte, seuil_equipe, heures_min, ouverts),
+  update (loyer, fonctionnement, remuneration, prets, cout_matiere, frais_carte, seuil_equipe, heures_min, ouverts) on public.copilote_reglages to authenticated;
 
 -- ------------------------------------------------------------------ Météo : demande, puis lecture de la réponse
 create or replace function public.copilote_meteo_demander(p_owner uuid default null) returns void
@@ -187,7 +188,28 @@ begin
     'meteo', (select jsonb_build_object('attente', a.requete is not null, 'recu_le', a.recu_le, 'erreur', a.erreur) from copilote_meteo_appels a where a.owner_id = o));
 end $$;
 
-revoke all on function public.copilote_meteo_demander(uuid), public.copilote_meteo_ranger(uuid, jsonb), public.copilote_meteo_traiter(uuid), public.copilote_meteo_activer(boolean), public.copilote_donnees(date, date) from public, anon, authenticated;
-grant execute on function public.copilote_meteo_activer(boolean), public.copilote_donnees(date, date) to authenticated;
+-- Quantités vendues par semaine et par produit (rapports du soir importés dans Brigade), pour proposer des objectifs de prime
+create or replace function public.copilote_produits(p_debut date, p_fin date) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare o uuid := public.mon_etablissement(); r jsonb := '[]';
+begin
+  if o is null or not public.est_admin() then raise exception 'Réservé au gérant et aux administrateurs.'; end if;
+  if p_debut is null or p_fin is null or p_fin < p_debut or p_fin - p_debut > 200 then raise exception 'Période incorrecte.'; end if;
+  if to_regclass('public.brigade_docs') is null then return r; end if;
+  begin
+    with i as (
+      select date_trunc('week', (d.data->>'d')::date)::date as s, trim(x->>'p') as p, max(x->>'c') as c,
+        sum(case when jsonb_typeof(x->'q') = 'number' then (x->>'q')::numeric else 0 end) as q, sum(case when jsonb_typeof(x->'ht') = 'number' then (x->>'ht')::numeric else 0 end) as ht
+      from brigade_docs d cross join lateral jsonb_array_elements(case when jsonb_typeof(d.data->'items') = 'array' then d.data->'items' else '[]'::jsonb end) x
+      where d.owner_id = o and d.col = 'data/users/' || o || '/inventaire/ventesProd' and d.data->>'d' between p_debut::text and p_fin::text and coalesce(trim(x->>'p'), '') <> '' group by 1, 2
+    ), t as (select p from i group by p order by sum(ht) desc limit 80)
+    select coalesce(jsonb_agg(jsonb_build_object('s', s, 'p', p, 'c', c, 'q', q, 'ht', round(ht, 2))), '[]') into r from i join t using (p);
+  exception when others then r := '[]';
+  end;
+  return r;
+end $$;
+
+revoke all on function public.copilote_produits(date, date), public.copilote_meteo_demander(uuid), public.copilote_meteo_ranger(uuid, jsonb), public.copilote_meteo_traiter(uuid), public.copilote_meteo_activer(boolean), public.copilote_donnees(date, date) from public, anon, authenticated;
+grant execute on function public.copilote_produits(date, date), public.copilote_meteo_activer(boolean), public.copilote_donnees(date, date) to authenticated;
 
 select 'Schedule v27 installée : Copilote' as resultat;

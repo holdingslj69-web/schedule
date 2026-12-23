@@ -14,6 +14,8 @@ import { compteurs, retardsJour, CONTINGENT_HCR, ancienneteMois, joursFeries } f
 const seuilRetard = () => Number(S.reglages?.seuil_retard) || 15;
 import { pauseAuto, textePauses } from './pauses.js';
 import { vueRegistre, ouvrirFicheAdmin } from './registre.js';
+import { conseillerPlanning } from './copilote-conseils.js';
+import { preparer, prevoir, temps, TEMPS } from './copilote-calculs.js';
 import { apercuImpression } from './miseEnPage.js';
 import { imagePlanning } from './planningImage.js';
 import { ouvrirDossier } from './dossier.js';
@@ -116,6 +118,7 @@ async function chargerPlanning() {
   S.absences = abs.filter(r => r.status === 'acceptee');
   S.feriesChomes = await chargerChomes([S.week.slice(0, 4), addDays(S.week, 6).slice(0, 4)]);
   S.demandesSemaine = abs.filter(r => r.status === 'attente');
+  await chargerCopilote();
   [S.horairesTypes, S.joursInfos] = await Promise.all([db.horairesRestaurant().catch(() => null), db.planningJours(S.week, addDays(S.week, 6)).catch(() => null)]);
 }
 
@@ -190,6 +193,7 @@ function vuePlanning(v) {
   const emps = trierParGroupe(S.employees.filter(e => e.active || S.shifts.some(s => s.employee_id === e.id && s.day >= S.week && s.day <= fin)));
   const analyse = analyser();
   const pub = S.published;
+  const conseil = conseilSemaine(emps, jours);
   v.innerHTML = `
     <div class="weekbar">
       <button class="icon-btn" data-nav="-7" aria-label="Semaine précédente">‹</button>
@@ -208,7 +212,8 @@ function vuePlanning(v) {
     ${S.rappelFeries ? `<div class="note">🎉 Choisis les jours fériés chômés de ${S.rappelFeries} et préviens l'équipe (à faire au plus tard le 15 décembre). <a href="#" data-act="feries">Les choisir</a></div>` : ''}
     ${feriesSansChoix(jours).length ? `<div class="note">🎉 ${feriesSansChoix(jours).map(x => `${esc(x.nom)} (${fmtDayLong(x.d)})`).join(', ')} : les jours fériés chômés de ${[...new Set(feriesSansChoix(jours).map(x => x.d.slice(0, 4)))].join(' et ')} ne sont pas encore choisis, ce jour apparaît donc comme un jour normal. ${S.admin ? '<a href="#" data-act="feries-semaine">Les choisir</a>' : 'Demande à un administrateur de les choisir.'}</div>` : ''}
     ${S.demandesSemaine?.length ? `<div class="note info-note">📨 ${S.demandesSemaine.length} demande(s) en attente sur cette période, <a href="#" data-act="voir-demandes">les traiter</a>.</div>` : ''}
-    <div class="grid-wrap"><table class="grid">${emps.length ? grille(emps, jours, analyse, auj) : '<tbody><tr><td class="vide">Commence par ajouter ton équipe dans l\'onglet <strong>Équipe</strong>.</td></tr></tbody>'}</table></div>
+    ${emps.length ? noteCopilote(conseil) : ''}
+    <div class="grid-wrap"><table class="grid">${emps.length ? grille(emps, jours, analyse, auj, conseil) : '<tbody><tr><td class="vide">Commence par ajouter ton équipe dans l\'onglet <strong>Équipe</strong>.</td></tr></tbody>'}</table></div>
     ${!infosActives() && S.admin ? '<div class="note">🕐 Pour afficher les horaires du restaurant et les infos du jour en haut du planning, exécute une fois <code>supabase/v17.sql</code> dans Supabase › SQL Editor.</div>' : ''}
     <p class="muted small aide">Touche une case pour ajouter un créneau ou une coupure, ou poser une absence. Touche les lignes du haut pour les horaires du restaurant et les infos du jour.</p>
     <div class="controles">${controles(emps, analyse)}</div>`;
@@ -232,11 +237,54 @@ function vuePlanning(v) {
   }));
 }
 
+// ---------------------------------------------------------------- Conseils du Copilote (gérant et administrateurs)
+// Facultatif : sans le script v27, sans ventes ou sans réponse rapide, le planning s'affiche comme avant.
+async function chargerCopilote() {
+  const fin = addDays(S.week, 6);
+  if (!S.admin || (S.copilote && S.copilote.jusqua >= fin && Date.now() - S.copilote.le < 600000)) return;
+  const lire = db.copiloteDonnees(addDays(fin, -850), fin).then(d => ({ le: Date.now(), jusqua: fin, R: { seuil_equipe: 35, heures_min: 16, ...(d.reglages || {}) }, P: preparer(d.jours, today()) })).catch(() => null);
+  S.copilote = await Promise.race([lire, new Promise(r => setTimeout(() => r(null), 5000))]);
+}
+function conseilSemaine(emps, jours) {
+  if (!S.admin || !S.copilote || jours[6] < today()) return null;
+  const eq = emps.filter(e => e.role !== 'direction'), min = (d, l = eq) => S.shifts.filter(s => s.day === d && l.some(e => e.id === s.employee_id)).reduce((t, s) => t + shiftMinutes(s), 0) / 60;
+  let cout = 0, h = 0, contrats = 0;
+  for (const e of eq.filter(x => x.active && x.contract !== 'extra' && Number(x.weekly_hours) > 0)) {
+    const w = Number(e.weekly_hours), abs = jours.filter(d => absencesDu(e.id, d).some(a => !['soiree', 'indispo', 'repos'].includes(a.type))).length;
+    contrats += w * Math.max(0, 1 - abs / 5);
+    if (tauxHoraire(e)) { cout += coutEmployeur(brutSemaine(e, w * 60), S.reglages.taux_charges); h += w; }
+  }
+  const lignes = jours.map(d => { const p = prevoir(S.copilote.P, d), x = S.copilote.P.J.get(d); return { d, prev: x?.v ?? p.v, p, m: x?.m, ferme: p.methode === 'ferme' || !!S.feriesChomes?.[d], heures: min(d), salle: min(d, eq.filter(e => e.role === 'salle')), cuisine: min(d, eq.filter(e => e.role === 'cuisine')) }; });
+  return conseillerPlanning({ jours: lignes, coutHeure: h ? cout / h : 0, contrats, seuil: Number(S.copilote.R.seuil_equipe), minimum: Number(S.copilote.R.heures_min) });
+}
+function ligneCopilote(c) {
+  const source = c.jours.some(j => ['deux', 'annee', 'recent'].includes(j.p.methode)) ? 'ventes prévues' : 'ventes de ton objectif';
+  return `<tr class="ligne-copilote"><th class="emp">◎ Copilote<div class="emp-meta">${source}, heures conseillées</div></th>${c.jours.map(j => {
+    if (j.ferme) return `<td><span class="muted">fermé</span>${j.heures ? '<div class="cp-plus">équipe prévue</div>' : ''}</td>`;
+    if (j.conseil == null) return '<td><span class="muted">—</span></td>';
+    const T = j.m && TEMPS[temps(j.m)];
+    return `<td><strong>${euros(j.prev)}</strong>${T ? ` ${T.icone}` : ''}<div>${j.conseil} h</div>${!j.heures ? '' : j.ecart ? `<div class="${j.ecart > 0 ? 'cp-plus' : 'cp-moins'}">${j.ecart > 0 ? `${j.ecart} h en trop` : `${-j.ecart} h en moins`}</div>` : '<div class="cp-ok">✓ bien</div>'}</td>`;
+  }).join('')}<td><strong>${euros(c.ventes)}</strong><div>${c.total} h</div>${c.prevues ? `<div class="muted">équipe ${Math.round(c.part)} %</div>` : ''}</td></tr>`;
+}
+function noteCopilote(c) {
+  if (!c) return '';
+  const j = d => new Date(`${d}T12:00`).toLocaleDateString('fr-FR', { weekday: 'long' });
+  const T = c.messages.map(m => ({
+    deplacer: () => `Déplace environ ${m.heures} h de ${j(m.de)} vers ${j(m.vers)}.`,
+    vide: () => `Personne au planning ${m.jours.map(j).join(', ')}. Si tu es fermé, décoche ce jour dans Copilote › Réglages.`,
+    manque: () => `${j(m.d).replace(/^./, x => x.toUpperCase())} : personne en ${m.poste}.`,
+    trop: () => `Environ ${m.heures} h de trop sur la semaine : réduis d'abord les extras.`,
+    contrats: () => `Tes contrats dépassent de ${m.heures} h ce que ces ventes permettent. N'ajoute pas d'extra ; c'est une bonne semaine pour des congés demandés.`,
+    extras: () => `Les ventes prévues permettent jusqu'à ${m.heures} h de plus que tes contrats.`,
+  }[m.type]())).slice(0, 4);
+  return `<div class="note note-copilote"><strong>◎ Copilote</strong>${T.length ? `<ul>${T.map(t => `<li>${t}</li>`).join('')}</ul>` : ' Ce planning colle bien aux ventes prévues.'}<span class="small">Un conseil, tu décides. Les règles de repos et de durée restent vérifiées en bas de page.</span></div>`;
+}
+
 function absencesDu(empId, day) {
   return S.absences.filter(a => a.employee_id === empId && day >= a.date_from && day <= a.date_to);
 }
 
-function grille(emps, jours, analyse, auj) {
+function grille(emps, jours, analyse, auj, conseil = null) {
   let h = '<thead><tr><th class="emp">Équipe</th>';
   jours.forEach((d, i) => { const f = S.feriesChomes?.[d]; h += `<th class="${d === auj ? 'today' : ''} ${f ? 'ferie' : ''}">${JOURS_COURTS[i]}<br>${fmtDay(d)}${f ? `<br><span class="ferie-tag">🎉 ${esc(f)} · fermé</span>` : ''}</th>`; });
   h += '<th>Total</th></tr></thead>' + lignesInfos(jours, auj) + '<tbody>';
@@ -286,6 +334,7 @@ function grille(emps, jours, analyse, auj) {
   const coutSem = emps.reduce((t, e) => t + (tauxHoraire(e) ? coutEmployeur(brutSemaine(e, analyse[e.id].total), S.reglages.taux_charges) : 0), 0);
   const manquants = emps.filter(e => e.active && !tauxHoraire(e)).length;
   h += `<td><strong>${fmtH(totalSem)}</strong>${coutSem ? `<div class="cout" title="Coût employeur estimé de la semaine">≈ ${euros(coutSem)}</div>` : ''}${S.admin && manquants ? `<div class="muted small">${manquants} salaire(s) non renseigné(s)</div>` : ''}</td></tr>`;
+  if (conseil) h += ligneCopilote(conseil);
   if (S.admin && coutSem) {
     const pm = pointMort(emps, jours, analyse);
     const r = S.reglages;

@@ -41,6 +41,10 @@ select pg_temp.verifier((pg_temp.jour(j - 3)->>'v')::numeric = 100, 'Ventes : si
 select pg_temp.verifier(not (pg_temp.jour(j) ? 'v'), 'Ventes : rien d''inventé pour un jour non saisi') from auj;
 select pg_temp.verifier((copilote_donnees(j - 1, j - 1)#>>'{achats,0,total}')::numeric = 70, 'Factures : total du mois, ligne illisible ignorée') from auj;
 
+reset role;
+insert into brigade_docs select 'adadadad-0000-0000-0000-000000000001', 'data/users/adadadad-0000-0000-0000-000000000001/inventaire/ventesProd', 'p' || k, jsonb_build_object('d', date_trunc('week', j)::date - 7 + k, 'items', '[{"p":"Cookie","c":"Desserts","q":4,"ht":12},{"p":"","q":3},{"p":"Tarte","q":"x"}]'::jsonb) from auj, generate_series(0, 2) k;
+set role authenticated;
+select pg_temp.verifier((select count(*) = 2 and max(x->>'q') filter (where x->>'p' = 'Cookie') = '12' from jsonb_array_elements(copilote_produits(j - 30, j)) x), 'Produits : quantités additionnées par semaine, lignes abîmées ignorées') from auj;
 -- Météo
 insert into copilote_reglages (loyer, ouverts) values (1750, '{t,t,t,t,t,t,t}');
 select copilote_meteo_activer(true);
@@ -66,6 +70,7 @@ select pg_temp.verifier((select erreur = 'réponse illisible' and expire_le > no
 set role authenticated;
 select set_config('test.uid', 'adadadad-0000-0000-0000-0000000000a1', false);
 select pg_temp.refuse('select copilote_donnees(current_date, current_date)', 'Responsable : Copilote refusé (réservé au gérant et aux administrateurs)');
+select pg_temp.refuse('select copilote_produits(current_date, current_date)', 'Responsable : ventes par produit refusées');
 select pg_temp.refuse('select copilote_meteo_activer(true)', 'Responsable : ne peut pas activer la météo');
 select pg_temp.verifier((select count(*) from copilote_ventes) + (select count(*) from copilote_reglages) = 0, 'Responsable : aucun accès direct');
 select set_config('test.uid', 'abababab-0000-0000-0000-000000000002', false);
