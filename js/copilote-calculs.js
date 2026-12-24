@@ -114,6 +114,9 @@ export function finDeMois(P, jours, mois) {
 }
 
 // Année précédente : pour chaque jour vendu, le même jour de semaine 364 jours avant
+// Assez de jours pour comparer deux années : au moins 28 jours vendus qui ont leur équivalent 52 semaines plus tôt
+export const JOURS_POUR_COMPARER = 28;
+export function joursComparables(jours) { const v = new Map(jours.map(x => [x.j, x.v])); return jours.filter(x => x.v > 0 && v.get(plus(x.j, -364)) > 0).length; }
 export function comparer(jours, debut, fin) {
   const J = new Map(jours.map(x => [x.j, x])); let a = 0, b = 0, n = 0, sans = 0;
   for (const x of jours) {

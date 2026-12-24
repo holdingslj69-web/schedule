@@ -39,14 +39,14 @@
 
 #menu-applis .ma-plus > i { background: var(--b-papier); color: var(--b-encre); border: 1.5px dashed var(--b-ligne); }
 .voir-masquees { display: block; margin: 1.4rem auto 0; background: none; border: 1.5px dashed var(--b-ligne, #e2d8c6); border-radius: 12px; padding: .7rem 1.2rem; font: inherit; color: var(--b-doux, #6b6b6b); cursor: pointer; }
-a.appli[hidden], .grille[hidden], main > h2[hidden] { display: none !important; }
+.appli[hidden], .grille[hidden], main > h2[hidden] { display: none !important; }
 
 /* Pastilles rouges (choses à faire) et cartes sans accès — accueil et menu du logo (badges_v1.sql) */
-a.appli { position: relative; }
+.appli { position: relative; }
 .pastille { position: absolute; top: -7px; right: -7px; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: #b3261e; color: #fff;
   font: 700 13px/24px system-ui, sans-serif; font-style: normal; text-align: center; box-shadow: 0 0 0 2px #fffdf8; }
 #menu-applis .ma-ligne { position: relative; }
 #menu-applis .pastille { position: static; margin-left: auto; align-self: center; flex: none; }
 a.appli.sans-acces { opacity: .55; padding-bottom: 22px; }
 a.appli.sans-acces::after { content: 'accès à demander'; position: absolute; right: 12px; bottom: 6px; font-size: 11px; color: #5a6660; }
-.grille.pour-toi a.appli { border-color: #c8a45c; box-shadow: 0 2px 10px rgba(31,42,36,.08); }
+#menu-applis .ma-sous { min-height: 44px; padding-left: 1.2rem; } #menu-applis .ma-sous > i { width: 28px; height: 28px; font-size: 1rem; } #menu-applis .ma-titre:not(:first-child) { margin-top: .5rem; }

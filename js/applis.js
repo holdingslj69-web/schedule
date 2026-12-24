@@ -41,9 +41,9 @@ if (typeof window !== 'undefined' && !CONFIG?.commercial && estKiosque()) {
 
 export const APPLIS = [
   { id: 'schedule', lettre: 'S', nom: 'Schedule', sous: 'Planning, pointeuse, équipe', href: '/schedule/' },
-  { id: 'copilote', lettre: '◎', nom: 'Copilote', sous: 'Résultat du jour, prévisions, météo', href: '/schedule/copilote.html' },
+  { id: 'copilote', lettre: '◎', nom: 'Chiffres · Copilote', sous: 'Résultat du jour, prévisions, météo', href: '/schedule/copilote.html' },
   { id: 'primes', lettre: '€', nom: 'Primes', sous: 'Cagnotte, objectifs de l\'équipe', href: '/schedule/primes.html' },
-  { id: 'gestion', lettre: 'C', nom: 'Caisse · Gestion', sous: 'Carte, plan de salle, ventes, réglages', href: CAISSE },
+  { id: 'gestion', lettre: 'C', nom: 'Espace gérant', sous: 'Carte, plan de salle, ventes, réglages', href: CAISSE },
   { id: 'caisse', lettre: 'C', nom: 'Caisse', sous: 'Prise de commande et encaissement', href: CAISSE + 'caisse.html' },
   { id: 'cuisine', lettre: 'K', nom: 'Écran cuisine', sous: 'Bons à préparer en cuisine et au bar', href: CAISSE + 'cuisine.html' },
   { id: 'brigade', lettre: 'B', nom: 'Brigade', sous: 'Factures, prix, inventaire, food cost', href: CAISSE + 'brigade/' },
@@ -76,7 +76,34 @@ if (typeof window !== 'undefined' && !window.__bistrotErreurs) {
 // Sur le site Cloudflare, la page d'accueil réunit toutes les applis
 if (typeof location !== 'undefined' && !location.hostname.endsWith('github.io') && !CONFIG?.commercial) {
   APPLIS.unshift({ id: 'accueil', lettre: '⌂', nom: 'Toutes les applis', sous: 'Page d\'accueil du Bistrot', href: '/' },
-    { id: 'tableau', lettre: 'T', nom: 'Tableau de bord', sous: 'Mes chiffres du jour, en un coup d\'œil', href: CAISSE + 'tableau/' });
+    { id: 'tableau', lettre: '◎', nom: 'Chiffres', sous: 'Où j\'en suis aujourd\'hui', href: CAISSE + 'tableau/' });
+}
+// ------------------------------------------------------------------ Les portes (24/12/2026) : le service, puis cinq portes au lieu d'une liste de 17 applis
+// Une porte s'ouvre si l'on a accès à au moins une de ses applis (et si elle n'est pas masquée) ; elle mène à la première.
+const SERVICE = ['caisse', 'cuisine', 'hygiene'];
+export const PORTES = [
+  { id: 'chiffres', lettre: '◎', nom: 'Chiffres', sous: 'Où j\'en suis, prévisions', ids: ['tableau', 'copilote'] },
+  { id: 'achats', lettre: 'B', nom: 'Achats', sous: 'Factures, prix, fiches techniques, inventaire', ids: ['brigade', 'documents'] },
+  { id: 'equipe', lettre: 'S', nom: 'Équipe', sous: 'Planning, heures, primes', ids: ['schedule', 'primes'] },
+  { id: 'clients', lettre: 'L', nom: 'Clients', sous: 'Carte, réseaux, site et boutique, fidélité', ids: ['carte', 'macom', 'site', 'fideles'], groupe: true },
+  { id: 'reglages', lettre: '⚙︎', nom: 'Réglages', sous: 'Espace gérant : carte de la caisse, ventes, accès', ids: ['gestion'] },
+];
+// Ce que la personne voit : null tant qu'on ne la connaît pas (tout est montré, chaque appli contrôle son accès)
+const estResponsable = x => !x || ['proprietaire', 'admin', 'manager'].includes(x.niveau);
+function appliOuverte(id, x) {
+  if (!x) return true;
+  if (id === 'schedule') return true;
+  if (['copilote', 'primes'].includes(id)) return ['proprietaire', 'admin'].includes(x.niveau);
+  if (id === 'fideles') return estResponsable(x);
+  return x.acces?.[id] !== undefined ? x.acces[id] !== false : estResponsable(x);
+}
+function portesVisibles(masquees = new Set()) {
+  const x = infosAccueil();
+  return PORTES.map(p => {
+    const ids = p.ids.filter(id => !masquees.has(id) && appliOuverte(id, x)); if (!ids.length) return null;
+    const admin = ['proprietaire', 'admin'].includes(x?.niveau), but = p.id === 'chiffres' && admin && ids.includes('copilote') ? 'copilote' : ids[0];
+    return { ...p, ids, href: APPLIS.find(a => a.id === but)?.href || APPLIS.find(a => a.id === ids[0])?.href, n: ids.reduce((s, id) => s + pastille(id), 0), ...(p.id === 'equipe' && !estResponsable(x) ? { nom: 'Mon planning', sous: 'Horaires, demandes, heures' } : {}) };
+  }).filter(p => p?.href);
 }
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -112,59 +139,35 @@ export function infosAccueil() {
   try { const x = JSON.parse(localStorage.getItem(CLE_ACCUEIL) || 'null'); return x && Date.now() - (x.le || 0) < 12 * 3600e3 ? x : null; } catch { return null; }
 }
 export const pastille = id => Number(infosAccueil()?.badges?.[id]) || 0;
-// Applis mises en avant selon le poste et le niveau (les autres restent en dessous)
-const ORDRE_ROLE = {
-  cuisine: ['hygiene', 'cuisine', 'schedule', 'brigade', 'carte'],
-  salle: ['caisse', 'schedule', 'hygiene', 'fideles'],
-  manager: ['caisse', 'gestion', 'schedule', 'hygiene', 'brigade'],
-  admin: ['gestion', 'caisse', 'brigade', 'schedule', 'site', 'documents'],
-};
-function ordreDuRole(x) {
-  if (!x) return null;
-  const cle = ['proprietaire', 'admin'].includes(x.niveau) ? 'admin' : x.niveau === 'manager' ? 'manager' : x.poste === 'cuisine' ? 'cuisine' : 'salle';
-  return ORDRE_ROLE[cle].filter(id => x.acces?.[id] !== false).slice(0, 4);
-}
-// Page d'accueil : chaque carte porte data-appli ; les cartes masquées disparaissent, un lien permet de tout revoir
+// Page d'accueil (scripts/accueil/index.html) : #service (cartes data-appli) puis #portes, dessinées ici selon l'accès de chacun
 let toutAfficher = false;
+const badge = n => (n ? `<em class="pastille" title="${n} chose${n > 1 ? 's' : ''} à faire">${n > 99 ? '99+' : n}</em>` : '');
 function appliquerAccueil() {
   if (typeof document === 'undefined') return;
-  const cartes = [...document.querySelectorAll('a.appli[data-appli]:not([data-copie])')];
-  if (!cartes.length) return;
-  const m = new Set(applisMasquees());
-  const moi = infosAccueil();
-  // « Pour toi » : les applis du poste en premier (copies des cartes), avec les pastilles
-  const ordre = ordreDuRole(moi)?.filter(id => !m.has(id));
-  let zone = document.getElementById('pour-toi');
-  if (ordre?.length) {
-    if (!zone) {
-      const t = document.createElement('h2'); t.id = 'pour-toi-titre';
-      zone = document.createElement('div'); zone.id = 'pour-toi'; zone.className = 'grille pour-toi';
-      const avant = document.querySelector('main h2'); avant?.before(t, zone);
-    }
-    document.getElementById('pour-toi-titre').textContent = moi.prenom ? `Pour toi, ${moi.prenom}` : 'Pour toi';
-    zone.replaceChildren(...ordre.map(id => cartes.find(c => c.dataset.appli === id)).filter(Boolean).map(c => { const k = c.cloneNode(true); k.dataset.copie = '1'; k.hidden = false; return k; }));
-  }
-  const toutes = [...document.querySelectorAll('a.appli[data-appli]')];
-  toutes.forEach(a => {
-    const id = a.dataset.appli, n = moi ? pastille(id) : 0;
-    let p = a.querySelector('.pastille');
-    if (n) { if (!p) { p = document.createElement('em'); p.className = 'pastille'; a.appendChild(p); } p.textContent = n > 99 ? '99+' : n; p.title = `${n} chose${n > 1 ? 's' : ''} à faire`; }
-    else p?.remove();
-    a.classList.toggle('sans-acces', moi?.acces?.[id] === false);
-    if (moi?.acces?.[id] === false) a.title = 'Pas d\'accès : à demander au gérant'; else a.removeAttribute('title');
+  const zone = document.getElementById('portes'); if (!zone) return;
+  const moi = infosAccueil(), masquees = applisMasquees(), m = new Set(toutAfficher ? [] : masquees);
+  const titre = document.getElementById('bonjour'); if (titre && moi?.prenom) titre.textContent = `Bonjour ${moi.prenom}`;
+  document.querySelectorAll('#service a.appli').forEach(a => {
+    const id = a.dataset.appli; a.hidden = m.has(id) || !appliOuverte(id === 'pointeuse' ? 'schedule' : id, moi);
+    a.querySelector('.pastille')?.remove(); a.insertAdjacentHTML('beforeend', badge(pastille(id)));
   });
-  cartes.forEach(a => { a.hidden = !toutAfficher && m.has(a.dataset.appli); });
-  document.querySelectorAll('a.aide[data-appli]').forEach(a => { a.hidden = moi?.acces?.[a.dataset.appli] === false; });
-  document.querySelectorAll('.grille:not(.pour-toi)').forEach(g => { const vide = ![...g.querySelectorAll('a.appli')].some(a => !a.hidden); g.hidden = vide; if (g.previousElementSibling?.tagName === 'H2') g.previousElementSibling.hidden = vide; });
-  const n = cartes.filter(a => m.has(a.dataset.appli)).length;
+  const ouverte = !!zone.querySelector('[aria-expanded="true"]'), carte = a => `<a class="appli petite" data-appli="${a.id}" href="${a.href}"><i>${a.lettre}</i><div><b>${esc(a.nom)}</b><span>${esc(a.sous)}</span></div>${badge(pastille(a.id))}</a>`;
+  const dedans = p => `<i>${p.lettre}</i><div><b>${esc(p.nom)}</b><span>${esc(p.sous)}</span></div>${badge(p.n)}`;
+  zone.innerHTML = portesVisibles(m).map(p => (p.groupe && p.ids.length > 1
+    ? `<button type="button" class="appli porte" aria-expanded="${ouverte}">${dedans(p)}</button><div class="sous-portes"${ouverte ? '' : ' hidden'}>${p.ids.map(id => carte(APPLIS.find(a => a.id === id))).join('')}</div>`
+    : `<a class="appli" data-porte="${p.id}" href="${p.href}">${dedans(p)}</a>`)).join('')
+    + (!m.has('verbatim') && moi && appliOuverte('verbatim', moi) ? carte(APPLIS.find(a => a.id === 'verbatim')) : '');
+  zone.querySelectorAll('button.porte').forEach(b => { b.onclick = () => { const o = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', o); b.nextElementSibling.hidden = !o; }; });
+  document.querySelectorAll('#service, #portes').forEach(g => { const vide = ![...g.children].some(a => !a.hidden); g.hidden = vide; if (g.previousElementSibling?.tagName === 'H2') g.previousElementSibling.hidden = vide; });
+  const noms = masquees.filter(id => APPLIS.some(a => a.id === id) || id === 'pointeuse');
   let lien = document.getElementById('voir-masquees');
-  if (!n) { lien?.remove(); return; }
+  if (!noms.length || !estResponsable(moi)) { lien?.remove(); return; }
   if (!lien) {
     lien = document.createElement('button'); lien.id = 'voir-masquees'; lien.type = 'button'; lien.className = 'voir-masquees';
     lien.onclick = () => { toutAfficher = !toutAfficher; appliquerAccueil(); };
     document.querySelector('main')?.appendChild(lien);
   }
-  lien.textContent = toutAfficher ? 'Masquer à nouveau les applis cachées' : `Afficher les ${n} appli${n > 1 ? 's' : ''} masquée${n > 1 ? 's' : ''}`;
+  lien.textContent = toutAfficher ? 'Masquer à nouveau' : `Afficher ce qui est masqué (${noms.length})`;
 }
 if (typeof window !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', appliquerAccueil); else appliquerAccueil();
@@ -181,13 +184,22 @@ export function ouvrirMenuApplis(actuelle, ancre, extras = []) {
   const r = ancre?.getBoundingClientRect();
   if (r) { m.style.top = Math.round(r.bottom + 8) + 'px'; m.style.left = Math.max(8, Math.round(r.left)) + 'px'; }
   const kiosque = estKiosque();
-  const masquees = new Set(applisMasquees()), cachees = kiosque ? [] : APPLIS.filter(a => masquees.has(a.id) && a.id !== actuelle);
-  const tout = !!ouvrirMenuApplis.tout; ouvrirMenuApplis.tout = false;
-  const visibles = kiosque ? APPLIS_KIOSQUE : tout ? APPLIS : APPLIS.filter(a => !masquees.has(a.id) || a.id === actuelle);
-  m.innerHTML = '<p class="ma-titre">Applis</p>' + visibles.map(a => a.id === actuelle
-    ? `<span class="ma-ligne ici" aria-current="page"><i>${a.lettre}</i><span><b>${esc(a.nom)}</b><small>Tu es ici</small></span></span>`
-    : `<a class="ma-ligne" href="${a.href}"><i>${a.lettre}</i><span><b>${esc(a.nom)}</b><small>${esc(a.sous)}</small></span>${pastille(a.id) ? `<em class="pastille">${pastille(a.id) > 99 ? '99+' : pastille(a.id)}</em>` : ''}</a>`).join('')
-    + (cachees.length && !tout ? `<button class="ma-ligne ma-plus" data-tout><i>＋</i><span><b>Applis masquées (${cachees.length})</b><small>${esc(cachees.map(a => a.nom).join(', '))}</small></span></button>` : '')
+  const m0 = new Set(applisMasquees()), tout = !!ouvrirMenuApplis.tout; ouvrirMenuApplis.tout = false;
+  const masquees = new Set(tout ? [] : [...m0].filter(id => id !== actuelle)), moi = infosAccueil();
+  const cachees = kiosque || !estResponsable(moi) ? [] : APPLIS.filter(a => m0.has(a.id) && a.id !== actuelle);
+  const rouge = n => (n ? `<em class="pastille">${n > 99 ? '99+' : n}</em>` : '');
+  const ligne = (a, { ici = a.id === actuelle, cls = '', n = pastille(a.id) } = {}) => (ici
+    ? `<span class="ma-ligne ici ${cls}" aria-current="page"><i>${a.lettre}</i><span><b>${esc(a.nom)}</b><small>Tu es ici</small></span></span>`
+    : `<a class="ma-ligne ${cls}" href="${a.href}"><i>${a.lettre}</i><span><b>${esc(a.nom)}</b>${cls ? '' : `<small>${esc(a.sous)}</small>`}</span>${rouge(n)}</a>`);
+  const une = id => { const a = APPLIS.find(x => x.id === id); return !a ? '' : id === 'hygiene' ? ligne({ ...a, lettre: '✓', nom: 'À faire', sous: 'Livraison, températures, nettoyage' }) : ligne(a); };
+  const corps = kiosque ? APPLIS_KIOSQUE.map(a => ligne(a)).join('')
+    : une('accueil') + SERVICE.filter(id => !masquees.has(id) && appliOuverte(id, moi)).map(une).join('')
+      + portesVisibles(masquees).map(p => (p.groupe && p.ids.length > 1
+        ? `<p class="ma-titre">${esc(p.nom)}</p>` + p.ids.map(id => ligne(APPLIS.find(a => a.id === id), { cls: 'ma-sous' })).join('') + '<hr>'
+        : ligne(p, { ici: p.ids.includes(actuelle) && p.href === APPLIS.find(a => a.id === actuelle)?.href, n: p.n }))).join('')
+      + (masquees.has('verbatim') || !appliOuverte('verbatim', moi) ? '' : une('verbatim')) + une('aide');
+  m.innerHTML = '<p class="ma-titre">Le Bistrot</p>' + corps
+    + (cachees.length && !tout ? `<button class="ma-ligne ma-plus" data-tout><i>＋</i><span><b>Masqué (${cachees.length})</b><small>${esc(cachees.map(a => a.nom).join(', '))}</small></span></button>` : '')
     + (extras.length ? '<hr>' + extras.map((x, i) => `<button class="ma-ligne ${x.danger ? 'danger' : ''}" data-x="${i}"><i>${x.icone || '•'}</i><span><b>${esc(x.label)}</b></span></button>`).join('') : '');
   document.body.appendChild(m);
   m.querySelector('[data-tout]')?.addEventListener('click', e => { e.stopPropagation(); m.remove(); ouvrirMenuApplis.tout = true; ouvrirMenuApplis(actuelle, ancre, extras); });

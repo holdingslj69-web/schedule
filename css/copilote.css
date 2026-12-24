@@ -11,3 +11,5 @@
 #f-reg .row > label, #f-import .row > label { flex: 1 1 170px; align-content: end; } #f-reg > .btn { display: block; margin-top: .8rem; } #f-import > label { display: block; margin-bottom: .7rem; } #f-import textarea { width: 100%; font: inherit; }
 #co-date { min-width: 0; } .vue-head .pr-choix:has(#co-date) { flex: 0 1 175px; }
 @media (max-width: 480px) { .co-j { grid-template-columns: 5.6rem minmax(0, 1fr) auto; } }
+
+.co-liste { list-style: none; margin: 0; padding: 0; } .co-liste a { display: flex; align-items: center; gap: .3rem; min-height: 44px; color: inherit; }

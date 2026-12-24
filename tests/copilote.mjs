@@ -17,6 +17,10 @@ ok('Année précédente : même jour de semaine × évolution', () => {
   pres(C.prevoir(P, '2028-10-21').v, 1100, 5);
   const c = C.comparer(l, '2028-10-01', '2028-10-15'); pres(c.ecart, .1, .001); assert.equal(c.n, 15);
 });
+ok('Comparer : seulement avec 28 jours qui ont leur équivalent', () => {
+  const l = mk('2027-09-01', auj, d => ({ v: d < '2027-10-01' || d >= '2028-09-10' ? base(d) : undefined }));
+  const n = C.joursComparables(l); assert.ok(n > 10 && n < 28, String(n)); assert.ok(C.joursComparables(mk('2027-01-01', auj, d => ({ v: base(d) }))) > 200); assert.equal(C.joursComparables([]), 0);
+});
 ok('Météo : la pluie baisse la prévision, le beau temps la monte', () => {
   const l = m => mk('2028-08-01', C.plus(auj, 3), d => ({ v: d < auj ? base(d) : undefined, m: d === C.plus(auj, 1) ? m : undefined }));
   const p = m => C.prevoir(C.preparer(l(m), auj), C.plus(auj, 1)).v;
