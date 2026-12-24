@@ -1,5 +1,5 @@
 // Cache de l'interface pour un chargement rapide ; les données passent toujours par le réseau.
-const CACHE = 'schedule-v210';
+const CACHE = 'schedule-v211';
 const FICHIERS = ['./', 'index.html', 'pointeuse.html', 'css/pointeuse.css', 'js/pointeuse.js', 'js/primes.js', 'js/primes-annee.js', 'js/primes-appli.js', 'primes.html', 'copilote.html', 'js/copilote.js', 'js/copilote-calculs.js', 'js/copilote-conseils.js', 'js/copilote-primes.js', 'css/copilote.css', 'css/primes.css', 'css/app.css', 'css/bistrot.css', 'css/applis.css', 'js/applis.js', 'js/app.js', 'js/alertes.js', 'js/gerant.js', 'js/salarie.js', 'js/ui.js', 'js/cout.js', 'js/compteurs.js', 'js/pauses.js', 'js/registre.js', 'js/essai.js', 'js/contrats.js', 'js/dossier.js', 'js/miseEnPage.js', 'js/planningImage.js', 'js/salaire.js', 'js/mutuelle.js', 'js/hcr.js', 'js/coffre.js', 'js/zip.js', 'js/data.js', 'js/dates.js', 'js/rules.js', 'js/config.js', 'legal.html', 'decouvrir.html', 'js/vendor/supabase.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())); });
@@ -27,6 +27,7 @@ self.addEventListener('notificationclick', e => {
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(fenetres => {
     const f = fenetres.find(x => x.url.startsWith(self.registration.scope) && !x.url.includes('pointeuse'));
     if (f) { f.postMessage({ type: 'alerte', vue }); return f.focus(); }
+    if (vue === 'factures') return self.clients.openWindow(new URL('/caisse/documents/?vue=payer', self.registration.scope).href);
     if (vue === 'probleme') return self.clients.openWindow(new URL('/caisse/#problemes', self.registration.scope).href);
     return self.clients.openWindow(new URL(`./?vue=${encodeURIComponent(vue || 'alertes')}`, self.registration.scope).href);
   }));

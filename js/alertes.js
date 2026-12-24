@@ -26,6 +26,9 @@ export const TYPES_ALERTES = [
     { id: 'fin_contrat', icone: '📄', label: 'Fin de CDD, d\'apprentissage ou de stage', aide: '15 jours avant la date de fin prévue au registre.', defaut: true, admin: true },
     { id: 'periode_essai', icone: '🤝', label: 'Fin ou renouvellement de période d\'essai', aide: '1 semaine avant la fin de l\'essai (et plus tôt si le délai pour prévenir le salarié est long) : renouvellement à faire signer ou lettre de fin.', defaut: true, admin: true },
   ] },
+  { groupe: 'Factures', types: [
+    { id: 'facture_payer', icone: '💶', label: 'Facture à payer', aide: 'Quelques jours avant la date limite, le jour même, puis chaque semaine de retard. Délais réglés dans Documents › Fournisseurs.', defaut: true, admin: true },
+  ] },
   { groupe: 'Relevés d\'heures', types: [
     { id: 'releve_conteste', icone: '⚠️', label: 'Relevé d\'heures contesté par un salarié', aide: 'Le salarié n\'est pas d\'accord avec ses heures de la semaine : son explication est dans l\'alerte.', defaut: true },
   ] },
@@ -70,6 +73,7 @@ export function arreterAlertes() {
 // Vue à ouvrir : un onglet de l'espace, sinon la liste des alertes
 export function allerVers(vue) {
   if (vue === 'probleme') { location.href = '/caisse/#problemes'; return; }   // problèmes du mode d'emploi : espace gérant
+  if (vue === 'factures') { location.href = '/caisse/documents/?vue=payer'; return; }
   if (vue === 'releves') {   // mon propre relevé à signer : dans mon espace salarié
     sessionStorage.setItem('schedule-vue-init', 'releves');
     import('./app.js').then(m => m.ouvrirEspace('perso'));
@@ -121,7 +125,7 @@ export async function ouvrirAlertes() {
         const ouvrir = () => {
           const a = liste[Number(li.dataset.i)];
           d.querySelector('button[value=ok]').click();
-          if (['probleme', 'releves'].includes(a.vue)) setTimeout(() => allerVers(a.vue), 50);
+          if (['probleme', 'releves', 'factures'].includes(a.vue)) setTimeout(() => allerVers(a.vue), 50);
           else if (a.vue && $(`#tabs button[data-vue="${a.vue}"]`)) setTimeout(() => A.aller?.(a.vue), 50);
         };
         li.addEventListener('click', ouvrir);
