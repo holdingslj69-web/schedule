@@ -31,6 +31,18 @@ ok('Saison : les derniers jours suivent le rapport des objectifs', () => {
   const l = mk('2028-08-20', C.plus(auj, 3), d => ({ v: d < auj ? 1000 : undefined, o: d < auj ? 1000 : 500 }));
   assert.equal(C.prevoir(C.preparer(l, auj), auj).v, 500);
 });
+ok('Objectif de l\'année : vendu, sinon objectif, jamais la prévision ni l\'ajusté', () => {
+  // les ventes récentes (1 000 €) sont sous l'objectif (1 500 €) ; retard : l'ajusté monte à 3 000 €
+  const l = mk('2028-08-20', C.plus(auj, 13), d => ({ v: d < auj ? 1000 : undefined, o: 1500, cap: d < auj ? 1500 : 3000, ferme: d === C.plus(auj, 2) || undefined })), P = C.preparer(l, auj), s = Array.from({ length: 7 }, (_, i) => C.plus(auj, i - 1));
+  assert.deepEqual(C.attendu(P, s[0]), { v: 1000, source: 'vendu' }); assert.deepEqual(C.attendu(P, s[1]), { v: 1500, source: 'objectif' }); assert.equal(C.attendu(P, s[3]).v, 0);
+  assert.deepEqual(C.ventesPeriode(P, s), { ventes: 8500, vendu: 1000, vise: 7500, manque: 0 });
+  pres(C.repartirObjectif(P, s).reduce((a, b) => a + b, 0), 8500, .01);
+});
+ok('Objectif : la météo déplace les heures, le total de la semaine reste l\'objectif', () => {
+  const l = mk(auj, C.plus(auj, 6), d => ({ o: 1000, m: d === auj ? { t: 14, p: 4 } : { t: 12, p: 0 } })), P = C.preparer(l, auj), r = C.repartirObjectif(P, l.map(x => x.j));
+  pres(r.reduce((a, b) => a + b, 0), 7000, .01); assert.ok(r[0] < r[1] * .9);
+});
+ok('Sans ventes ni objectif un jour ouvert : pas de taux', () => assert.equal(C.ventesPeriode(C.preparer([{ j: auj, o: 900 }], auj), [auj, C.plus(auj, 1)]).ventes, null));
 const R = { loyer: 1750, fonctionnement: 4950, remuneration: 1617, prets: 2158, cout_matiere: 32, frais_carte: 1 };
 ok('Résultat du jour : les lignes font le total', () => {
   const r = C.resultat({}, 1531, 529, R, 28);

@@ -73,15 +73,16 @@ export function toast(msg) {
 }
 
 // Fenêtre modale générique. Renvoie une promesse { action, form } quand on clique sur un bouton.
-export function modal({ titre, sousTitre = '', corps = '', actions = [{ label: 'OK', value: 'ok', cls: 'primary' }], onOpen, large = false }) {
+export function modal({ titre, sousTitre = '', corps = '', actions = [{ label: 'OK', value: 'ok', cls: 'primary' }], onOpen, large = false, haut = false }) {   // haut : boutons en haut, toujours visibles quand on fait défiler
   return new Promise(resolve => {
     const d = document.createElement('dialog');
     if (large) d.classList.add('large');
+    const boutons = `<div class="dlg-actions">${actions.map(a => a.spacer ? '<span class="spacer"></span>' : `<button type="${a.submit === false ? 'button' : 'submit'}" class="btn ${a.cls || ''}" value="${a.value}" ${a.danger ? 'data-danger' : ''}>${esc(a.label)}</button>`).join('')}</div>`;
     d.innerHTML = `<form method="dialog" novalidate>
-      <h3>${esc(titre)}</h3>${sousTitre ? `<p class="muted">${sousTitre}</p>` : ''}
+      ${haut ? `<div class="dlg-haut"><h3>${esc(titre)}</h3>${boutons}</div>` : `<h3>${esc(titre)}</h3>`}${sousTitre ? `<p class="muted">${sousTitre}</p>` : ''}
       <div class="dlg-corps">${corps}</div>
       <p class="erreur" role="alert"></p>
-      <div class="dlg-actions">${actions.map(a => a.spacer ? '<span class="spacer"></span>' : `<button type="${a.submit === false ? 'button' : 'submit'}" class="btn ${a.cls || ''}" value="${a.value}" ${a.danger ? 'data-danger' : ''}>${esc(a.label)}</button>`).join('')}</div>
+      ${haut ? '' : boutons}
     </form>`;
     document.body.appendChild(d);
     const form = $('form', d);

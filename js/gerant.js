@@ -15,7 +15,7 @@ const seuilRetard = () => Number(S.reglages?.seuil_retard) || 15;
 import { pauseAuto, textePauses } from './pauses.js';
 import { vueRegistre, ouvrirFicheAdmin } from './registre.js';
 import { conseillerPlanning } from './copilote-conseils.js';
-import { preparer, prevoir, joursOuverts, temps, TEMPS } from './copilote-calculs.js';
+import { preparer, prevoir, attendu, ventesPeriode, repartirObjectif, joursOuverts, temps, TEMPS } from './copilote-calculs.js';
 import { apercuImpression } from './miseEnPage.js';
 import { imagePlanning } from './planningImage.js';
 import { ouvrirDossier } from './dossier.js';
@@ -243,8 +243,8 @@ function vuePlanning(v) {
 
 // ---------------------------------------------------------------- Conseils du Copilote (gérant et administrateurs)
 // Facultatif : sans le script v27, sans ventes ou sans réponse rapide, le planning s'affiche comme avant.
-async function chargerCopilote() {
-  const fin = toISO(new Date(fromISO(addDays(S.week, 6)).getFullYear(), fromISO(addDays(S.week, 6)).getMonth() + 1, 0));   // mois entier : les charges sont réparties sur ses jours ouverts
+async function chargerCopilote(jusqua = null) {
+  const fin = jusqua || toISO(new Date(fromISO(addDays(S.week, 6)).getFullYear(), fromISO(addDays(S.week, 6)).getMonth() + 1, 0));   // mois entier : les charges sont réparties sur ses jours ouverts
   if (!S.admin || (S.copilote && S.copilote.jusqua >= fin && Date.now() - S.copilote.le < 600000)) return;
   let tard = false;
   const lire = db.copiloteDonnees(addDays(fin, -850), fin).then(d => ({ le: Date.now(), jusqua: fin, regle: d.reglages?.valide === true, jours: d.jours, tva: d.tva, R: { seuil_equipe: 35, heures_min: 16, ...(d.reglages?.valide ? d.reglages : {}) }, P: preparer(d.jours, today()) })).catch(() => null);
@@ -282,7 +282,8 @@ function conseilSemaine(emps, jours) {
     contrats += w * la * Math.max(0, 1 - abs / 5);
     if (tauxHoraire(e)) { cout += coutEmployeur((Number(e.salaire_brut) || 0) * 12 / 52, S.reglages.taux_charges); h += w; }
   }
-  const lignes = jours.map(d => { const p = prevoir(S.copilote.P, d), x = S.copilote.P.J.get(d); return { d, prev: x?.v ?? p.v, reel: x?.v != null, p, m: x?.m, ferme: p.methode === 'ferme' || jourFerme(d), heures: min(d), salle: min(d, eq.filter(e => e.role === 'salle')), cuisine: min(d, eq.filter(e => e.role === 'cuisine')) }; });
+  const vises = repartirObjectif(S.copilote.P, jours);   // total calé sur l'objectif de l'année, répartition selon les habitudes et la météo
+  const lignes = jours.map((d, i) => { const p = prevoir(S.copilote.P, d), x = S.copilote.P.J.get(d); return { d, prev: vises[i], reel: x?.v != null, p, m: x?.m, ferme: p.methode === 'ferme' || jourFerme(d), heures: min(d), salle: min(d, eq.filter(e => e.role === 'salle')), cuisine: min(d, eq.filter(e => e.role === 'cuisine')) }; });
   return conseillerPlanning({ jours: lignes, coutHeure: h ? cout / h : 0, contrats, seuil: Number(S.copilote.R.seuil_equipe), minimum: Number(S.copilote.R.heures_min) });
 }
 // Une ligne de montants : TTC en grand (comme sur la caisse), HT dessous. Les totaux sont la somme des jours affichés.
@@ -292,7 +293,7 @@ function ligneTtcHt(cls, titre, aide, jours, ht, tva, vide) {
   return `<tr class="${cls}"><th class="emp">${titre}<div class="emp-meta">${aide}</div></th>${jours.map((d, i) => `<td>${H[i] == null ? `<span class="muted">${vide(d)}</span>` : cell(T[i], H[i])}</td>`).join('')}<td>${som(H) ? cell(som(T), som(H)) : '—'}</td></tr>`;
 }
 function ligneCopilote(c) {
-  return `<tr class="ligne-copilote"><th class="emp">◎ Heures conseillées<div class="emp-meta">selon les ventes prévues, hors direction</div></th>${c.jours.map(j => {
+  return `<tr class="ligne-copilote"><th class="emp">◎ Heures conseillées<div class="emp-meta">selon les ventes ci-dessus, hors direction</div></th>${c.jours.map(j => {
     if (j.ferme) return `<td><span class="muted">fermé</span>${j.heures ? '<div class="cp-plus">équipe prévue</div>' : ''}</td>`;
     if (j.conseil == null) return '<td><span class="muted">—</span></td>';
     return `<td><strong>${j.conseil} h</strong>${!j.heures ? '' : j.ecart ? `<div class="${j.ecart > 0 ? 'cp-plus' : 'cp-moins'}">${j.ecart > 0 ? `${j.ecart} h en trop` : `${-j.ecart} h en moins`}</div>` : '<div class="cp-ok">✓ bien</div>'}</td>`;
@@ -317,9 +318,9 @@ function noteCopilote(c) {
     manque: () => `${j(m.d).replace(/^./, x => x.toUpperCase())} : personne en ${m.poste}.`,
     trop: () => `Environ ${m.heures} h de trop sur la semaine : réduis d'abord les extras.`,
     contrats: () => `Tes contrats dépassent de ${m.heures} h ce que ces ventes permettent. N'ajoute pas d'extra ; c'est une bonne semaine pour des congés demandés.`,
-    extras: () => `Les ventes prévues permettent jusqu'à ${m.heures} h de plus que tes contrats.`,
+    extras: () => `Ces ventes permettent jusqu'à ${m.heures} h de plus que tes contrats.`,
   }[m.type]())).slice(0, 4);
-  return `<div class="note note-copilote"><strong>◎ Copilote</strong>${T.length ? `<ul>${T.map(t => `<li>${t}</li>`).join('')}</ul>` : ' Ce planning colle bien aux ventes prévues.'}<span class="small">Un conseil, tu décides. Les règles de repos et de durée restent vérifiées en bas de page.</span></div>`;
+  return `<div class="note note-copilote"><strong>◎ Copilote</strong>${T.length ? `<ul>${T.map(t => `<li>${t}</li>`).join('')}</ul>` : ' Ce planning colle bien aux ventes attendues.'}<span class="small">Un conseil, tu décides. Les règles de repos et de durée restent vérifiées en bas de page.</span></div>`;
 }
 
 function absencesDu(empId, day) {
@@ -389,20 +390,28 @@ function trierParGroupe(liste) {
 // Bas du planning (gérant et administrateurs) : ventes prévues, coût de l'équipe, point mort
 function lignesArgent(emps, jours, couts, conseil, manquants) {
   const ch = charges(), P = S.copilote?.P, ferme = d => (jourFerme(d) ? 'fermé' : '—');
-  const ventes = Object.fromEntries(jours.map(d => { const x = P?.J.get(d); return [d, P ? x?.v ?? prevoir(P, d).v : null]; })), taux = Number(ch.tva).toLocaleString('fr-FR');
+  const ventes = Object.fromEntries(jours.map(d => { return [d, P ? attendu(P, d).v : null]; })), taux = Number(ch.tva).toLocaleString('fr-FR');
   let h = '';
   if (jours.some(d => ventes[d] > 0)) {
-    const sources = new Set(jours.filter(d => ventes[d] > 0).map(d => (P.J.get(d)?.v != null ? 'déjà vendu' : ['deux', 'annee', 'recent'].includes(prevoir(P, d).methode) ? 'prévision' : 'ton objectif')));
-    h += ligneTtcHt('ligne-ventes', 'Ventes prévues', `d'après : ${[...sources].join(', ')}`, jours, ventes, ch.tva, ferme);
+    const noms = { vendu: 'déjà vendu', objectif: 'objectif de l\'année', prevision: 'prévision' }, sources = new Set(jours.filter(d => ventes[d] > 0).map(d => noms[attendu(P, d).source]));
+    h += ligneTtcHt('ligne-ventes', sources.has(noms.objectif) ? 'Objectif de ventes' : sources.has(noms.prevision) ? 'Ventes prévues' : 'Ventes', `d'après : ${[...sources].join(', ')}`, jours, ventes, ch.tva, ferme);
   }
   if (conseil) h += ligneCopilote(conseil);
   const E = jours.map(d => Math.round(couts.jours[d])), tot = E.reduce((a, x) => a + x, 0);
-  const part = (c, v) => (v > 0 && c > 0 ? `<div class="ht">${Math.round(c / v * 100)} % des ventes HT</div>` : '');
+  const seuil = Number(S.copilote?.R.seuil_equipe) || 35;
+  const part = (c, v) => (v > 0 && c > 0 ? `<div class="taux ${etatTaux(c / v * 100, seuil)}">${pourcent(c / v * 100)}</div>` : '');
   // Le pourcentage de la semaine n'a de sens que si chaque jour où l'équipe travaille a des ventes prévues
   const complet = jours.every((d, i) => !E[i] || ventes[d] > 0);
-  if (tot) h += `<tr class="ligne-cout"><th class="emp">Coût de l'équipe<div class="emp-meta">salaires et charges, sans TVA</div></th>${jours.map((d, i) => `<td>${E[i] ? `<strong>${euros(E[i])}</strong>${part(couts.jours[d], ventes[d])}` : '—'}</td>`).join('')}<td><strong>${euros(tot)}</strong>${complet ? part(couts.total, jours.reduce((a, d) => a + (ventes[d] || 0), 0)) : ''}</td></tr>`;
+  if (tot) h += `<tr class="ligne-cout"><th class="emp">Masse salariale<div class="emp-meta">salaires et charges, en % des ventes HT, repère ${seuil} %</div></th>${jours.map((d, i) => `<td>${E[i] ? `<strong>${euros(E[i])}</strong>${part(couts.jours[d], ventes[d])}` : '—'}</td>`).join('')}<td><strong>${euros(tot)}</strong>${complet ? part(couts.total, jours.reduce((a, d) => a + (ventes[d] || 0), 0)) : ''}</td></tr>`;
   const notes = [];
   if (manquants) notes.push(`⚠️ ${manquants} salaire${manquants > 1 ? 's' : ''} non renseigné${manquants > 1 ? 's' : ''} : le coût de l'équipe et le point mort sont trop bas.`);
+  if (P) {
+    const reste = jours.filter(d => attendu(P, d).source === 'objectif'), som = f => reste.reduce((t, d) => t + (f(d) || 0), 0), o = som(d => P.J.get(d).o), cap = som(d => P.J.get(d).cap ?? P.J.get(d).o);
+    if (!reste.length && jours.some(d => attendu(P, d).source !== 'vendu' && !jourFerme(d))) notes.push('⚠️ Pas d\'objectif pour cette semaine : fixe-le dans <a href="primes.html">Primes › Année</a>. Les ventes et la masse salariale le suivront.');
+    if (cap > o * 1.02) notes.push(`Pour rattraper le retard du trimestre, il faudrait ${euros(cap)} HT sur ces jours au lieu de ${euros(o)}.`);
+    const sur = reste.filter(d => ['deux', 'annee', 'recent'].includes(prevoir(P, d).methode)), pv = sur.reduce((t, d) => t + prevoir(P, d).v, 0), ov = sur.reduce((t, d) => t + P.J.get(d).o, 0), cv = sur.reduce((t, d) => t + couts.jours[d], 0);
+    if (sur.length && pv > 0 && cv > 0 && pv < ov * .95) notes.push(`⚠️ À ton rythme actuel, ces jours feraient plutôt ${euros(pv)} HT au lieu de ${euros(ov)} : la masse salariale serait de ${pourcent(cv / pv * 100)}.`);
+  }
   if (!ch.fixes) notes.push('⚠️ Point mort non affiché : renseigne d\'abord ton loyer et tes autres charges dans Copilote › Réglages.');
   else if (tot) {
     h += ligneTtcHt('point-mort', 'Point mort', 'ventes à faire pour ne rien perdre', jours, pointMort(jours, couts, ch), ch.tva, ferme);
@@ -411,6 +420,9 @@ function lignesArgent(emps, jours, couts, conseil, manquants) {
   if (h) h += `<tr class="ligne-notes"><td colspan="${jours.length + 2}">${notes.map(n => `<div class="alerte-txt">${n}</div>`).join('')}TVA moyenne : ${taux} % (${esc(ch.tvaSource)}). Charges : ${ch.source}. Les salaires n'ont pas de TVA. Estimations, à faire valider par ton comptable.${S.meteo?.active ? ' Météo : <a href="https://api.met.no/" target="_blank" rel="noopener">MET Norway</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank" rel="noopener">CC BY 4.0</a>, résumée par jour.' : ''}</td></tr>`;
   return h;
 }
+// Même repère et mêmes couleurs que le Copilote
+const etatTaux = (p, seuil) => (p <= seuil ? 'ok' : p <= seuil + 5 ? 'att' : 'ko');
+const pourcent = p => `${(Math.round(p * 10) / 10).toLocaleString('fr-FR')} %`;
 // Point mort HT d'un jour = (coût de l'équipe + charges fixes du jour) ÷ (1 − coût des produits − frais variables).
 // Même calcul que le Copilote : les charges du mois sont réparties sur les jours ouverts du mois.
 function pointMort(jours, couts, ch) {
@@ -1330,9 +1342,12 @@ async function recapMois() {
         brut: renseigne ? brut - retenue : 0, cout: renseigne ? coutEmployeur(brut - retenue, S.reglages.taux_charges) + mut.employeur + mut.versement : 0, renseigne };
     });
     S.recap = { lignes, mois: S.moisHeures };
+    const moisDemande = S.moisHeures;
+    if (S.admin) { await chargerCopilote(finMois); if (S.moisHeures !== moisDemande) return; }
     zone.innerHTML = `<div class="grid-wrap"><table class="grid recap"><thead><tr><th class="emp">Salarié</th><th>Prévu</th><th>Réel pointé</th><th title="Heures sup en plus de celles du contrat">HS 10 %</th><th>HS 20 %</th><th>HS 50 %</th><th>H. compl.</th><th>CP (j)</th><th>Maladie / AT (j)</th><th>Sans solde (j)</th><th>Injustifiées (j)</th><th>Autres abs. (j)</th><th>Retards</th><th>Repas</th><th>Relevés signés</th>${S.admin ? '<th>Brut estimé</th><th>Mutuelle (salarié)</th><th>Net estimé</th><th>Coût employeur</th><th>Paie</th>' : ''}</tr></thead><tbody>
       ${lignes.map((l, i) => `<tr><th class="emp">${esc(l.e.first_name)} ${esc(l.e.last_name || '')}</th><td>${fmtH(l.prevu)}</td><td>${l.reel ? fmtH(l.reel) : '—'}</td><td>${l.h10 ? fmtH(l.h10) : '—'}</td><td>${l.h20 ? fmtH(l.h20) : '—'}</td><td>${l.h50 ? fmtH(l.h50) : '—'}</td><td>${l.compl ? fmtH(l.compl) : '—'}</td><td>${l.cp || '—'}</td><td>${l.maladie || '—'}</td><td>${l.sansSolde || '—'}</td><td>${l.injust ? `<span class="alerte-txt">${l.injust}</span>` : '—'}</td><td>${l.autres || '—'}</td><td>${l.repas.nbRetards ? `<span class="alerte-txt">${l.repas.nbRetards}</span><div class="muted small">${fmtH(l.repas.minutesRetard)}</div>` : '—'}</td><td>${l.repas.repas ? `${l.repas.repas}<div class="muted small">${euros(l.repas.valeurRepas)}</div>` : '—'}</td><td>${l.releves.total ? `<span class="${l.releves.conteste ? 'alerte-txt' : l.releves.signes < l.releves.total ? 'muted' : ''}">${l.releves.signes}/${l.releves.total}${l.releves.conteste ? ' ⚠️' : l.releves.signes === l.releves.total ? ' ✓' : ''}</span>` : '—'}</td>${S.admin ? `<td>${l.renseigne ? `${euros(l.paie.brut)}${l.retenue ? `<div class="muted small">absences −${euros(l.retenue)}</div>` : ''}` : '<span class="muted">salaire ?</span>'}</td><td>${l.mut.salarie ? euros(l.mut.salarie) : l.mut.versement ? `+${euros(l.mut.versement)}` : l.mut.renseignee ? '—' : '<span class="muted">?</span>'}</td><td>${l.renseigne ? `≈ ${euros(l.paie.net)}${l.maladie ? '<div class="muted small">hors maladie</div>' : ''}` : '—'}</td><td>${l.renseigne ? `<strong>${euros(l.cout)}</strong>` : '—'}</td><td class="paie-actions"><button class="btn petit" data-tese="${i}">TESE</button><button class="btn petit" data-depot="${l.e.id}" title="Déposer la fiche de paie">🔒</button></td>` : ''}</tr>`).join('')}
       </tbody>${S.admin ? `<tfoot><tr><th class="emp">Masse salariale</th><td colspan="14"></td><td><strong>${euros(lignes.reduce((t, l) => t + (l.paie?.brut || 0), 0))}</strong></td><td></td><td></td><td><strong>${euros(lignes.reduce((t, l) => t + l.cout, 0))}</strong></td><td></td></tr></tfoot>` : ''}</table></div>
+      ${S.admin ? tauxMois(lignes, joursMois) : ''}
       ${S.admin ? `<p class="muted small">Masse salariale estimée : salaire brut mensuel + heures sup ou complémentaires majorées (+ heures des extras avec 10 % d'indemnité de congés payés), charges patronales estimées à ${Number(S.reglages.taux_charges)} % (modifiable dans Réglages). Hors primes, avantages en nature repas et aides : à faire valider par ton cabinet de paie.</p>` : ''}
       ${S.admin ? `<p class="muted small"><strong>Préparation de la paie</strong>, calculée automatiquement : les <strong>repas</strong> sont comptés jour par jour d'après les heures pointées (et signées dans les relevés) quand le salarié est présent pendant le repas du personnel, valorisés à ${vRepas.toFixed(2).replace('.', ',')} € (avantage en nature HCR, ajouté au brut puis retiré du net) ; les <strong>absences</strong> sans solde ou injustifiées retirent chacune 1/5 du salaire de la semaine, 5 jours par semaine au plus ; une entrée ou une sortie en cours de mois réduit le salaire au prorata des jours ; la <strong>mutuelle</strong> suit Réglages › Mutuelle ; le <strong>net</strong> est une estimation (cotisations salariales d'environ 21,5 %, réduites sur les heures sup). Arrêt maladie, primes et congés : le cabinet de paie ou le TESE les calcule. Relevés signés : semaines du mois signées par le salarié.</p>` : ''}
       <p class="muted small">Retards : arrivées pointées plus de ${seuilRetard()} min après le début prévu du créneau (seuil réglable dans Réglages › Alertes), avec le total des minutes. Les heures réellement travaillées sont déjà comptées dans le réel pointé : un retard ne justifie pas à lui seul une retenue supplémentaire sur salaire (sanction pécuniaire interdite).</p>
@@ -1345,6 +1360,16 @@ async function recapMois() {
     $$('[data-tese]', zone).forEach(b => b.addEventListener('click', () => assistantTese(lignes[Number(b.dataset.tese)], S.moisHeures, vRepas)));
     $$('[data-depot]', zone).forEach(b => b.addEventListener('click', () => coffreEmploye(empById(b.dataset.depot), { periode: S.moisHeures })));
   } catch (err) { zone.textContent = err.message; }
+}
+
+// Masse salariale du mois ÷ ventes hors taxes du mois (vendu, puis objectif de l'année pour les jours restants)
+function tauxMois(lignes, joursMois) {
+  const cout = lignes.reduce((t, l) => t + l.cout, 0), P = S.copilote?.P;
+  if (!P || !cout) return '';
+  const v = ventesPeriode(P, joursMois, d => !jourFerme(d)), seuil = Number(S.copilote.R.seuil_equipe) || 35;
+  if (!(v.ventes > 0)) return '<p class="note">Taux de masse salariale non affiché : il manque des ventes ce mois-ci. Fixe ton objectif dans <a href="primes.html">Primes › Année</a> ou saisis les ventes.</p>';
+  const p = cout / v.ventes * 100, oublis = joursMois.filter(d => d < today() && !['vendu', 'ferme'].includes(attendu(P, d).source) && !jourFerme(d)).length, sans = lignes.filter(l => !l.renseigne).length;
+  return `<div class="note taux-mois"><strong>Masse salariale : <span class="taux ${etatTaux(p, seuil)}">${pourcent(p)}</span> des ventes HT</strong><span class="small">${euros(cout)} pour ${euros(v.ventes)} de ventes : ${euros(v.vendu)} déjà vendus${v.vise ? ` et ${euros(v.vise)} ${joursMois.some(d => attendu(P, d).source === 'objectif') ? 'd\'objectif' : 'prévus'}` : ''}. Repère : ${seuil} %.</span>${oublis ? `<span class="small">⚠️ ${oublis} jour${oublis > 1 ? 's' : ''} passé${oublis > 1 ? 's' : ''} sans ventes saisies, compté${oublis > 1 ? 's' : ''} à l'objectif ou à la prévision.</span>` : ''}${sans ? `<span class="small">⚠️ ${sans} salaire${sans > 1 ? 's' : ''} non renseigné${sans > 1 ? 's' : ''} : le taux est trop bas.</span>` : ''}</div>`;
 }
 
 function exporterCSV() {

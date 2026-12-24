@@ -63,6 +63,33 @@ export function prevoir(P, d) {
   return { v: Math.round(base * (1 + effet)), base: Math.round(base), temps: t, effet, methode: an != null && rec != null ? 'deux' : an != null ? 'annee' : rec != null ? 'recent' : 'objectif', nb: r.length };
 }
 
+// Ventes de référence d'un jour, pour le poids de l'équipe : vendu, sinon l'objectif de l'année réparti par jour, sinon la prévision.
+// L'objectif de départ, pas l'ajusté : un retard à rattraper ferait croire que l'équipe pèse moins lourd.
+export function attendu(P, d) {
+  const x = P.J.get(d);
+  if (x?.v != null) return { v: x.v, source: 'vendu' };
+  if (x?.ferme) return { v: 0, source: 'ferme' };
+  if (x?.o > 0) return { v: x.o, source: 'objectif' };
+  const p = prevoir(P, d);
+  return { v: p.v, source: p.v == null ? 'rien' : 'prevision' };
+}
+// Poids de l'équipe sur une période. ventes = null s'il manque des ventes un jour ouvert : pas de taux faux.
+export function ventesPeriode(P, jours, compte = () => true) {
+  let ventes = 0, vendu = 0, vise = 0, manque = 0;
+  for (const d of jours) {
+    const r = attendu(P, d);
+    if (r.source === 'rien') { if (compte(d)) manque++; continue; }
+    ventes += r.v; if (r.source === 'vendu') vendu += r.v; else vise += r.v;
+  }
+  return { ventes: manque ? null : ventes, vendu, vise, manque };
+}
+// Ventes par jour pour répartir les heures : le total suit l'objectif, la répartition suit la prévision (habitudes, météo)
+export function repartirObjectif(P, jours) {
+  const L = jours.map(d => ({ d, r: attendu(P, d), p: prevoir(P, d) })), O = L.filter(x => x.r.source === 'objectif' && x.p.v > 0);
+  const k = O.length ? somme(O.map(x => x.r.v)) / somme(O.map(x => x.p.v)) : 1;
+  return L.map(x => (O.includes(x) ? x.p.v * k : x.r.v));
+}
+
 // ---------------------------------------------------------------- Résultat d'un jour
 export function resultat(x, ventes, equipe, R, joursOuverts) {
   const n = Math.max(1, joursOuverts), taux = R.cout_matiere / 100, cb = R.frais_carte / 100;

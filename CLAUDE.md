@@ -60,3 +60,8 @@ Toujours **répondre en français**, simplement. Yannis n'est pas développeur :
 - Météo dans la grille : `copilote_meteo_jours()` (gérant et responsables).
 - Repas : `valeurRepas()` applique le minimum garanti du mois (tableau à compléter à chaque hausse).
 - Tests à la main : `tests/80_controle_calculs.sql`, `tests/cout.mjs`.
+
+## Objectif de l'année partout, cloche (version 1.61)
+- Décision de Yannis (24/12/2026) : **pas de réglage en plus** ; les chiffres suivent l'objectif de l'année. Poids de l'équipe (planning, Heures du mois, Copilote) = coût ÷ `attendu()` (`js/copilote-calculs.js`) : vendu, sinon objectif du jour **de départ** (l'ajusté est affiché à part : un retard ferait baisser le taux à tort), sinon prévision. Repère = `seuil_equipe` du Copilote. S'il manque des ventes un jour ouvert, aucun taux sur la période.
+- Heures conseillées : total calé sur l'objectif, répartition selon la prévision (`repartirObjectif`).
+- Cloche : nouvelles en haut, anciennes repliées par sujet ; `modal({ haut: true })` met les boutons en haut, toujours visibles.
