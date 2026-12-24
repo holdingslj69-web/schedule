@@ -65,3 +65,6 @@ Toujours **répondre en français**, simplement. Yannis n'est pas développeur :
 - Décision de Yannis (24/12/2026) : **pas de réglage en plus** ; les chiffres suivent l'objectif de l'année. Poids de l'équipe (planning, Heures du mois, Copilote) = coût ÷ `attendu()` (`js/copilote-calculs.js`) : vendu, sinon objectif du jour **de départ** (l'ajusté est affiché à part : un retard ferait baisser le taux à tort), sinon prévision. Repère = `seuil_equipe` du Copilote. S'il manque des ventes un jour ouvert, aucun taux sur la période.
 - Heures conseillées : total calé sur l'objectif, répartition selon la prévision (`repartirObjectif`).
 - Cloche : nouvelles en haut, anciennes repliées par sujet ; `modal({ haut: true })` met les boutons en haut, toujours visibles.
+
+## Autour de toi (version 1.63)
+- `js/evenements.js` (tests `node tests/evenements.mjs`) : vacances (service-public.gouv.fr, connues jusqu'à l'été 2028), fêtes calculées, ponts, grands événements de Lyon écrits à la main (**à relire chaque trimestre**, sources en tête du tableau). Aucun service extérieur appelé. Rien pour la version commerciale hors fêtes et fériés, tant que la ville du client n'est pas connue. Affichage seulement : n'influence pas encore les prévisions du Copilote.
