@@ -16,6 +16,7 @@ import { pauseAuto, textePauses } from './pauses.js';
 import { vueRegistre, ouvrirFicheAdmin } from './registre.js';
 import { conseillerPlanning } from './copilote-conseils.js';
 import { preparer, prevoir, attendu, ventesPeriode, repartirObjectif, joursOuverts, temps, TEMPS } from './copilote-calculs.js';
+import { autour, aVenir, CONNU_JUSQUAU } from './evenements.js';
 import { apercuImpression } from './miseEnPage.js';
 import { imagePlanning } from './planningImage.js';
 import { ouvrirDossier } from './dossier.js';
@@ -139,7 +140,7 @@ function horairesDu(d) {
 const commentaireDu = d => S.joursInfos?.[d]?.commentaire || '';
 
 function lignesInfos(jours, auj) {
-  if (!infosActives()) return ligneMeteo(jours, auj) ? `<tbody class="infos-jours">${ligneMeteo(jours, auj)}</tbody>` : '';
+  if (!infosActives()) return `<tbody class="infos-jours">${lignesAutour(jours)}${ligneMeteo(jours, auj)}</tbody>`;
   const cell = (d, contenu, champ) => `<td class="info-jour info-${champ} ${d === auj ? 'today' : ''}" data-day="${d}">${contenu}</td>`;
   return `<tbody class="infos-jours">
     <tr class="ligne-horaires"><th class="emp"><div class="emp-nom">🕐 Restaurant</div><div class="emp-meta">Horaires d'ouverture</div></th>${jours.map(d => {
@@ -150,7 +151,7 @@ function lignesInfos(jours, auj) {
       const c = commentaireDu(d);
       return cell(d, c ? `<span>${esc(c)}</span>` : '<span class="ajout-info">+</span>', 'commentaire');
     }).join('')}<td></td></tr>
-    ${ligneMeteo(jours, auj)}
+    ${lignesAutour(jours)}${ligneMeteo(jours, auj)}
   </tbody>`;
 }
 
@@ -217,6 +218,7 @@ function vuePlanning(v) {
     ${feriesSansChoix(jours).length ? `<div class="note">🎉 ${feriesSansChoix(jours).map(x => `${esc(x.nom)} (${fmtDayLong(x.d)})`).join(', ')} : les jours fériés chômés de ${[...new Set(feriesSansChoix(jours).map(x => x.d.slice(0, 4)))].join(' et ')} ne sont pas encore choisis, ce jour apparaît donc comme un jour normal. ${S.admin ? '<a href="#" data-act="feries-semaine">Les choisir</a>' : 'Demande à un administrateur de les choisir.'}</div>` : ''}
     ${S.demandesSemaine?.length ? `<div class="note info-note">📨 ${S.demandesSemaine.length} demande(s) en attente sur cette période, <a href="#" data-act="voir-demandes">les traiter</a>.</div>` : ''}
     ${emps.length ? noteCopilote(conseil) : ''}
+    ${prochainsAutour()}
     <div class="grid-wrap"><table class="grid">${emps.length ? grille(emps, jours, analyse, auj, conseil) : '<tbody><tr><td class="vide">Commence par ajouter ton équipe dans l\'onglet <strong>Équipe</strong>.</td></tr></tbody>'}</table></div>
     ${!infosActives() && S.admin ? '<div class="note">🕐 Pour afficher les horaires du restaurant et les infos du jour en haut du planning, exécute une fois <code>supabase/v17.sql</code> dans Supabase › SQL Editor.</div>' : ''}
     <p class="muted small aide">Touche une case pour ajouter un créneau ou une coupure, ou poser une absence. Touche les lignes du haut pour les horaires du restaurant et les infos du jour.</p>
@@ -300,6 +302,25 @@ function ligneCopilote(c) {
   }).join('')}<td><strong>${c.total} h</strong></td></tr>`;
 }
 // Météo du jour, tout en haut du planning
+// Vacances, fêtes et grands événements : les jours qui se suivent avec le même contenu sont réunis
+const LIEU = CONFIG.commercial ? '' : 'lyon';
+function lignesAutour(jours) {
+  const A = jours.map(d => autour(d, LIEU));
+  const ligne = (cls, titre, aide, textes) => {
+    if (!textes.some(Boolean)) return '';
+    let h = '', i = 0;
+    while (i < textes.length) { let n = 1; while (i + n < textes.length && textes[i + n] === textes[i]) n++; h += `<td colspan="${n}">${textes[i] ? `<div class="au-seg">${textes[i]}</div>` : ''}</td>`; i += n; }
+    return `<tr class="ligne-autour ${cls}"><th class="emp"><div class="emp-nom">${titre}</div><div class="emp-meta">${aide}</div></th>${h}<td></td></tr>`;
+  };
+  return ligne('au-vac', '🏖️ Vacances', 'Zone A, et autres zones', A.map(a => [a.vacances ? `<strong>${esc(a.vacances.nom)}</strong>` : '', a.ailleurs.length ? `<small>${a.vacances ? 'aussi ' : ''}zone${a.ailleurs.length > 1 ? 's' : ''} ${a.ailleurs.join(' et ')}</small>` : ''].filter(Boolean).join(' ')))
+    + ligne('au-fete', '🎉 Autour de toi', 'Fêtes et événements', A.map(a => a.jour.map(x => `<span class="au-ev ${x.fort ? 'fort' : ''}" title="${esc([x.lieu, x.note].filter(Boolean).join(' · '))}">${x.icone} ${esc(x.nom)}</span>`).join('')));
+}
+function prochainsAutour() {
+  const L = aVenir(today(), 60, LIEU), j = d => fromISO(d).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  if (!L.length) return '';
+  return `<details class="note au-liste"><summary>📆 Les 2 prochains mois autour de toi <b>${L.length}</b></summary><ul>${L.map(x => `<li><span>${x.debut === x.fin ? j(x.debut) : `${j(x.debut)} au ${j(x.fin)}`}</span><strong>${x.icone} ${esc(x.nom)}</strong>${x.fort ? ' <em>souvent plus de monde</em>' : ''}${x.lieu || x.note ? `<small>${esc([x.lieu, x.note].filter(Boolean).join(' · '))}</small>` : ''}</li>`).join('')}</ul>
+    <p class="small muted">Vacances : calendrier officiel, connu jusqu'à l'été ${CONNU_JUSQUAU.slice(0, 4)}. Événements : agenda de l'office du tourisme et des salles, relevé en décembre 2026 ; vérifie les dates avant d'organiser ton équipe. Pour en ajouter un, touche « Infos du jour ».</p></details>`;
+}
 function ligneMeteo(jours, auj) {
   if (!S.meteo || (!S.meteo.active && !S.admin)) return '';
   const J = S.meteo.jours || {};
