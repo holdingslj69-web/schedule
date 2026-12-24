@@ -347,6 +347,10 @@ export const db = {
   async primesDefiSuppr(id) { check(await sb.from('primes_defis').delete().eq('id', id)); },
   async primesJustifier(pointageId, oui) { check(await (oui ? sb.from('primes_justifies').upsert({ pointage_id: pointageId }) : sb.from('primes_justifies').delete().eq('pointage_id', pointageId))); },
   // Objectif de l'année (v26)
+  async gpsEtat() { return check(await sb.rpc('gps_etat')); },
+  async gpsEssayer(annee, r) { return check(await sb.rpc('gps_essayer', { p_annee: annee, p: r })); },
+  async gpsDecider(annee, r) { return check(await sb.rpc('gps_decider', { p_annee: annee, p: r })); },
+  async gpsAnnuler(id) { return check(await sb.rpc('gps_annuler', { p_id: id })); },
   async primesAnnees() { return check(await sb.from('primes_annees').select('*').order('debut', { ascending: false })); },
   async primesAnnee(id) { return check(await sb.rpc('primes_annee', { p_id: id })); },
   async primesAnneeCreer(r) { return check(await sb.from('primes_annees').insert(r).select().single()); },

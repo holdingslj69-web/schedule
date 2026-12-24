@@ -46,7 +46,7 @@ Toujours **répondre en français**, simplement. Yannis n'est pas développeur :
 
 ## Objectif de l'année (v26, version 1.58)
 - `supabase/v26.sql` : table `primes_annees` (objectif HT, point mort, saison des 12 mois, force des jours ; gérant et administrateurs). `primes_annee_appliquer()` crée et recalcule les trimestres encore libres (ni commencés, ni montrés, ni clôturés) après chaque saisie, jamais sous le point mort. `primes_caps()` = objectif du jour ajusté (repère) ; la cagnotte reste calculée sur l'objectif fixe du trimestre. Tests `tests/60_objectif_annuel.sql`.
-- `js/primes-annee.js` : onglet Année (saisie TTC ou HT, trimestres, mois, semaines, prochains jours). Saisons préremplies tirées du business plan de Yannis (estimations).
+- Écran de saisie : remplacé par le GPS (v29, `js/gps.js`).
 
 ## Copilote (v27, version 1.59)
 - Module `copilote.html` (gérant et administrateurs) : Aujourd'hui (résultat du jour en euros, point mort, alertes, fin de mois), Prévisions (14 jours), Comparer (année précédente, même jour de semaine = 364 jours), Réglages (charges, import CSV).
@@ -71,3 +71,12 @@ Toujours **répondre en français**, simplement. Yannis n'est pas développeur :
 
 ## Un seul endroit pour les chiffres (version 1.64)
 - `copilote.html` s'appelle « Chiffres » (gérant et administrateurs), avec l'essentiel de l'ancien tableau de bord (`tableau_equipe`). L'onglet « Comparer » n'apparaît qu'avec `JOURS_POUR_COMPARER` jours vendus ayant leur équivalent 52 semaines plus tôt. Primes s'ouvre par le menu de Schedule.
+
+## GPS du restaurant (v29, version 1.65)
+- Décision de Yannis (24/12/2026, « B, oui ») : deux chiffres par an (point mort, objectif), couleur 🟢 🟠 🔴, bouton « Il se passe quelque chose » (`gps_decisions` : embauche, investissement, coup dur, fermeture, charge en moins). Point mort **et** objectif bougent du même montant ; les jours passés ne bougent jamais ; un trimestre annoncé ou commencé garde son objectif de prime.
+- Tout le calcul est dans `supabase/v29.sql` : `gps_route` (jour par jour : saison × jour × `facteurs` des vacances et événements, puis décisions dans l'ordre), `gps_etat`, `gps_essayer` (rien d'enregistré), `gps_decider`, `gps_annuler`. Les trimestres de primes en découlent (`primes_annee_mois`, poids figés dans `primes_trimestres.jours`). Effet d'une dépense = coût de l'année ÷ `gps_marge`. Tests `tests/90_gps.sql`.
+- Écrans : `js/gps.js` (onglet GPS de `copilote.html`, bandeau et ligne « À vendre » du planning). L'onglet Année des Primes a disparu. L'équipe ne voit jamais le point mort : sa couleur vient de l'avance du trimestre (`phraseEtat`).
+- `EFFETS` de `js/evenements.js` = hypothèses de départ, à remplacer par l'observé quand il y aura assez de ventes.
+
+## Petits « ? » (`js/memo.js`, même fichier dans les deux dépôts)
+- `memo('id')` à côté de chaque chiffre important ; textes dans `MEMOS`. **Un calcul qui change = son mémo change aussi.** Tout nouveau chiffre important a son « ? ».

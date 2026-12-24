@@ -43,10 +43,19 @@
 
 /* Pastilles rouges (choses à faire) et cartes sans accès — accueil et menu du logo (badges_v1.sql) */
 .appli { position: relative; }
-.pastille { position: absolute; top: -7px; right: -7px; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: #b3261e; color: #fff;
+.appli > .pastille, #menu-applis .pastille { position: absolute; top: -7px; right: -7px; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: #b3261e; color: #fff;
   font: 700 13px/24px system-ui, sans-serif; font-style: normal; text-align: center; box-shadow: 0 0 0 2px #fffdf8; }
 #menu-applis .ma-ligne { position: relative; }
 #menu-applis .pastille { position: static; margin-left: auto; align-self: center; flex: none; }
 a.appli.sans-acces { opacity: .55; padding-bottom: 22px; }
 a.appli.sans-acces::after { content: 'accès à demander'; position: absolute; right: 12px; bottom: 6px; font-size: 11px; color: #5a6660; }
 #menu-applis .ma-sous { min-height: 44px; padding-left: 1.2rem; } #menu-applis .ma-sous > i { width: 28px; height: 28px; font-size: 1rem; } #menu-applis .ma-titre:not(:first-child) { margin-top: .5rem; }
+
+/* Petits « ? » (js/memo.js) */
+.memo { position: relative; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: .35em; border-radius: 50%; border: 1.5px solid currentColor; opacity: .72; font: 700 12px/1 system-ui, sans-serif; text-transform: none; letter-spacing: 0; vertical-align: middle; cursor: help; flex: none; user-select: none; -webkit-user-select: none; }
+.memo::after { content: ''; position: absolute; inset: -12px; } .memo:hover, .memo:focus-visible { opacity: 1; }
+#memo-boite { position: fixed; z-index: 200; background: #fffdf8; color: #1f2a24; border: 1px solid #ddd2c0; border-top: 4px solid #c8a45c; border-radius: 14px; padding: .9rem 1rem .8rem; box-shadow: 0 16px 44px rgba(31, 42, 36, .28); font: 400 15px/1.45 var(--b-texte); text-align: left; max-height: calc(100vh - 24px); overflow: auto; outline: none; }
+#memo-boite strong { display: block; font: 400 1.15rem/1.25 var(--b-titre); margin-bottom: .35rem; color: inherit; } #memo-boite p { margin: 0 0 .5rem; color: inherit; font-size: 15px; } #memo-boite .memo-calcul { background: #f5efe4; border-radius: 10px; padding: .5rem .7rem; font-size: 14px; }
+#memo-boite button { display: block; margin: .2rem 0 0 auto; min-height: 40px; padding: 0 1rem; border: 0; border-radius: 10px; background: #1f2a24; color: #f5efe4; font: 700 14px system-ui, sans-serif; cursor: pointer; }
+@media print { .memo { display: none; } }
+

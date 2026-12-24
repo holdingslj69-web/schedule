@@ -62,3 +62,19 @@ export function aVenir(auj, jours, lieu) {
   for (let k = 0; k <= jours; k++) for (const x of autour(addDays(auj, k), lieu).jour) if (!M.has(x.nom + x.debut)) M.set(x.nom + x.debut, x);
   return [...M.values()].sort((a, b) => a.debut.localeCompare(b.debut));
 }
+
+// Poids des jours pour le GPS (supabase/v29.sql) : vacances de la zone, événements qui remplissent, fériés travaillés et ponts.
+// Hypothèses de départ, prudentes : elles déplacent les ventes d'un jour à l'autre, jamais le total du mois.
+export const EFFETS = { vacances: .92, fort: 1.15, ferie: .85, pont: .85 };
+export function facteurs(debut, lieu, n = 366) {
+  const F = {};
+  for (let k = 0; k < n; k++) {
+    const d = addDays(debut, k), a = autour(d, lieu); let f = 1;
+    if (a.vacances) f *= EFFETS.vacances;
+    if (a.jour.some(x => x.fort)) f *= EFFETS.fort; else if (a.jour.some(x => x.ferie)) f *= EFFETS.ferie; else if (a.jour.some(x => x.nom.startsWith('Pont possible'))) f *= EFFETS.pont;
+    if (f !== 1) F[d] = Math.round(f * 100) / 100;
+  }
+  return F;
+}
+// Pourquoi ce jour est plus fort ou plus calme, en quelques mots
+export function pourquoi(d, lieu) { const a = autour(d, lieu); return [...a.jour.filter(x => x.fort || x.ferie || x.nom.startsWith('Pont')).map(x => `${x.icone} ${x.nom}`), ...(a.vacances ? [`🏖️ ${a.vacances.nom}`] : [])].slice(0, 2).join(' · '); }
