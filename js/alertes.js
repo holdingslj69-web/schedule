@@ -102,15 +102,19 @@ function quand(iso) {
 export async function ouvrirAlertes() {
   let liste = [];
   try { liste = await db.alertes(); } catch (e) { return toast(e.message); }
+  // Les nouvelles en haut, ouvertes ; les anciennes dans une liste déroulante fermée par sujet
+  const T = liste.map((a, i) => ({ a, i })), L = T.filter(x => x.a.lu_le), connus = new Set(TOUS.map(t => t.id));
+  const groupes = [['Nouvelles', T.filter(x => !x.a.lu_le)], ...TYPES_ALERTES.map(g => [g.groupe, L.filter(x => g.types.some(t => t.id === x.a.type))]), ['Autres', L.filter(x => !connus.has(x.a.type))]].filter(([, l]) => l.length);
+  const ligne = ({ a, i }) => `<li class="${a.lu_le ? '' : 'non-lue'}" data-i="${i}" tabindex="0" role="button">
+          <span class="alerte-icone">${icone(a.type)}</span>
+          <div class="info"><strong>${esc(a.titre)}</strong>${a.corps ? `<span class="small">${esc(a.corps)}</span>` : ''}<span class="muted small">${quand(a.created_at)}</span></div></li>`;
   const promesse = modal({
     titre: '🔔 Alertes',
-    large: true,
+    large: true, haut: true,
     corps: liste.length
-      ? `<ul class="liste alertes-liste">${liste.map((a, i) => `<li class="${a.lu_le ? '' : 'non-lue'}" data-i="${i}" tabindex="0" role="button">
-          <span class="alerte-icone">${icone(a.type)}</span>
-          <div class="info"><strong>${esc(a.titre)}</strong>${a.corps ? `<span class="small">${esc(a.corps)}</span>` : ''}<span class="muted small">${quand(a.created_at)}</span></div></li>`).join('')}</ul>
+      ? `${groupes.map(([nom, l]) => { const neuf = nom === 'Nouvelles'; return `<details class="alertes-deroule" ${neuf ? 'open' : ''}><summary><span>${esc(nom)}</span><span class="${neuf ? 'nouv' : 'nb'}" aria-label="${l.length} alerte${l.length > 1 ? 's' : ''}">${l.length}</span></summary><ul class="liste alertes-liste">${l.map(ligne).join('')}</ul></details>`; }).join('')}
          <p class="muted small">Les alertes sont gardées 90 jours.</p>`
-      : '<p class="muted">Aucune alerte pour le moment.</p><p class="muted small">Tu choisis ce que tu veux recevoir avec le bouton ci-dessous.</p>',
+      : '<p class="muted">Aucune alerte pour le moment.</p><p class="muted small">Tu choisis ce que tu veux recevoir avec « Choisir mes alertes ».</p>',
     actions: [{ label: 'Choisir mes alertes', value: 'regler', submit: false }, { spacer: true }, { label: 'Fermer', value: 'ok', cls: 'primary' }],
     onOpen: (f, d) => {
       $$('.alertes-liste li', f).forEach(li => {
@@ -134,7 +138,7 @@ export async function ouvrirAlertes() {
 export async function reglerAlertes() {
   await modal({
     titre: 'Mes alertes et notifications',
-    large: true,
+    large: true, haut: true,
     corps: '<div id="dlg-alertes"></div>',
     actions: [{ spacer: true }, { label: 'Fermer', value: 'ok', cls: 'primary' }],
     onOpen: f => carteAlertes($('#dlg-alertes', f), { admin: A.admin }),
@@ -247,11 +251,13 @@ export async function carteAlertes(el, { admin, reglages = null, onSeuil = null 
     ${admin && onSeuil ? `<label class="seuil-label">Retard toléré avant alerte (minutes)<input type="number" class="seuil-retard" min="5" max="120" step="5" value="${seuil}"></label>` : ''}
     ${TYPES_ALERTES.map(g => {
       const types = g.types.filter(t => admin || !t.admin);
-      return types.length ? `<h4 class="alertes-groupe">${esc(g.groupe)}</h4><div class="alertes-choix">${types.map(t => `<label class="check"><input type="checkbox" value="${t.id}" ${coche(t) ? 'checked' : ''}> <span>${t.icone} ${esc(t.label)}${t.aide ? `<small class="muted">${aide(t)}</small>` : ''}</span></label>`).join('')}</div>` : '';
+      return types.length ? `<details class="alertes-deroule"><summary><span>${esc(g.groupe)}</span><span class="nb" data-nb></span></summary><div class="alertes-choix">${types.map(t => `<label class="check"><input type="checkbox" value="${t.id}" ${coche(t) ? 'checked' : ''}> <span>${t.icone} ${esc(t.label)}${t.aide ? `<small class="muted">${aide(t)}</small>` : ''}</span></label>`).join('')}</div></details>` : '';
     }).join('')}
     <div class="boutons"><button class="btn primary" type="button" data-enregistrer>Enregistrer mes alertes</button></div>
     <p class="muted small">Données personnelles : les alertes ne sont visibles que par toi, ne contiennent que le prénom, l'initiale du nom et les horaires, et sont effacées au bout de 90 jours. Pense à informer l'équipe que les retards et absences de pointage sont signalés aux responsables.</p>`;
   dessinerPush();
+  const compter = () => $$('.alertes-deroule', el).forEach(d => { const c = $$('input', d); $('[data-nb]', d).textContent = `${c.filter(i => i.checked).length} sur ${c.length}`; });
+  compter(); $$('.alertes-choix input', el).forEach(i => i.addEventListener('change', compter));
 
   $('.seuil-retard', el)?.addEventListener('input', ev => $$('.seuil-txt', el).forEach(s => { s.textContent = ev.target.value || '15'; }));
   $('[data-enregistrer]', el).addEventListener('click', async ev => {

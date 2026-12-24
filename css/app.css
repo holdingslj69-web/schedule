@@ -624,3 +624,19 @@ table.detail-salaire tr.total td { font-weight: 700; border-top: 2px solid rgba(
 .grid tfoot tr.ligne-copilote .emp-meta, .grid tfoot tr.ligne-copilote .muted { color: #cfd6cf; font-size: .72rem; }
 .cp-plus { color: #f0b7a8; font-weight: 700; } .cp-moins { color: #e6cb91; font-weight: 700; } .cp-ok { color: #a9d6b8; }
 .note-copilote ul { margin: .3rem 0 .4rem; padding-left: 1.1rem; } .note-copilote .small { display: block; }
+
+/* Fenêtres longues : boutons en haut, toujours visibles */
+.dlg-haut { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin: -1.2rem -1.2rem 0; padding: .8rem 1.2rem; background: var(--papier); border-bottom: 1px solid var(--ligne); }
+.dlg-haut h3 { margin: 0; } .dlg-haut .dlg-actions { margin: 0; } .dlg-haut .spacer { display: none; }
+@media (max-width: 640px) { .dlg-haut { margin: -1rem -.9rem 0; padding: .7rem .9rem; } .dlg-haut .dlg-actions { width: 100%; } }
+/* Alertes : une liste déroulante par sujet */
+.alertes-deroule { border: 1px solid var(--ligne); border-radius: 12px; margin-bottom: .5rem; overflow: hidden; }
+.alertes-deroule summary { display: flex; align-items: center; gap: .6rem; min-height: 48px; padding: .5rem .9rem; cursor: pointer; font-weight: 600; list-style: none; }
+.alertes-deroule summary::-webkit-details-marker { display: none; }
+.alertes-deroule summary::before { content: '›'; font-size: 1.3rem; line-height: 1; transition: transform .15s; } .alertes-deroule[open] summary::before { transform: rotate(90deg); }
+.alertes-deroule summary > span:first-child { flex: 1; } .alertes-deroule .nb { color: var(--gris); font-weight: 400; font-size: .88rem; }
+.alertes-deroule .nouv { background: #b3402e; color: #fff; border-radius: 99px; padding: .1rem .55rem; font-size: .76rem; white-space: nowrap; }
+.alertes-deroule .alertes-liste { margin: 0; padding: 0 .6rem .4rem; } .alertes-deroule .alertes-choix { padding: .3rem .9rem .9rem; }
+/* Masse salariale en % des ventes : vert, orange, rouge */
+.taux { font-weight: 700; } .taux.ok { color: #1f5a38; } .taux.att { color: #8a5a00; } .taux.ko { color: #a3301f; }
+.taux-mois { display: grid; gap: .25rem; }

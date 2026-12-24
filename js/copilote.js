@@ -32,18 +32,18 @@ const jourDe = j => S.P.J.get(j) || { j };
 function bilan(j) {
   const x = jourDe(j), p = C.prevoir(S.P, j), reel = x.v != null, ventes = reel ? x.v : p.v;
   const e = S.equipe.get(j), plan = C.planning(e, [...S.equipe.values()]);
-  return { x, p, reel, ventes, e, plan, r: ventes == null ? null : C.resultat(x, ventes, e?.cout, S.R, C.joursOuverts(S.jours, j.slice(0, 7))) };
+  return { x, p, reel, ventes, vise: C.attendu(S.P, j), e, plan, r: ventes == null ? null : C.resultat(x, ventes, e?.cout, S.R, C.joursOuverts(S.jours, j.slice(0, 7))) };
 }
 const METHODES = { deux: 'année précédente et dernières semaines', annee: 'année précédente', recent: 'dernières semaines', objectif: 'ton objectif : pas encore assez de ventes pour prévoir', ferme: 'jour fermé', rien: 'aucune donnée' };
 
 // ---------------------------------------------------------------- Aujourd'hui
 function vueJour() {
-  const j = choisi || S.auj, { x, p, reel, ventes, e, plan, r } = bilan(j), mois = j.slice(0, 7), f = C.finDeMois(S.P, S.jours, mois);
+  const j = choisi || S.auj, { x, p, reel, ventes, vise, e, plan, r } = bilan(j), mois = j.slice(0, 7), f = C.finDeMois(S.P, S.jours, mois);
   const m = x.m && C.TEMPS[C.temps(x.m)], achats = (S.d.achats || []).find(a => a.mois === mois);
   const an = jourDe(C.plus(j, -364));
   const ligne = (nom, val, d = '') => `<tr><td>${nom}${d ? `<br><span class="muted small">${d}</span>` : ''}</td><td>${val}</td></tr>`;
   const feu = (nom, etat, txt) => `<div class="co-feu ${etat}"><strong>${nom}</strong><span>${txt}</span></div>`;
-  const partE = r && ventes > 0 && plan === 'ok' ? r.equipe / ventes * 100 : null, partM = r && ventes > 0 ? r.matiere / ventes * 100 : null;
+  const partE = r && vise.v > 0 && plan === 'ok' ? r.equipe / vise.v * 100 : null, partM = r && ventes > 0 ? r.matiere / ventes * 100 : null;
   return `<div class="vue-head"><h2>Aujourd'hui</h2><label class="pr-choix"><span class="sr">Jour</span><input type="date" id="co-date" value="${j}" min="${S.jours[0].j}" max="${S.jours.at(-1).j}"></label></div>
     ${S.neuf ? '<p class="note">Les charges viennent de ton business plan. Vérifie-les dans Réglages, puis enregistre.</p>' : ''}
     ${x.ferme && !reel ? '<div class="card"><p>Jour fermé.</p></div>' : !r ? '<div class="card"><p>Pas encore de ventes, d\'objectif ni d\'historique pour ce jour. Fixe ton objectif de l\'année dans Primes, ou importe tes anciennes ventes dans Réglages.</p></div>' : `
@@ -54,7 +54,7 @@ function vueJour() {
     ${S.perso?.direction && Number(S.R.remuneration) > 0 ? '<p class="note">Ta rémunération est peut-être comptée deux fois : ici dans les Réglages, et dans une fiche salarié « Direction » de Schedule.</p>' : ''}${S.perso?.sans_salaire > 0 ? `<p class="note">${S.perso.sans_salaire} salarié(s) sans salaire renseigné dans Schedule : le coût de l'équipe est trop bas.</p>` : ''}
     <div class="co-feux">
       ${feu('Ventes', x.o ? ventes >= x.o ? 'ok' : ventes >= x.o * .9 ? 'att' : 'ko' : '', x.o ? `${eur(ventes)} sur ${eur(x.o)} visés` : 'Pas d\'objectif')}
-      ${feu('Équipe', partE == null ? '' : partE <= S.R.seuil_equipe ? 'ok' : partE <= S.R.seuil_equipe + 5 ? 'att' : 'ko', partE == null ? plan === 'partiel' ? 'Planning de la semaine incomplet' : 'Remplis le planning et les salaires' : `${pc(partE / 100)} des ventes, repère ${S.R.seuil_equipe} %`)}
+      ${feu('Équipe', partE == null ? '' : partE <= S.R.seuil_equipe ? 'ok' : partE <= S.R.seuil_equipe + 5 ? 'att' : 'ko', partE == null ? plan === 'partiel' ? 'Planning de la semaine incomplet' : 'Remplis le planning et les salaires' : `${pc(partE / 100)} ${vise.source === 'objectif' ? `de l'objectif du jour (${eur(vise.v)})` : 'des ventes'}, repère ${S.R.seuil_equipe} %`)}
       ${feu('Produits', x.mat == null || !reel ? '' : partM <= S.R.cout_matiere + 1 ? 'ok' : partM <= S.R.cout_matiere + 3 ? 'att' : 'ko', x.mat == null || !reel ? `Estimés à ${S.R.cout_matiere} %` : `${pc(partM / 100, 1)} des ventes, prévu ${S.R.cout_matiere} %`)}</div>
     <div class="card"><h3>Où va l'argent</h3><table class="table-mini pr-plan"><tbody>
       ${ligne('Ventes hors taxes', eur(ventes))}${ligne('Produits', eur(-r.matiere), x.mat != null && reel ? 'Fiches techniques de Brigade' : `Estimation à ${S.R.cout_matiere} %`)}${ligne('Frais de carte', eur(-r.carte))}
@@ -77,10 +77,10 @@ function alertes() {
   let pire = null;
   for (let k = 0; k <= 7; k++) {
     const j = C.plus(S.auj, k), b = bilan(j); if (b.reel || b.x.ferme || b.plan !== 'ok') continue;
-    const t = C.equipeTrop(b.ventes, b.e?.cout, b.e?.minutes, Number(S.R.seuil_equipe));
+    const t = C.equipeTrop(b.vise.v, b.e?.cout, b.e?.minutes, Number(S.R.seuil_equipe));
     if (t?.heures >= 3 && (!pire || t.heures > pire.t.heures)) pire = { j, t, b };
   }
-  if (pire) A.push({ titre: `${nom(pire.j)} : trop de monde au planning`, texte: `L'équipe coûterait ${pc(pire.t.part / 100)} des ventes prévues (${eur(pire.b.ventes)}). Environ ${pire.t.heures} h de trop : déplace-les vers un jour plus chargé, ou réduis les extras. Préviens les salariés dans le délai légal. <a href="./">Ouvrir le planning</a>` });
+  if (pire) A.push({ titre: `${nom(pire.j)} : trop de monde au planning`, texte: `L'équipe coûterait ${pc(pire.t.part / 100)} ${pire.b.vise.source === 'objectif' ? 'de l\'objectif du jour' : 'des ventes prévues'} (${eur(pire.b.vise.v)}). Environ ${pire.t.heures} h de trop : déplace-les vers un jour plus chargé, ou réduis les extras. Préviens les salariés dans le délai légal. <a href="./">Ouvrir le planning</a>` });
   const mois = S.jours.filter(x => x.j.startsWith(S.auj.slice(0, 7)) && x.v > 0 && x.mat != null), vt = mois.reduce((a, x) => a + x.v, 0), mt = mois.reduce((a, x) => a + x.mat, 0);
   if (mois.length >= 5 && mt / vt * 100 > Number(S.R.cout_matiere) + 2) A.push({ titre: `Produits : ${pc(mt / vt, 1)} des ventes ce mois-ci`, texte: `Tu avais prévu ${S.R.cout_matiere} %. L'écart te coûte environ ${eur((mt - vt * S.R.cout_matiere / 100) / mois.length)} par jour. Regarde dans Brigade les prix qui ont monté et les portions.` });
   const mt2 = [1, 2, 3, 4].map(k => C.plus(S.auj, k)).map(j => ({ j, p: C.prevoir(S.P, j) })).find(x => x.p.effet && Math.abs(x.p.effet) >= .07 && x.p.v);
@@ -98,7 +98,7 @@ function vuePrevision() {
     ${S.R.meteo ? S.d.meteo?.erreur ? `<p class="note">Météo indisponible (${esc(S.d.meteo.erreur)}). Nouvel essai automatique dans quelques heures.</p>` : !avecMeteo ? '<p class="note">La météo arrive dans une minute ou deux.</p>' : ''
       : '<div class="card"><h3>Ajouter la météo</h3><p class="small">Gratuit, sans compte. Le service (institut météo norvégien) couvre environ 9 jours. Seule la position arrondie du restaurant lui est envoyée.</p><button class="btn primary" id="co-meteo">Activer la météo</button></div>'}
     <div class="card"><div class="co-jours">${L.map((b, i) => {
-      const T = b.x.m && C.TEMPS[C.temps(b.x.m)], e = b.plan === 'ok' && b.ventes > 0 ? b.e.cout / b.ventes * 100 : null;
+      const T = b.x.m && C.TEMPS[C.temps(b.x.m)], e = b.plan === 'ok' && b.vise.v > 0 ? b.e.cout / b.vise.v * 100 : null;
       return `<div class="co-j ${b.x.ferme && !b.reel ? 'ferme' : ''}"><div class="co-d"><strong>${jourFr(b.j, { weekday: 'short', day: 'numeric' })}</strong><span>${T ? `${T.icone} ${Math.round(b.x.m.t)}°${b.x.m.p >= 1 ? ` · ${Math.round(b.x.m.p)} mm` : ''}` : ''}</span></div>
         <div class="co-v">${b.x.ferme && !b.reel ? 'Fermé' : b.ventes == null ? 'Pas assez de données' : `<strong>${ttc(b.ventes)} TTC</strong> <span class="small" style="white-space:nowrap">${eur(b.ventes)} HT</span>${b.reel ? ' <span class="small">vendu</span>' : b.p.effet ? ` <span class="small ${b.p.effet < 0 ? 'co-ko' : 'co-ok'}">météo ${ecart(b.p.effet)}</span>` : ''}
           <span class="muted small">${[anc[i] != null ? `an dernier ${eur(anc[i])} HT` : '', b.x.cap != null ? `objectif ${eur(b.x.cap)} HT` : '', b.x.resa ? `${b.x.resa} couverts réservés` : ''].filter(Boolean).join(' · ')}</span>`}</div>
