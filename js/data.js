@@ -118,7 +118,7 @@ export const db = {
 
   async reglages() {
     const r = check(await sb.from('reglages').select('*').maybeSingle());
-    const defauts = { seuil_retard: 15, taux_charges: 30, valeur_repas: 4.25, charges_fixes: 0, taux_matiere: 30, taux_variables: 5, tva_moyenne: 10, types_salaries: ['conges', 'repos', 'soiree', 'sans_solde', 'formation', 'autre'] };
+    const defauts = { seuil_retard: 15, taux_charges: 30, valeur_repas: 4.35, charges_fixes: 0, taux_matiere: 30, taux_variables: 5, tva_moyenne: 10, types_salaries: ['conges', 'repos', 'soiree', 'sans_solde', 'formation', 'autre'] };
     return { ...defauts, ...(r || {}) };
   },
   async saveReglages(r) { return check(await sb.from('reglages').upsert({ ...r, updated_at: new Date().toISOString() }).select().single()); },
@@ -148,6 +148,7 @@ export const db = {
     const { owner_id, updated_at, ...champs } = x;
     return check(await sb.from('employeur').upsert({ ...champs, ...(owner_id ? { owner_id } : {}), updated_at: new Date().toISOString() }).select().single());
   },
+  async presences() { return check(await sb.from('registre').select('employee_id,categorie,date_entree,date_sortie').limit(5000)); },
   async registre() { return check(await sb.from('registre').select('*').order('date_entree').order('created_at').limit(5000)); },
   async saveRegistre(r) {
     const { id, owner_id, created_at, updated_at, ...champs } = r;
@@ -320,6 +321,18 @@ export const db = {
   },
   async lienJustificatif(chemin) { return check(await sb.storage.from('justificatifs').createSignedUrl(chemin, 300)).signedUrl; },
   async annulerDemande(id) { check(await sb.rpc('annuler_demande', { p_id: id })); },
+  // ---- Copilote (v27)
+  async copiloteDonnees(debut, fin) { return check(await sb.rpc('copilote_donnees', { p_debut: debut, p_fin: fin })); },
+  async copiloteProduits(debut, fin) { return check(await sb.rpc('copilote_produits', { p_debut: debut, p_fin: fin })); },
+  async copiloteMeteoJours(debut, fin) { return check(await sb.rpc('copilote_meteo_jours', { p_debut: debut, p_fin: fin })); },
+  async coutPersonnel(debut, fin) { return check(await sb.rpc('cout_personnel_jours', { p_debut: debut, p_fin: fin })); },
+  async copiloteReglages(r) {
+    const l = check(await sb.from('copilote_reglages').update(r).gte('loyer', 0).select('loyer'));   // une seule ligne : la règle d'accès limite à l'établissement
+    if (!l.length) check(await sb.from('copilote_reglages').insert(r));
+  },
+  async copiloteVentes(l) { check(await sb.from('copilote_ventes').upsert(l, { onConflict: 'owner_id,jour' })); },
+  async copiloteVider() { check(await sb.from('copilote_ventes').delete().gte('jour', '1900-01-01')); },
+  async copiloteMeteo(oui) { check(await sb.rpc('copilote_meteo_activer', { p_oui: oui })); },
   // ---- Cagnotte de primes (v25) : calculs dans la base
   async mesPrimes() { return check(await sb.rpc('primes_moi')); },
   async primesTrimestres() { return check(await sb.from('primes_trimestres').select('*').order('debut', { ascending: false })); },

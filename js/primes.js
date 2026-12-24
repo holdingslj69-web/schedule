@@ -3,6 +3,7 @@ import { db } from './data.js';
 import { $, $$, esc, toast, confirmer } from './ui.js';
 import { today, addDays } from './dates.js';
 import { carteAnnee, brancherAnnee } from './primes-annee.js';
+import { avisCopilote } from './copilote-primes.js';
 
 const nf = (x, d = 0) => Number(x || 0).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const eur = (x, d = 0) => `${nf(x, d)} €`;
@@ -140,6 +141,7 @@ export async function vuePrimesGerant(v) {
       <p class="small pr-titre">Force de chaque jour : 100 pour un jour normal, 0 si tu es fermé.</p>
       <div class="pr-sept">${JOURS.map((j, k) => num(`p${k}`, j, t.poids[k])).join('')}</div>
       <button class="btn primary" ${dis}>Enregistrer l'objectif</button></form>
+    ${clos ? '' : '<div class="card co-avis" id="pr-avis"><h3>◎ L\'avis du Copilote</h3><p class="small">Il regarde tes vraies ventes et te propose des objectifs réalisables, financés par ce qu\'ils te rapportent.</p><button class="btn primary" id="pr-demander">Demander son avis</button></div>'}
     <p class="small">Les objectifs ci-dessous ajoutent une prime à la cagnotte. Ils sont payés seulement si l'objectif des ventes est dépassé, et jamais au-delà de ton maximum.</p>
     ${GROUPES.map(([g, titre, aide]) => `<div class="card"><h3>${titre}</h3><p class="muted small">${aide}</p>
       ${defis.filter(x => x.pour === g).map(x => formDefi(x, dis, num, d.equipe)).join('')}
@@ -174,6 +176,7 @@ export async function vuePrimesGerant(v) {
   const agir = garderPlace(faire);
   allerOnglet(v, onglet);
   brancherAnnee(v, an, () => vuePrimesGerant(v));
+  $('#pr-demander', v)?.addEventListener('click', () => avisCopilote($('#pr-avis', v), { t, d, defis, ajouter: async r => { if (await sur()) agir(() => db.primesDefi({ trimestre_id: t.id, employe_id: null, actif: true, ...r }), 'Objectif ajouté.'); } }));
   $('#pr-reprendre', v)?.addEventListener('click', () => agir(() => db.primesReprendre(t.id), 'Règles et objectifs repris.'));
   const val = (f, n) => (f[n].value === '' ? null : Number(f[n].value));
   $('#pr-trim', v).addEventListener('change', e => { choisi = e.target.value; jourSaisie = null; faire(async () => {}); });

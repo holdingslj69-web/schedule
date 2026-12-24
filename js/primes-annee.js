@@ -12,6 +12,7 @@ const SAISONS = {
   demarrage: ['Première année', [98, 96, 108, 96, 122, 127, 131, 78, 96, 85, 85, 78]],
   normale: ['Année normale', [98, 90, 101, 91, 116, 120, 124, 73, 120, 100, 92, 75]],
 };
+const BUSINESS_PLAN = 514500;   // ventes prévues, année 1, hors taxes
 const POINT_MORT = 478500;   // business plan, année 1, hors taxes
 const POIDS = [100, 100, 100, 100, 100, 56, 56];
 const lundi = iso => { const d = new Date(`${iso}T12:00Z`); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
@@ -63,7 +64,7 @@ export function brancherAnnee(v, a, apres) {
   const redire = () => {
     const h = ht(), pm = n('point_mort'), z = $('#pr-conv', v);
     z.hidden = !h; if (!h) return;
-    z.textContent = `${f.ttc.value === '1' ? `Soit ${eur(h)} hors taxes. ` : ''}${h < pm ? `C'est sous ton point mort (${eur(pm)}) : à ce niveau, tu perds de l'argent.` : pm ? `C'est ${eur(h - pm)} au-dessus de ton point mort.` : ''}`;
+    z.textContent = `${f.ttc.value === '1' ? `Soit ${eur(h)} hors taxes. ` : ''}${h < pm ? `C'est sous ton point mort (${eur(pm)}) : à ce niveau, tu perds de l'argent.` : pm ? `C'est ${eur(h - pm)} au-dessus de ton point mort.` : ''}${!a && h > BUSINESS_PLAN * 1.05 ? ` Attention : c'est ${Math.round((h / BUSINESS_PLAN - 1) * 100)} % de plus que ton business plan, année 1 (${eur(BUSINESS_PLAN)}). L'équipe risque de ne jamais voir de prime. Un objectif réaliste pour commencer : ${eur(BUSINESS_PLAN)} hors taxes.` : ''}`;
   };
   f.addEventListener('input', redire); f.addEventListener('change', redire); redire();
   $$('[data-saison]', f).forEach(b => b.addEventListener('click', () => { SAISONS[b.dataset.saison][1].forEach((x, i) => { f[`s${i}`].value = x; }); toast(`${b.textContent} : mois remplis.`); }));

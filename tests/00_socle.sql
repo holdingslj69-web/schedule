@@ -21,5 +21,8 @@ create schema if not exists net;
 create table if not exists net.appels (id bigserial primary key, url text, body jsonb, headers jsonb);
 create or replace function net.http_post(url text, body jsonb default '{}'::jsonb, params jsonb default '{}'::jsonb, headers jsonb default '{}'::jsonb,
   timeout_milliseconds int default 5000) returns bigint language sql as $$ insert into net.appels (url, body, headers) values (url, body, headers) returning id $$;
+create or replace function net.http_get(url text, params jsonb default '{}'::jsonb, headers jsonb default '{}'::jsonb,
+  timeout_milliseconds int default 5000) returns bigint language sql as $$ insert into net.appels (url, headers) values (url, headers) returning id $$;
+create table if not exists net._http_response (id bigint, status_code int, content_type text, headers jsonb, content text, timed_out boolean, error_msg text, created timestamptz default now());
 grant usage on schema public, auth, extensions, storage to anon, authenticated, service_role;
 grant select on auth.users to authenticated;

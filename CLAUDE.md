@@ -47,3 +47,16 @@ Toujours **répondre en français**, simplement. Yannis n'est pas développeur :
 ## Objectif de l'année (v26, version 1.58)
 - `supabase/v26.sql` : table `primes_annees` (objectif HT, point mort, saison des 12 mois, force des jours ; gérant et administrateurs). `primes_annee_appliquer()` crée et recalcule les trimestres encore libres (ni commencés, ni montrés, ni clôturés) après chaque saisie, jamais sous le point mort. `primes_caps()` = objectif du jour ajusté (repère) ; la cagnotte reste calculée sur l'objectif fixe du trimestre. Tests `tests/60_objectif_annuel.sql`.
 - `js/primes-annee.js` : onglet Année (saisie TTC ou HT, trimestres, mois, semaines, prochains jours). Saisons préremplies tirées du business plan de Yannis (estimations).
+
+## Copilote (v27, version 1.59)
+- Module `copilote.html` (gérant et administrateurs) : Aujourd'hui (résultat du jour en euros, point mort, alertes, fin de mois), Prévisions (14 jours), Comparer (année précédente, même jour de semaine = 364 jours), Réglages (charges, import CSV).
+- `supabase/v27.sql` : `copilote_donnees()` rassemble ventes (Brigade > Primes > Copilote), coût matière et factures de Brigade, objectifs, réservations ; chaque source est facultative. Météo MET Norway par `pg_net` + `pg_cron` (toutes les 3 h, respecte `Expires`, jamais appelée par l'appareil), activée par le gérant qui accepte les conditions. Open-Meteo gratuit est interdit en usage commercial : ne pas l'utiliser.
+- `js/copilote-calculs.js` : calculs purs, tests `node tests/copilote.mjs`. Les effets météo de départ sont des hypothèses, remplacées par l'observé.
+- **Conseils** (`js/copilote-conseils.js`, testés par `tests/copilote.mjs`) : planning (ligne « ◎ Copilote » et note au-dessus de la grille : heures réparties selon les ventes prévues, contrats toujours comptés, minimum par jour `heures_min`) ; primes (`js/copilote-primes.js`, bouton « Demander son avis » : réalisme de l'objectif jugé seulement sur de vraies ventes, objectifs produits déjà atteints environ 3 semaines sur 10, prime = 40 % de la marge gagnée charges comprises, jamais d'alcool, rien par employé sans chiffres individuels).
+
+## Contrôle des calculs (v28, version 1.60)
+- **Une seule règle par calcul.** Coût d'une semaine : `semaineSalarie` / `repartir` (`js/cout.js`) = `cout_personnel_jours` (`supabase/v28.sql`), toujours modifiés ensemble : entrée et sortie (registre), jours non payés, absences, congés payés comptés pour les heures sup. Heures d'un jour pour la paie : `minutesJour` (`js/compteurs.js`) : pointées, sinon prévues, zéro si absent.
+- Bas du planning (`lignesArgent`, `js/gerant.js`) : ventes prévues et point mort en TTC et HT, coût de l'équipe sans TVA. Charges : Copilote › Réglages dès qu'ils sont enregistrés (`copilote_reglages.valide`), sinon Schedule › Réglages. TVA moyenne : ventes réelles des 90 derniers jours, sinon objectif de l'année, sinon Réglages. Un chiffre qui ne peut pas être juste n'est pas affiché.
+- Météo dans la grille : `copilote_meteo_jours()` (gérant et responsables).
+- Repas : `valeurRepas()` applique le minimum garanti du mois (tableau à compléter à chaque hausse).
+- Tests à la main : `tests/80_controle_calculs.sql`, `tests/cout.mjs`.

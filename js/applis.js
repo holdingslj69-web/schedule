@@ -41,6 +41,7 @@ if (typeof window !== 'undefined' && !CONFIG?.commercial && estKiosque()) {
 
 export const APPLIS = [
   { id: 'schedule', lettre: 'S', nom: 'Schedule', sous: 'Planning, pointeuse, équipe', href: '/schedule/' },
+  { id: 'copilote', lettre: '◎', nom: 'Copilote', sous: 'Résultat du jour, prévisions, météo', href: '/schedule/copilote.html' },
   { id: 'primes', lettre: '€', nom: 'Primes', sous: 'Cagnotte, objectifs de l\'équipe', href: '/schedule/primes.html' },
   { id: 'gestion', lettre: 'C', nom: 'Caisse · Gestion', sous: 'Carte, plan de salle, ventes, réglages', href: CAISSE },
   { id: 'caisse', lettre: 'C', nom: 'Caisse', sous: 'Prise de commande et encaissement', href: CAISSE + 'caisse.html' },

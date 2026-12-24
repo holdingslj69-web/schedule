@@ -43,6 +43,41 @@ export function brutSemaine(e, minutes) {
   return fixe + brutVariableSemaine(e, minutes);
 }
 
+// ---------------------------------------------------------------- Une semaine complète (même règle dans supabase/v28.sql)
+export const NON_PAYEES = ['sans_solde', 'injustifiee', 'parental'];
+export const nonPayee = a => NON_PAYEES.includes(a.type) || a.justifiee === false;
+// Entrée et sortie : le registre du personnel, sinon la date d'entrée de la fiche
+export function periodeDe(e, registre = []) {
+  const l = registre.filter(r => r.employee_id === e.id && r.categorie !== 'stagiaire');
+  if (!l.length) return { entree: e.date_entree || null, sortie: null };
+  return { entree: l.map(r => r.date_entree).sort()[0], sortie: l.some(r => !r.date_sortie) ? null : l.map(r => r.date_sortie).sort().at(-1) };
+}
+// jours : dates de la période ; minutes : ce qui y a été travaillé. Un salarié sorti (inactif) sans date de sortie ne compte que s'il a travaillé.
+export function joursPresents(e, jours, minutes, registre) {
+  const { entree, sortie } = periodeDe(e, registre);
+  if (e.active === false && !sortie) return minutes > 0 ? jours.length : 0;
+  const n = jours.filter(d => (!entree || d >= entree) && (!sortie || d <= sortie)).length;
+  return n || (minutes > 0 ? jours.length : 0);
+}
+// parJour : { date: minutes }. absences : demandes acceptées de ce salarié.
+//  - salaire mensuel ramené à la semaine, au prorata des jours de présence dans l'entreprise, moins les jours non payés (5 par semaine au plus) ;
+//  - congés payés comptés pour déclencher les heures sup (Cass. soc., 10 septembre 2025, n° 23-14.455), 5 jours par semaine au plus avec les jours travaillés.
+export function semaineSalarie(e, jours, parJour, absences = [], registre = []) {
+  const minutes = jours.reduce((t, d) => t + (parJour[d] || 0), 0), le = d => absences.filter(a => d >= a.date_from && d <= a.date_to);
+  const presents = joursPresents(e, jours, minutes, registre), travailles = jours.filter(d => parJour[d] > 0).length;
+  const nonPayes = Math.min(5, jours.filter(d => le(d).some(nonPayee)).length);
+  const cp = Math.min(jours.filter(d => !(parJour[d] > 0) && le(d).some(a => a.type === 'conges')).length, Math.max(0, 5 - travailles));
+  const minutesCp = e.contract === 'extra' ? 0 : Math.round(cp * (Number(e.weekly_hours) || 0) / 5 * 60);
+  const fixe = e.contract === 'extra' ? 0 : (Number(e.salaire_brut) || 0) / SEM_PAR_MOIS * presents / jours.length * (1 - nonPayes / 5);
+  const variable = brutVariableSemaine(e, minutes + minutesCp);
+  return { minutes, minutesCp, presents, nonPayes, fixe, variable, brut: fixe + variable };
+}
+// Coût d'une semaine réparti par jour : selon ses heures ; sans heure cette semaine, sur les jours où l'équipe travaille
+export function repartir(cout, jours, parJour, ouverts) {
+  const total = jours.reduce((t, d) => t + (parJour[d] || 0), 0), base = ouverts.length ? ouverts : jours;
+  return Object.fromEntries(jours.map(d => [d, total > 0 ? cout * (parJour[d] || 0) / total : base.includes(d) ? cout / base.length : 0]));
+}
+
 export const coutEmployeur = (brut, tauxCharges) => brut * (1 + (Number(tauxCharges) || 0) / 100);
 
 export const euros = n => `${Math.round(n).toLocaleString('fr-FR')} €`;

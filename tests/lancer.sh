@@ -17,5 +17,6 @@ for t in "$ICI"/[1-9]*.sql; do
   psql -X -v ON_ERROR_STOP=1 -d "$BASE" -f "$t" 2>&1 | sed -n 's/^.*NOTICE:  //p; /ÉCHEC\|ERROR/p'
   test "${PIPESTATUS[0]}" -eq 0
 done
+if command -v node >/dev/null; then node "$ICI/copilote.mjs"; TZ=Europe/Paris node "$ICI/cout.mjs"; fi
 echo "=== TESTS SCHEDULE PASSÉS ==="
 [ -n "${GARDER:-}" ] || dropdb "$BASE"
