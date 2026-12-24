@@ -68,3 +68,6 @@ Toujours **répondre en français**, simplement. Yannis n'est pas développeur :
 
 ## Autour de toi (version 1.63)
 - `js/evenements.js` (tests `node tests/evenements.mjs`) : vacances (service-public.gouv.fr, connues jusqu'à l'été 2028), fêtes calculées, ponts, grands événements de Lyon écrits à la main (**à relire chaque trimestre**, sources en tête du tableau). Aucun service extérieur appelé. Rien pour la version commerciale hors fêtes et fériés, tant que la ville du client n'est pas connue. Affichage seulement : n'influence pas encore les prévisions du Copilote.
+
+## Un seul endroit pour les chiffres (version 1.64)
+- `copilote.html` s'appelle « Chiffres » (gérant et administrateurs), avec l'essentiel de l'ancien tableau de bord (`tableau_equipe`). L'onglet « Comparer » n'apparaît qu'avec `JOURS_POUR_COMPARER` jours vendus ayant leur équivalent 52 semaines plus tôt. Primes s'ouvre par le menu de Schedule.

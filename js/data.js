@@ -325,6 +325,7 @@ export const db = {
   async copiloteDonnees(debut, fin) { return check(await sb.rpc('copilote_donnees', { p_debut: debut, p_fin: fin })); },
   async copiloteProduits(debut, fin) { return check(await sb.rpc('copilote_produits', { p_debut: debut, p_fin: fin })); },
   async copiloteMeteoJours(debut, fin) { return check(await sb.rpc('copilote_meteo_jours', { p_debut: debut, p_fin: fin })); },
+  async tableauEquipe() { return check(await sb.rpc('tableau_equipe')); },
   async coutPersonnel(debut, fin) { return check(await sb.rpc('cout_personnel_jours', { p_debut: debut, p_fin: fin })); },
   async copiloteReglages(r) {
     const l = check(await sb.from('copilote_reglages').update(r).gte('loyer', 0).select('loyer'));   // une seule ligne : la règle d'accès limite à l'établissement

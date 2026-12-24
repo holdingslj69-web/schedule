@@ -24,8 +24,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 async function charger() {
   // Jusqu'à la fin d'un mois entier : les charges du mois sont réparties sur TOUS ses jours ouverts
   const auj = today(), fin = C.plus(`${C.plus(`${C.plus(auj, 45).slice(0, 7)}-28`, 4).slice(0, 7)}-01`, -1), debutPerso = `${C.plus(`${auj.slice(0, 7)}-01`, -1).slice(0, 7)}-01`;
-  const [d, perso] = await Promise.all([db.copiloteDonnees(`${C.plus(auj, -790).slice(0, 7)}-01`, fin), db.coutPersonnel(debutPerso, fin).catch(() => null)]);
-  S = { auj, d, jours: d.jours, R: { ...DEPART, ...(d.reglages?.valide ? d.reglages : {}), meteo: d.reglages?.meteo === true }, neuf: !d.reglages?.valide, tva: Number(d.tva?.taux ?? 10), tvaSource: d.tva?.source || 'taux par défaut', perso, equipe: new Map((perso?.jours || []).map(x => [x.d, x])) };
+  const [d, perso, monde] = await Promise.all([db.copiloteDonnees(`${C.plus(auj, -790).slice(0, 7)}-01`, fin), db.coutPersonnel(debutPerso, fin).catch(() => null), db.tableauEquipe().catch(() => null)]);
+  S = { auj, d, monde, compare: C.joursComparables(d.jours), jours: d.jours, R: { ...DEPART, ...(d.reglages?.valide ? d.reglages : {}), meteo: d.reglages?.meteo === true }, neuf: !d.reglages?.valide, tva: Number(d.tva?.taux ?? 10), tvaSource: d.tva?.source || 'taux par défaut', perso, equipe: new Map((perso?.jours || []).map(x => [x.d, x])) };
   S.P = C.preparer(S.jours, auj);
 }
 const jourDe = j => S.P.J.get(j) || { j };
@@ -62,11 +62,20 @@ function vueJour() {
       ${ligne('Loyer', eur(-r.loyer))}${ligne('Énergie, assurances, autres frais', eur(-r.fonctionnement))}${ligne('Ta rémunération', eur(-r.remuneration))}${ligne('Prêts', eur(-r.prets))}
       <tr class="pr-tot"><td>Il te reste</td><td>${eur(r.reste)}</td></tr></tbody></table><p class="muted small">Avant impôt. Montants hors taxes. Les frais du mois sont répartis sur les jours ouverts. TVA moyenne : ${S.tva.toLocaleString('fr-FR')} % (${esc(S.tvaSource)}). Estimation, à faire valider par ton comptable.</p></div>`}
     ${!reel && j <= S.auj && !x.ferme ? saisie(j, x) : ''}
+    ${j === S.auj ? equipeDuJour() : ''}
     ${alertes().map(a => `<div class="card co-alerte"><strong>${a.titre}</strong><p>${a.texte}</p></div>`).join('')}
     <div class="card"><h3>Fin ${jourFr(`${mois}-01`, { month: 'long' }).replace(/^([aeiouyéâ])/, 'd\'$1').replace(/^(?!d')/, 'de ')}</h3>
       <p>À ce rythme : <strong>${ttc(f.total)} TTC</strong>, soit ${eur(f.total)} HT de ventes${f.objectif ? `, pour un objectif de ${eur(f.objectif)} HT (${ecart(f.total / f.objectif - 1)})` : ''}.</p>
       <p class="small">Déjà vendu : ${eur(f.fait)} HT. Encore prévu : ${eur(f.prevu)} HT.</p>${f.oublis ? `<p class="note">${f.oublis} jour${f.oublis > 1 ? 's' : ''} ouvert${f.oublis > 1 ? 's' : ''} sans ventes saisies : le total est sous-estimé.</p>` : ''}
       ${achats ? `<p class="small">Factures reçues dans Brigade : ${achats.n}, pour ${eur(achats.total)} HT, avoirs déduits${f.fait ? `, soit ${pc(achats.total / f.fait)} des ventes` : ''}. Le stock n'est pas déduit : l'inventaire donne le vrai coût.</p>` : ''}</div>`;
+}
+// L'essentiel de l'ancien tableau de bord : qui est là, ce qui attend une réponse
+function equipeDuJour() {
+  const e = S.monde; if (!e) return '';
+  const l = [`<li><a href="./"><strong>Équipe :</strong> ${Number(e.prevus) ? `${e.presents || 0} présent${e.presents > 1 ? 's' : ''} sur ${e.prevus} prévu${e.prevus > 1 ? 's' : ''}` : 'personne de prévu aujourd\'hui'}</a></li>`];
+  if (Number(e.demandes)) l.push(`<li><a href="./"><strong>${e.demandes} demande${e.demandes > 1 ? 's' : ''}</strong> à valider</a></li>`);
+  if (!e.semaine_suivante_publiee) l.push('<li><a href="./"><strong>Planning de la semaine prochaine</strong> à publier</a></li>');
+  return `<div class="card"><h3>L'équipe</h3><ul class="co-liste">${l.join('')}</ul></div>`;
 }
 const saisie = (j, x) => (x.o != null ? `<div class="card"><p>Ventes de ce jour pas encore saisies. <a href="primes.html">Saisir dans Primes</a></p></div>`
   : `<form class="card pr-ligne" id="co-saisie"><label>Ventes du jour, € hors taxes<input type="number" name="ventes" min="0" step="any" required></label><button class="btn primary">Enregistrer</button></form>`);
@@ -133,7 +142,7 @@ function vueReglages() {
       <h3 class="pr-titre">Tes repères</h3><div class="row">${n('cout_matiere', 'Coût des produits prévu, %', 'max="95"')}${n('frais_carte', 'Frais de carte, % des ventes HT', 'max="10"')}${n('seuil_equipe', 'Équipe, maximum en % des ventes', 'max="90"')}${n('heures_min', 'Équipe, minimum d\'heures par jour ouvert', 'max="200"')}</div>
       <p class="small pr-titre">Jours ouverts</p><div class="co-sem">${JOURS.map((j, i) => `<label class="check"><input type="checkbox" name="o${i}" ${R.ouverts[i] ? 'checked' : ''}> <span>${j}</span></label>`).join('')}</div>
       <button class="btn primary">Enregistrer</button></form>
-    <form class="card" id="f-import"><h3>Ventes de l'année précédente</h3><p class="small">Choisis un fichier CSV de ta caisse, ou colle deux colonnes : la date, puis les ventes du jour.</p>
+    <form class="card" id="f-import"><h3>Ventes de l'année précédente</h3>${S.compare < C.JOURS_POUR_COMPARER ? `<p class="small">L'onglet « Comparer » apparaîtra tout seul dès ${C.JOURS_POUR_COMPARER} jours de vente avec leur équivalent l'an dernier (${S.compare} pour l'instant).</p>` : ''}<p class="small">Choisis un fichier CSV de ta caisse, ou colle deux colonnes : la date, puis les ventes du jour.</p>
       <label>Fichier<input type="file" id="co-fichier" accept=".csv,.txt,text/csv,text/plain"></label>
       <label>Ou colle ici<textarea name="texte" rows="5" placeholder="01/09/2027;1530&#10;02/09/2027;1720"></textarea></label>
       <div class="row"><label>Montants<select name="ttc"><option value="0">Hors taxes</option><option value="1">TTC</option></select></label><label>TVA moyenne, %<input type="number" name="tva" value="${S.tva}" min="0" max="20" step="0.1"></label></div>
@@ -145,8 +154,9 @@ function vueReglages() {
 // ---------------------------------------------------------------- Affichage et actions
 const VUES = { jour: vueJour, prevision: vuePrevision, comparer: vueComparer, reglages: vueReglages };
 function dessiner() {
+  const visibles = ONGLETS.filter(([id]) => id !== 'comparer' || S.compare >= C.JOURS_POUR_COMPARER);   // « Comparer » arrive tout seul dès qu'il y a assez de ventes
   v.innerHTML = VUES[onglet]();
-  $('#tabs').innerHTML = ONGLETS.map(([id, i, l]) => `<button data-vue="${id}" class="${id === onglet ? 'active' : ''}"><span>${i}</span>${l}</button>`).join('');
+  $('#tabs').innerHTML = visibles.map(([id, i, l]) => `<button data-vue="${id}" class="${id === onglet ? 'active' : ''}"><span>${i}</span>${l}</button>`).join('');
   $$('#tabs button').forEach(b => b.addEventListener('click', () => { onglet = b.dataset.vue; window.scrollTo(0, 0); dessiner(); }));
   $('#co-date')?.addEventListener('change', e => { if (e.target.value) { choisi = e.target.value; dessiner(); } });
   $('#co-vers-import')?.addEventListener('click', () => { onglet = 'reglages'; dessiner(); $('#f-import').scrollIntoView(); });
