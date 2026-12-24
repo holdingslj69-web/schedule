@@ -5,6 +5,8 @@ import { CONFIG } from './config.js';
 import { $, $$, esc, toast, confirmer } from './ui.js';
 import { today } from './dates.js';
 import * as C from './copilote-calculs.js';
+import { vueGps, brancherGps, moisGps } from './gps.js';
+import { memo } from './memo.js';
 
 const v = $('#vue');
 const eur = x => `${x < -.5 ? '−' : ''}${Math.abs(Math.round(x || 0)).toLocaleString('fr-FR')} €`;
@@ -12,20 +14,20 @@ const ttc = x => eur(x * (1 + S.tva / 100));   // affichage seulement : tous les
 const pc = (x, d = 0) => `${(x * 100).toLocaleString('fr-FR', { maximumFractionDigits: d })} %`;
 const ecart = x => `${x >= 0 ? '+' : '−'}${pc(Math.abs(x), 1)}`;
 const jourFr = (iso, o = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(`${iso}T12:00`).toLocaleDateString('fr-FR', o);
-const ONGLETS = [['jour', '🧭', 'Aujourd\'hui'], ['prevision', '🌤️', 'Prévisions'], ['comparer', '📊', 'Comparer'], ['reglages', '⚙️', 'Réglages']];
+const ONGLETS = [['gps', '🧭', 'GPS'], ['jour', '💶', 'Aujourd\'hui'], ['prevision', '🌤️', 'Prévisions'], ['comparer', '📊', 'Comparer'], ['reglages', '⚙️', 'Réglages']];
 const JOURS = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
 // Départ : business plan, année 1, par mois
 const DEPART = { loyer: 1750, fonctionnement: 4950, remuneration: 1617, prets: 2158, cout_matiere: 32, frais_carte: 1, seuil_equipe: 35, heures_min: 16, ouverts: [true, true, true, true, true, true, true], meteo: false };
 const SOURCES = { brigade: 'Brigade', primes: 'Primes', copilote: 'saisie du Copilote' };
-let S = null, onglet = 'jour', choisi = null;
+let S = null, onglet = 'gps', choisi = null;
 if (!CONFIG.commercial) brancherMenuApplis('.brand', 'copilote');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 async function charger() {
   // Jusqu'à la fin d'un mois entier : les charges du mois sont réparties sur TOUS ses jours ouverts
   const auj = today(), fin = C.plus(`${C.plus(`${C.plus(auj, 45).slice(0, 7)}-28`, 4).slice(0, 7)}-01`, -1), debutPerso = `${C.plus(`${auj.slice(0, 7)}-01`, -1).slice(0, 7)}-01`;
-  const [d, perso, monde] = await Promise.all([db.copiloteDonnees(`${C.plus(auj, -790).slice(0, 7)}-01`, fin), db.coutPersonnel(debutPerso, fin).catch(() => null), db.tableauEquipe().catch(() => null)]);
-  S = { auj, d, monde, compare: C.joursComparables(d.jours), jours: d.jours, R: { ...DEPART, ...(d.reglages?.valide ? d.reglages : {}), meteo: d.reglages?.meteo === true }, neuf: !d.reglages?.valide, tva: Number(d.tva?.taux ?? 10), tvaSource: d.tva?.source || 'taux par défaut', perso, equipe: new Map((perso?.jours || []).map(x => [x.d, x])) };
+  const [d, perso, monde, gps, annees] = await Promise.all([db.copiloteDonnees(`${C.plus(auj, -790).slice(0, 7)}-01`, fin), db.coutPersonnel(debutPerso, fin).catch(() => null), db.tableauEquipe().catch(() => null), db.gpsEtat().catch(e => ({ erreur: e.message })), db.primesAnnees().catch(() => [])]);
+  S = { auj, d, monde, gps: gps?.erreur ? null : gps, gpsManque: /gps_etat/.test(gps?.erreur || ''), annee: annees?.find(a => a.id === gps?.annee?.id) || null, compare: C.joursComparables(d.jours), jours: d.jours, R: { ...DEPART, ...(d.reglages?.valide ? d.reglages : {}), meteo: d.reglages?.meteo === true }, neuf: !d.reglages?.valide, tva: Number(d.tva?.taux ?? 10), tvaSource: d.tva?.source || 'taux par défaut', perso, equipe: new Map((perso?.jours || []).map(x => [x.d, x])) };
   S.P = C.preparer(S.jours, auj);
 }
 const jourDe = j => S.P.J.get(j) || { j };
@@ -42,13 +44,13 @@ function vueJour() {
   const m = x.m && C.TEMPS[C.temps(x.m)], achats = (S.d.achats || []).find(a => a.mois === mois);
   const an = jourDe(C.plus(j, -364));
   const ligne = (nom, val, d = '') => `<tr><td>${nom}${d ? `<br><span class="muted small">${d}</span>` : ''}</td><td>${val}</td></tr>`;
-  const feu = (nom, etat, txt) => `<div class="co-feu ${etat}"><strong>${nom}</strong><span>${txt}</span></div>`;
+  const feu = (nom, etat, txt) => `<div class="co-feu ${etat}"><strong>${nom}${memo({ Équipe: 'part_equipe', Produits: 'part_produits', Ventes: 'objectif' }[nom])}</strong><span>${txt}</span></div>`;
   const partE = r && vise.v > 0 && plan === 'ok' ? r.equipe / vise.v * 100 : null, partM = r && ventes > 0 ? r.matiere / ventes * 100 : null;
   return `<div class="vue-head"><h2>Aujourd'hui</h2><label class="pr-choix"><span class="sr">Jour</span><input type="date" id="co-date" value="${j}" min="${S.jours[0].j}" max="${S.jours.at(-1).j}"></label></div>
     ${S.neuf ? '<p class="note">Les charges viennent de ton business plan. Vérifie-les dans Réglages, puis enregistre.</p>' : ''}
-    ${x.ferme && !reel ? '<div class="card"><p>Jour fermé.</p></div>' : !r ? '<div class="card"><p>Pas encore de ventes, d\'objectif ni d\'historique pour ce jour. Fixe ton objectif de l\'année dans Primes, ou importe tes anciennes ventes dans Réglages.</p></div>' : `
-    <div class="pr-heros"><p>${reel ? 'Il te reste' : 'Il devrait te rester'}, ${jourFr(j)}</p><div class="pr-gros ${r.reste < 0 ? 'co-moins' : ''}">${eur(r.reste)}</div>
-      <p>${reel ? 'Ventes' : 'Ventes prévues'} : <strong>${ttc(ventes)} TTC</strong>, soit ${eur(ventes)} HT.<br>Pour ne rien perdre : <strong>${ttc(r.seuil)} TTC</strong>, soit ${eur(r.seuil)} HT.</p>
+    ${x.ferme && !reel ? '<div class="card"><p>Jour fermé.</p></div>' : !r ? '<div class="card"><p>Pas encore de ventes, d\'objectif ni d\'historique pour ce jour. Trace ta route dans l\'onglet GPS, ou importe tes anciennes ventes dans Réglages.</p></div>' : `
+    <div class="pr-heros"><p>${reel ? 'Il te reste' : 'Il devrait te rester'}, ${jourFr(j)}${memo('reste')}</p><div class="pr-gros ${r.reste < 0 ? 'co-moins' : ''}">${eur(r.reste)}</div>
+      <p>${reel ? 'Ventes' : 'Ventes prévues'} : <strong>${ttc(ventes)} TTC</strong>, soit ${eur(ventes)} HT.<br>Pour ne rien perdre${memo('point_mort')} : <strong>${ttc(r.seuil)} TTC</strong>, soit ${eur(r.seuil)} HT.</p>
       <p class="pr-doux">${m ? `${m.icone} ${m.nom}, ${Math.round(x.m.t)}°. ` : ''}${x.resa ? `${x.resa} couverts réservés. ` : ''}${reel ? `Source : ${SOURCES[x.s]}.` : `Prévision d'après : ${METHODES[p.methode]}.`}${reel && an.v != null ? ` L'an dernier : ${eur(an.v)}.` : ''}</p></div>
     ${plan === 'ok' ? '' : `<p class="note">${plan === 'vide' ? 'L\'équipe n\'est pas comptée ou presque : remplis le planning et les salaires dans Schedule. Le vrai résultat sera plus bas.' : 'Le planning de cette semaine semble incomplet : le coût de l\'équipe est trop élevé pour l\'instant.'}</p>`}
     ${S.perso?.direction && Number(S.R.remuneration) > 0 ? '<p class="note">Ta rémunération est peut-être comptée deux fois : ici dans les Réglages, et dans une fiche salarié « Direction » de Schedule.</p>' : ''}${S.perso?.sans_salaire > 0 ? `<p class="note">${S.perso.sans_salaire} salarié(s) sans salaire renseigné dans Schedule : le coût de l'équipe est trop bas.</p>` : ''}
@@ -65,7 +67,7 @@ function vueJour() {
     ${j === S.auj ? equipeDuJour() : ''}
     ${alertes().map(a => `<div class="card co-alerte"><strong>${a.titre}</strong><p>${a.texte}</p></div>`).join('')}
     <div class="card"><h3>Fin ${jourFr(`${mois}-01`, { month: 'long' }).replace(/^([aeiouyéâ])/, 'd\'$1').replace(/^(?!d')/, 'de ')}</h3>
-      <p>À ce rythme : <strong>${ttc(f.total)} TTC</strong>, soit ${eur(f.total)} HT de ventes${f.objectif ? `, pour un objectif de ${eur(f.objectif)} HT (${ecart(f.total / f.objectif - 1)})` : ''}.</p>
+      <p>À ce rythme : <strong>${ttc(f.total)} TTC</strong>, soit ${eur(f.total)} HT de ventes${f.objectif ? `, pour un objectif de ${eur(f.objectif)} HT (${ecart(f.total / f.objectif - 1)})` : ''}.${memo('fin_mois')}</p>
       <p class="small">Déjà vendu : ${eur(f.fait)} HT. Encore prévu : ${eur(f.prevu)} HT.</p>${f.oublis ? `<p class="note">${f.oublis} jour${f.oublis > 1 ? 's' : ''} ouvert${f.oublis > 1 ? 's' : ''} sans ventes saisies : le total est sous-estimé.</p>` : ''}
       ${achats ? `<p class="small">Factures reçues dans Brigade : ${achats.n}, pour ${eur(achats.total)} HT, avoirs déduits${f.fait ? `, soit ${pc(achats.total / f.fait)} des ventes` : ''}. Le stock n'est pas déduit : l'inventaire donne le vrai coût.</p>` : ''}</div>`;
 }
@@ -103,7 +105,7 @@ function vuePrevision() {
   const tot = L.reduce((a, b) => a + (b.ventes || 0), 0), anc = L.map(b => jourDe(C.plus(b.j, -364)).v), aAn = anc.some(x => x != null);
   const eff = Object.entries(S.P.effets).filter(([k]) => k !== 'neutre');
   return `<h2>Les 14 prochains jours</h2>
-    <div class="pr-heros"><p>Ventes prévues</p><div class="pr-gros">${ttc(tot)} TTC</div><p>soit <strong>${eur(tot)}</strong> hors taxes</p><p class="pr-doux">${S.P.evolution ? `Tes 5 dernières semaines font ${ecart(S.P.evolution - 1)} par rapport à l'année précédente.` : 'La prévision devient plus juste à chaque journée saisie.'}</p></div>
+    <div class="pr-heros"><p>Ventes prévues${memo('prevision')}</p><div class="pr-gros">${ttc(tot)} TTC</div><p>soit <strong>${eur(tot)}</strong> hors taxes</p><p class="pr-doux">${S.P.evolution ? `Tes 5 dernières semaines font ${ecart(S.P.evolution - 1)} par rapport à l'année précédente.` : 'La prévision devient plus juste à chaque journée saisie.'}</p></div>
     ${S.R.meteo ? S.d.meteo?.erreur ? `<p class="note">Météo indisponible (${esc(S.d.meteo.erreur)}). Nouvel essai automatique dans quelques heures.</p>` : !avecMeteo ? '<p class="note">La météo arrive dans une minute ou deux.</p>' : ''
       : '<div class="card"><h3>Ajouter la météo</h3><p class="small">Gratuit, sans compte. Le service (institut météo norvégien) couvre environ 9 jours. Seule la position arrondie du restaurant lui est envoyée.</p><button class="btn primary" id="co-meteo">Activer la météo</button></div>'}
     <div class="card"><div class="co-jours">${L.map((b, i) => {
@@ -127,7 +129,7 @@ function vueComparer() {
     const c = C.comparer(S.jours, `${m}-01`, `${m}-31`), vendu = S.jours.filter(x => x.j.startsWith(m) && x.v != null).reduce((a, x) => a + x.v, 0);
     if (vendu) L.push([m, vendu, c]);
   }
-  return `<h2>Année précédente</h2><p class="muted small">Ventes hors taxes.</p><div class="co-cartes">${carte('Hier', C.comparer(S.jours, hier, hier))}${carte('7 derniers jours', C.comparer(S.jours, C.plus(S.auj, -7), hier))}${carte('Ce mois-ci', C.comparer(S.jours, `${mois}-01`, S.auj))}</div>
+  return `<h2>Année précédente${memo('comparer')}</h2><p class="muted small">Ventes hors taxes.</p><div class="co-cartes">${carte('Hier', C.comparer(S.jours, hier, hier))}${carte('7 derniers jours', C.comparer(S.jours, C.plus(S.auj, -7), hier))}${carte('Ce mois-ci', C.comparer(S.jours, `${mois}-01`, S.auj))}</div>
     <div class="card"><h3>Mois par mois</h3>${L.length ? `<div class="table-scroll"><table class="table-mini pr-plan"><thead><tr><th>Mois</th><th>Vendu</th><th>An dernier</th><th>Écart</th></tr></thead><tbody>${L.map(([m, x, c]) => `<tr><td>${jourFr(`${m}-01`, { month: 'short', year: '2-digit' })}</td><td>${eur(x)}</td><td>${c.n ? eur(c.avant) : '–'}</td><td>${c.n ? ecart(c.ecart) : '–'}${c.n && c.sans ? ' *' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Aucune vente enregistrée pour l\'instant.</p>'}
       <p class="muted small">Chaque jour est comparé au même jour de la semaine, 52 semaines plus tôt.${L.some(l => l[2].n && l[2].sans) ? ' * Une partie des jours n\'a pas d\'équivalent : l\'écart porte seulement sur les autres.' : ''}</p></div>
     <div class="card"><p>Pas encore d'année précédente ? <button class="btn" id="co-vers-import">Importer d'anciennes ventes</button></p></div>`;
@@ -152,12 +154,14 @@ function vueReglages() {
 }
 
 // ---------------------------------------------------------------- Affichage et actions
-const VUES = { jour: vueJour, prevision: vuePrevision, comparer: vueComparer, reglages: vueReglages };
+const ctxGps = () => ({ tva: S.tva, annee: S.annee, mois: moisGps(S.gps), manque: S.gpsManque });
+const VUES = { gps: () => vueGps(S.gps, ctxGps()), jour: vueJour, prevision: vuePrevision, comparer: vueComparer, reglages: vueReglages };
 function dessiner() {
   const visibles = ONGLETS.filter(([id]) => id !== 'comparer' || S.compare >= C.JOURS_POUR_COMPARER);   // « Comparer » arrive tout seul dès qu'il y a assez de ventes
   v.innerHTML = VUES[onglet]();
   $('#tabs').innerHTML = visibles.map(([id, i, l]) => `<button data-vue="${id}" class="${id === onglet ? 'active' : ''}"><span>${i}</span>${l}</button>`).join('');
   $$('#tabs button').forEach(b => b.addEventListener('click', () => { onglet = b.dataset.vue; window.scrollTo(0, 0); dessiner(); }));
+  if (onglet === 'gps') brancherGps(v, S.gps, ctxGps(), async () => { await charger(); dessiner(); });
   $('#co-date')?.addEventListener('change', e => { if (e.target.value) { choisi = e.target.value; dessiner(); } });
   $('#co-vers-import')?.addEventListener('click', () => { onglet = 'reglages'; dessiner(); $('#f-import').scrollIntoView(); });
   $('#co-saisie')?.addEventListener('submit', e => { e.preventDefault(); agir(() => db.copiloteVentes([{ jour: choisi || S.auj, ventes: Number(e.target.ventes.value) }]), 'Ventes enregistrées.'); });
@@ -197,4 +201,4 @@ async function demarrer() {
 }
 demarrer();
 // Page restée ouverte : on rafraîchit au retour, sans effacer une saisie en cours
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S && onglet !== 'reglages' && !v.contains(document.activeElement)) charger().then(dessiner).catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S && onglet !== 'reglages' && !document.querySelector('dialog[open]') && !v.contains(document.activeElement)) charger().then(dessiner).catch(() => {}); });

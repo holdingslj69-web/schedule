@@ -17,6 +17,8 @@ import { vueRegistre, ouvrirFicheAdmin } from './registre.js';
 import { conseillerPlanning } from './copilote-conseils.js';
 import { preparer, prevoir, attendu, ventesPeriode, repartirObjectif, joursOuverts, temps, TEMPS } from './copilote-calculs.js';
 import { autour, aVenir, CONNU_JUSQUAU } from './evenements.js';
+import { bandeauGps, couleurJour } from './gps.js';
+import { memo } from './memo.js';
 import { apercuImpression } from './miseEnPage.js';
 import { imagePlanning } from './planningImage.js';
 import { ouvrirDossier } from './dossier.js';
@@ -213,6 +215,7 @@ function vuePlanning(v) {
       <button class="btn" data-act="envoyer">Envoyer à l'équipe</button>
       <button class="btn primary" data-act="publier">${pub ? 'Republier' : 'Publier'}</button>
     </div>
+    ${S.admin ? bandeauGps(S.gps, Number(charges().tva) || 0) : ''}
     ${pub ? '<div class="note">Semaine publiée : tes modifications sont visibles tout de suite par l\'équipe. Préviens les salariés concernés de tout changement et respecte les délais de prévenance (7 jours ouvrés pour un temps partiel, sauf accord prévoyant moins).</div>' : ''}
     ${S.rappelFeries ? `<div class="note">🎉 Choisis les jours fériés chômés de ${S.rappelFeries} et préviens l'équipe (à faire au plus tard le 15 décembre). <a href="#" data-act="feries">Les choisir</a></div>` : ''}
     ${feriesSansChoix(jours).length ? `<div class="note">🎉 ${feriesSansChoix(jours).map(x => `${esc(x.nom)} (${fmtDayLong(x.d)})`).join(', ')} : les jours fériés chômés de ${[...new Set(feriesSansChoix(jours).map(x => x.d.slice(0, 4)))].join(' et ')} ne sont pas encore choisis, ce jour apparaît donc comme un jour normal. ${S.admin ? '<a href="#" data-act="feries-semaine">Les choisir</a>' : 'Demande à un administrateur de les choisir.'}</div>` : ''}
@@ -250,6 +253,7 @@ async function chargerCopilote(jusqua = null) {
   if (!S.admin || (S.copilote && S.copilote.jusqua >= fin && Date.now() - S.copilote.le < 600000)) return;
   let tard = false;
   const lire = db.copiloteDonnees(addDays(fin, -850), fin).then(d => ({ le: Date.now(), jusqua: fin, regle: d.reglages?.valide === true, jours: d.jours, tva: d.tva, R: { seuil_equipe: 35, heures_min: 16, ...(d.reglages?.valide ? d.reglages : {}) }, P: preparer(d.jours, today()) })).catch(() => null);
+  db.gpsEtat().then(g => { const neuf = !S.gps; S.gps = g; if (neuf && g?.annee && S.vue === 'planning' && !document.querySelector('dialog[open], .modal')) vuePlanning($('#vue')); }).catch(() => { /* script v29 pas encore lancé : planning comme avant */ });
   S.copilote = await Promise.race([lire, new Promise(r => setTimeout(() => { tard = true; r(null); }, 5000))]);
   // Réponse lente : on redessine à l'arrivée, sans laisser de chiffres calculés sans elle
   if (tard) lire.then(r => { if (r) { S.copilote = r; if (S.vue === 'planning' && !document.querySelector('dialog[open], .modal')) vuePlanning($('#vue')); } });
@@ -289,13 +293,13 @@ function conseilSemaine(emps, jours) {
   return conseillerPlanning({ jours: lignes, coutHeure: h ? cout / h : 0, contrats, seuil: Number(S.copilote.R.seuil_equipe), minimum: Number(S.copilote.R.heures_min) });
 }
 // Une ligne de montants : TTC en grand (comme sur la caisse), HT dessous. Les totaux sont la somme des jours affichés.
-function ligneTtcHt(cls, titre, aide, jours, ht, tva, vide) {
+function ligneTtcHt(cls, titre, aide, jours, ht, tva, vide, marque = () => '') {
   const H = jours.map(d => (ht[d] > 0 ? Math.round(ht[d]) : null)), T = H.map(x => (x == null ? null : Math.round(x * (1 + tva / 100)))), som = l => l.reduce((a, x) => a + (x || 0), 0);
   const cell = (t, h) => `<strong>${euros(t)}</strong> <small>TTC</small><div class="ht">${euros(h)} HT</div>`;
-  return `<tr class="${cls}"><th class="emp">${titre}<div class="emp-meta">${aide}</div></th>${jours.map((d, i) => `<td>${H[i] == null ? `<span class="muted">${vide(d)}</span>` : cell(T[i], H[i])}</td>`).join('')}<td>${som(H) ? cell(som(T), som(H)) : '—'}</td></tr>`;
+  return `<tr class="${cls}"><th class="emp">${titre}<div class="emp-meta">${aide}</div></th>${jours.map((d, i) => `<td>${H[i] == null ? `<span class="muted">${vide(d)}</span>` : `${marque(d)} ${cell(T[i], H[i])}`}</td>`).join('')}<td>${som(H) ? cell(som(T), som(H)) : '—'}</td></tr>`;
 }
 function ligneCopilote(c) {
-  return `<tr class="ligne-copilote"><th class="emp">◎ Heures conseillées<div class="emp-meta">selon les ventes ci-dessus, hors direction</div></th>${c.jours.map(j => {
+  return `<tr class="ligne-copilote"><th class="emp">◎ Heures conseillées${memo('heures_conseillees')}<div class="emp-meta">selon les ventes ci-dessus, hors direction</div></th>${c.jours.map(j => {
     if (j.ferme) return `<td><span class="muted">fermé</span>${j.heures ? '<div class="cp-plus">équipe prévue</div>' : ''}</td>`;
     if (j.conseil == null) return '<td><span class="muted">—</span></td>';
     return `<td><strong>${j.conseil} h</strong>${!j.heures ? '' : j.ecart ? `<div class="${j.ecart > 0 ? 'cp-plus' : 'cp-moins'}">${j.ecart > 0 ? `${j.ecart} h en trop` : `${-j.ecart} h en moins`}</div>` : '<div class="cp-ok">✓ bien</div>'}</td>`;
@@ -413,7 +417,10 @@ function lignesArgent(emps, jours, couts, conseil, manquants) {
   const ch = charges(), P = S.copilote?.P, ferme = d => (jourFerme(d) ? 'fermé' : '—');
   const ventes = Object.fromEntries(jours.map(d => { return [d, P ? attendu(P, d).v : null]; })), taux = Number(ch.tva).toLocaleString('fr-FR');
   let h = '';
-  if (jours.some(d => ventes[d] > 0)) {
+  // GPS : ce qu'il faut vendre (rattrapage compris), et la couleur des jours déjà vendus
+  const G = S.gps?.annee ? new Map(S.gps.jours.map(x => [x.j, x])) : null, gps = d => { const x = G?.get(d); return x && (x.v ?? x.f ?? x.o); };
+  if (G && jours.some(d => gps(d) > 0)) h += ligneTtcHt('ligne-ventes', `🧭 À vendre${memo('gps_jour')}`, 'ton GPS, rattrapage compris ; déjà vendu : 🟢 🟠 🔴', jours, Object.fromEntries(jours.map(d => [d, gps(d)])), ch.tva, ferme, d => couleurJour(G.get(d)));
+  else if (jours.some(d => ventes[d] > 0)) {
     const noms = { vendu: 'déjà vendu', objectif: 'objectif de l\'année', prevision: 'prévision' }, sources = new Set(jours.filter(d => ventes[d] > 0).map(d => noms[attendu(P, d).source]));
     h += ligneTtcHt('ligne-ventes', sources.has(noms.objectif) ? 'Objectif de ventes' : sources.has(noms.prevision) ? 'Ventes prévues' : 'Ventes', `d'après : ${[...sources].join(', ')}`, jours, ventes, ch.tva, ferme);
   }
@@ -423,19 +430,19 @@ function lignesArgent(emps, jours, couts, conseil, manquants) {
   const part = (c, v) => (v > 0 && c > 0 ? `<div class="taux ${etatTaux(c / v * 100, seuil)}">${pourcent(c / v * 100)}</div>` : '');
   // Le pourcentage de la semaine n'a de sens que si chaque jour où l'équipe travaille a des ventes prévues
   const complet = jours.every((d, i) => !E[i] || ventes[d] > 0);
-  if (tot) h += `<tr class="ligne-cout"><th class="emp">Masse salariale<div class="emp-meta">salaires et charges, en % des ventes HT, repère ${seuil} %</div></th>${jours.map((d, i) => `<td>${E[i] ? `<strong>${euros(E[i])}</strong>${part(couts.jours[d], ventes[d])}` : '—'}</td>`).join('')}<td><strong>${euros(tot)}</strong>${complet ? part(couts.total, jours.reduce((a, d) => a + (ventes[d] || 0), 0)) : ''}</td></tr>`;
+  if (tot) h += `<tr class="ligne-cout"><th class="emp">Masse salariale${memo('masse_salariale')}<div class="emp-meta">salaires et charges, en % des ventes HT, repère ${seuil} %</div></th>${jours.map((d, i) => `<td>${E[i] ? `<strong>${euros(E[i])}</strong>${part(couts.jours[d], ventes[d])}` : '—'}</td>`).join('')}<td><strong>${euros(tot)}</strong>${complet ? part(couts.total, jours.reduce((a, d) => a + (ventes[d] || 0), 0)) : ''}</td></tr>`;
   const notes = [];
   if (manquants) notes.push(`⚠️ ${manquants} salaire${manquants > 1 ? 's' : ''} non renseigné${manquants > 1 ? 's' : ''} : le coût de l'équipe et le point mort sont trop bas.`);
   if (P) {
     const reste = jours.filter(d => attendu(P, d).source === 'objectif'), som = f => reste.reduce((t, d) => t + (f(d) || 0), 0), o = som(d => P.J.get(d).o), cap = som(d => P.J.get(d).cap ?? P.J.get(d).o);
-    if (!reste.length && jours.some(d => attendu(P, d).source !== 'vendu' && !jourFerme(d))) notes.push('⚠️ Pas d\'objectif pour cette semaine : fixe-le dans <a href="primes.html">Primes › Année</a>. Les ventes et la masse salariale le suivront.');
-    if (cap > o * 1.02) notes.push(`Pour rattraper le retard du trimestre, il faudrait ${euros(cap)} HT sur ces jours au lieu de ${euros(o)}.`);
+    if (!reste.length && jours.some(d => attendu(P, d).source !== 'vendu' && !jourFerme(d))) notes.push('⚠️ Pas d\'objectif pour cette semaine : trace ta route dans <a href="copilote.html">Chiffres › GPS</a>. Les ventes et la masse salariale le suivront.');
+    if (!G && cap > o * 1.02) notes.push(`Pour rattraper le retard du trimestre, il faudrait ${euros(cap)} HT sur ces jours au lieu de ${euros(o)}.`);
     const sur = reste.filter(d => ['deux', 'annee', 'recent'].includes(prevoir(P, d).methode)), pv = sur.reduce((t, d) => t + prevoir(P, d).v, 0), ov = sur.reduce((t, d) => t + P.J.get(d).o, 0), cv = sur.reduce((t, d) => t + couts.jours[d], 0);
     if (sur.length && pv > 0 && cv > 0 && pv < ov * .95) notes.push(`⚠️ À ton rythme actuel, ces jours feraient plutôt ${euros(pv)} HT au lieu de ${euros(ov)} : la masse salariale serait de ${pourcent(cv / pv * 100)}.`);
   }
   if (!ch.fixes) notes.push('⚠️ Point mort non affiché : renseigne d\'abord ton loyer et tes autres charges dans Copilote › Réglages.');
   else if (tot) {
-    h += ligneTtcHt('point-mort', 'Point mort', 'ventes à faire pour ne rien perdre', jours, pointMort(jours, couts, ch), ch.tva, ferme);
+    h += ligneTtcHt('point-mort', `Point mort${memo('point_mort')}`, 'ventes à faire pour ne rien perdre', jours, pointMort(jours, couts, ch), ch.tva, ferme);
     if (ch.copilote && Number(S.copilote.R.remuneration) > 0 && emps.some(e => e.role === 'direction' && couts.par[e.id])) notes.push('⚠️ Ta rémunération est peut-être comptée deux fois : dans Copilote › Réglages et dans une fiche salarié « Direction ».');
   }
   if (h) h += `<tr class="ligne-notes"><td colspan="${jours.length + 2}">${notes.map(n => `<div class="alerte-txt">${n}</div>`).join('')}TVA moyenne : ${taux} % (${esc(ch.tvaSource)}). Charges : ${ch.source}. Les salaires n'ont pas de TVA. Estimations, à faire valider par ton comptable.${S.meteo?.active ? ' Météo : <a href="https://api.met.no/" target="_blank" rel="noopener">MET Norway</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank" rel="noopener">CC BY 4.0</a>, résumée par jour.' : ''}</td></tr>`;
@@ -1388,7 +1395,7 @@ function tauxMois(lignes, joursMois) {
   const cout = lignes.reduce((t, l) => t + l.cout, 0), P = S.copilote?.P;
   if (!P || !cout) return '';
   const v = ventesPeriode(P, joursMois, d => !jourFerme(d)), seuil = Number(S.copilote.R.seuil_equipe) || 35;
-  if (!(v.ventes > 0)) return '<p class="note">Taux de masse salariale non affiché : il manque des ventes ce mois-ci. Fixe ton objectif dans <a href="primes.html">Primes › Année</a> ou saisis les ventes.</p>';
+  if (!(v.ventes > 0)) return '<p class="note">Taux de masse salariale non affiché : il manque des ventes ce mois-ci. Trace ta route dans <a href="copilote.html">Chiffres › GPS</a> ou saisis les ventes.</p>';
   const p = cout / v.ventes * 100, oublis = joursMois.filter(d => d < today() && !['vendu', 'ferme'].includes(attendu(P, d).source) && !jourFerme(d)).length, sans = lignes.filter(l => !l.renseigne).length;
   return `<div class="note taux-mois"><strong>Masse salariale : <span class="taux ${etatTaux(p, seuil)}">${pourcent(p)}</span> des ventes HT</strong><span class="small">${euros(cout)} pour ${euros(v.ventes)} de ventes : ${euros(v.vendu)} déjà vendus${v.vise ? ` et ${euros(v.vise)} ${joursMois.some(d => attendu(P, d).source === 'objectif') ? 'd\'objectif' : 'prévus'}` : ''}. Repère : ${seuil} %.</span>${oublis ? `<span class="small">⚠️ ${oublis} jour${oublis > 1 ? 's' : ''} passé${oublis > 1 ? 's' : ''} sans ventes saisies, compté${oublis > 1 ? 's' : ''} à l'objectif ou à la prévision.</span>` : ''}${sans ? `<span class="small">⚠️ ${sans} salaire${sans > 1 ? 's' : ''} non renseigné${sans > 1 ? 's' : ''} : le taux est trop bas.</span>` : ''}</div>`;
 }
