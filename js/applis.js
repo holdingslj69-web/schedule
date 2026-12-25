@@ -81,6 +81,7 @@ if (typeof location !== 'undefined' && !location.hostname.endsWith('github.io') 
     { id: 'tableau', lettre: '◎', nom: 'Chiffres', sous: 'Où j\'en suis aujourd\'hui', href: CAISSE + 'tableau/' });
 }
 if (SUITE) {
+  Object.assign(APPLIS.find(a => a.id === 'brigade'), { lettre: 'A', nom: 'Achats & Marges', href: CAISSE + 'achats/' });
   const garder = ['schedule', 'copilote', 'primes', 'brigade', 'documents', 'carte', 'hygiene', 'macom', 'aide'];
   for (let i = APPLIS.length - 1; i >= 0; i--) if (!garder.includes(APPLIS[i].id)) APPLIS.splice(i, 1);
   APPLIS.unshift({ id: 'accueil', lettre: '⌂', nom: 'Accueil', sous: 'Tous mes modules', href: '/' });
@@ -185,7 +186,7 @@ function appliquerAccueil() {
 }
 // Suite vendue : page d'un module qui n'est pas (ou plus) dans l'abonnement → un bandeau le dit ; lire et exporter restent possibles
 function bandeauModule() {
-  const id = Object.keys(MODULE).find(k => !['copilote', 'primes'].includes(k) && location.pathname.startsWith(CAISSE + k + '/'));
+  const id = Object.keys(MODULE).find(k => !['copilote', 'primes'].includes(k) && location.pathname.startsWith(CAISSE + (k === 'brigade' ? 'achats' : k) + '/'));
   document.getElementById('bandeau-module')?.remove();
   if (!SUITE || !id || location.pathname.endsWith('/voir.html') || modulePaye(id)) return;
   const b = document.createElement('p'); b.id = 'bandeau-module'; b.setAttribute('role', 'status');
@@ -196,9 +197,12 @@ function bandeauModule() {
 if (typeof window !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', appliquerAccueil); else appliquerAccueil();
   actualiserMasquees().then(() => { if (SUITE) bandeauModule(); });
+  if (SUITE) import('/suite/ouverture.js').then(m => { moduleTuto = m.moduleIci; revoirTuto = m.revoirTuto; m.ouverture(CONFIG); }).catch(() => {});   // formulaire de départ et mini-tuto
 }
 
+let moduleTuto = null, revoirTuto = null;      // suite vendue : mini-tuto du module ouvert
 export function ouvrirMenuApplis(actuelle, ancre, extras = []) {
+  if (moduleTuto && revoirTuto) extras = [...extras, { icone: '▷', label: 'Revoir le mini-tuto', action: () => revoirTuto(infosAccueil()?.niveau) }];
   const ancien = document.getElementById('menu-applis');
   if (ancien) { ancien.remove(); return; }
   const m = document.createElement('div');
