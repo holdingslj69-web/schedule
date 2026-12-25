@@ -71,6 +71,15 @@
       et les documents (contrats, avenants, courriers, relevés) sont fournis à titre indicatif, à partir des informations saisies par le Client et des règles connues à la date indiquée dans l'appli.
       <strong>Ils ne constituent pas un conseil juridique, social ou comptable.</strong> Le Client reste seul responsable de ses décisions d'employeur, de ses déclarations (DPAE, paie, URSSAF) et des documents qu'il fait signer :
       il les fait vérifier par son expert-comptable, son cabinet de paie ou un juriste. Les documents générés portent la mention « modèle à faire contrôler » tant que le Client ne l'a pas retirée.</p>
+    <div data-suite hidden>
+    <h3>6 bis. Les autres modules</h3>
+    <p>Les présentes conditions valent pour chaque module souscrit. Chaque module a son propre abonnement ; en arrêter un ne touche pas aux autres. Un module arrêté reste consultable et exportable, sans ajout possible.</p>
+    <ul><li><strong>Hygiène</strong> : aide à tenir le registre et le plan de maîtrise sanitaire. Les durées et températures proposées sont des repères : le Client fixe les siennes et reste responsable de la sécurité de ses denrées. Une sonde ou une alerte peut tomber en panne : le Client garde un contrôle par ses propres moyens.</li>
+      <li><strong>Brigade et Documents</strong> : la lecture automatique des factures peut se tromper. Le Client vérifie les montants, les dates et les échéances. Documents ne remplace ni la comptabilité, ni une plateforme agréée de facturation électronique.</li>
+      <li><strong>La Carte</strong> : le Client est seul responsable des prix, des allergènes, des origines et des mentions affichés à ses clients.</li>
+      <li><strong>Ma Com'</strong> : le Client s'assure de ses droits sur les photos, de l'accord des personnes reconnaissables et du respect de la loi Évin. Les textes proposés par l'intelligence artificielle sont à relire avant publication.</li>
+      <li><strong>Intelligence artificielle</strong> : le nombre de lectures automatiques est limité chaque mois et par établissement ; au-delà, la saisie à la main reste possible.</li></ul>
+    </div>
     <h3>7. Obligations du Client</h3>
     <ul><li>saisir des informations exactes et à jour, et vérifier les documents avant de les utiliser ;</li>
       <li>informer son équipe de l'utilisation de Schedule et de ses finalités (planning, temps de travail, paie, alertes de retard aux responsables), consulter le CSE s'il en existe un ;</li>
@@ -104,6 +113,8 @@
       <tr><th>Données</th><td>Identité, coordonnées, poste, qualification, contrat et horaires, salaire et taux horaire, horaires prévus et pointés, demandes d'absence, compteurs de congés,
         informations du registre du personnel et de la DPAE (dont date et lieu de naissance, nationalité, titre de travail et, s'il est saisi, numéro de sécurité sociale), situation au regard de la mutuelle,
         bulletins de paie déposés, code de pointage (gardé sous forme chiffrée).</td></tr>
+      <tr data-suite hidden><th>Autres modules</th><td>Hygiène : prénom de la personne qui fait un relevé, attestations de formation, photos des livraisons. Brigade et Documents : factures et coordonnées des fournisseurs.
+        Ma Com' : photos et vidéos, textes des avis clients. La Carte : aucune donnée personnelle.</td></tr>
       <tr><th>Données sensibles</th><td>Justificatifs d'absence qui peuvent contenir des données de santé (arrêt de travail) : accès limité aux responsables autorisés, motif médical jamais affiché dans les alertes. Pas de géolocalisation ni de photo au pointage.</td></tr>
     </table>
     <h3>3. Obligations de l'éditeur</h3>
@@ -121,6 +132,7 @@
       <tr><th>Prestataire</th><th>Rôle</th><th>Lieu des données</th></tr>
       <tr><td>Supabase Inc.</td><td>Base de données, comptes, fichiers déposés, fonctions serveur</td><td>Paris (France) ; société américaine : clauses contractuelles types et Data Privacy Framework</td></tr>
       <tr><td>Cloudflare, Inc.</td><td>Diffusion des fichiers de l'application (aucune donnée de l'équipe stockée)</td><td>Réseau mondial ; clauses contractuelles types</td></tr>
+      <tr data-suite hidden><td>Cloudflare, Inc. (Workers AI)</td><td>Lecture automatique des factures et des bons de livraison, aide à la rédaction : le document est lu puis oublié, rien n'est gardé par notre service</td><td>Réseau mondial ; clauses contractuelles types</td></tr>
       <tr><td>Apple, Google, Mozilla</td><td>Acheminement des notifications sur les téléphones (contenu chiffré, sans motif d'absence)</td><td>Selon l'appareil</td></tr>
       <tr><td>Prestataire de paiement (ex. Stripe Payments Europe)</td><td>Paiement de l'abonnement (aucune donnée de l'équipe)</td><td>Union européenne</td></tr>
     </table>
@@ -154,6 +166,7 @@
     const vide = t => `<span class="vide">[${t}]</span>`;
     const NOMS = { raison: 'raison sociale de l\'éditeur', forme: 'forme juridique', capital: 'capital', siege: 'adresse du siège', rcs: 'RCS', tva: 'n° de TVA', directeur: 'directeur de la publication', email: 'e-mail de contact', telephone: 'téléphone' };
     const fr = d => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    document.querySelectorAll('[data-suite]').forEach(x => { x.hidden = !CONFIG.suite; });
     document.querySelectorAll('[data-e]').forEach(x => { const v = CONFIG.editeur?.[x.dataset.e]; x.innerHTML = v ? esc(v) : vide(NOMS[x.dataset.e]); });
     document.querySelectorAll('[data-p="essai"]').forEach(x => { x.textContent = CONFIG.produit?.essaiJours || 30; });
     document.querySelectorAll('[data-p="prix"]').forEach(x => { x.innerHTML = CONFIG.produit?.prix ? esc(CONFIG.produit.prix) : vide('prix de l\'abonnement'); });

@@ -20,7 +20,7 @@ const JOURS = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
 const DEPART = { loyer: 1750, fonctionnement: 4950, remuneration: 1617, prets: 2158, cout_matiere: 32, frais_carte: 1, seuil_equipe: 35, heures_min: 16, ouverts: [true, true, true, true, true, true, true], meteo: false };
 const SOURCES = { brigade: 'Brigade', primes: 'Primes', copilote: 'saisie du Copilote' };
 let S = null, onglet = 'gps', choisi = null;
-if (!CONFIG.commercial) brancherMenuApplis('.brand', 'copilote');
+if (!CONFIG.commercial || CONFIG.suite) brancherMenuApplis('.brand', 'copilote');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 async function charger() {

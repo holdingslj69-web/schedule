@@ -74,6 +74,15 @@ begin
     where m.en_vente or public.module_ok(o, m.code)), '[]'::json);
 end $$;
 
+-- L'équipe sert à tous les modules : elle reste modifiable dès qu'un module est ouvert (ex. Hygiène sans Schedule)
+do $$ declare d text := pg_get_functiondef('public.abonnement_verifier()'::regprocedure); begin
+  if d not like '%suite_abonnements%' then
+    execute replace(d, 'if not public.abonnement_ok(', 'if tg_table_name = ''employees'' and exists (select 1 from suite_abonnements a where a.owner_id = coalesce(new.owner_id, public.mon_etablissement())
+      and a.actif_jusqu + public.abonnement_jours_grace() >= current_date and exists (select 1 from etablissements e where e.owner_id = a.owner_id and e.statut in (''essai'', ''actif''))) then return new; end if;
+  if not public.abonnement_ok(');
+  end if;
+end $$;
+
 -- ------------------------------------------------------------------ Paiements Stripe (appelé par la fonction serveur seulement)
 create table if not exists public.suite_avis_stripe (
   id text primary key, type text not null default '', recu_le timestamptz not null default now()

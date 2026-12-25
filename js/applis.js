@@ -5,7 +5,9 @@
 import { CONFIG } from './config.js';   // js/config.js du dépôt (caisse ou Schedule) : sa version s'affiche en bas des pages
 const CAISSE = '/caisse/';
 // Version commerciale de Schedule (CONFIG.commercial) : ses propres pages légales, sans les applis du Bistrot
-export const PAGE_LEGALE = CONFIG?.commercial ? 'legal.html' : CAISSE + 'legal.html';
+// Suite vendue (CONFIG.suite, construite par vente/construire.py) : tous les modules sur un même site, chacun ouvert s'il est payé
+const SUITE = !!CONFIG?.suite, NOM_SUITE = SUITE ? CONFIG.suite.nom : 'Le Bistrot';
+export const PAGE_LEGALE = SUITE ? '/schedule/legal.html' : CONFIG?.commercial ? 'legal.html' : CAISSE + 'legal.html';
 // ------------------------------------------------------------------ Mode kiosque (tablette fixe du Bistrot)
 // Activé par le gérant sur l'appareil (Espace gérant › Appareils) : seules Pointeuse, Caisse et Écran cuisine s'ouvrent,
 // toute session personnelle restée sur l'appareil est fermée, on change de personne avec son code (caisse, pointeuse),
@@ -78,9 +80,15 @@ if (typeof location !== 'undefined' && !location.hostname.endsWith('github.io') 
   APPLIS.unshift({ id: 'accueil', lettre: '⌂', nom: 'Toutes les applis', sous: 'Page d\'accueil du Bistrot', href: '/' },
     { id: 'tableau', lettre: '◎', nom: 'Chiffres', sous: 'Où j\'en suis aujourd\'hui', href: CAISSE + 'tableau/' });
 }
+if (SUITE) {
+  const garder = ['schedule', 'copilote', 'primes', 'brigade', 'documents', 'carte', 'hygiene', 'macom', 'aide'];
+  for (let i = APPLIS.length - 1; i >= 0; i--) if (!garder.includes(APPLIS[i].id)) APPLIS.splice(i, 1);
+  APPLIS.unshift({ id: 'accueil', lettre: '⌂', nom: 'Accueil', sous: 'Tous mes modules', href: '/' });
+  APPLIS.push({ id: 'modules', lettre: '⚙︎', nom: 'Réglages', sous: 'Restaurant, modules, accès de l\'équipe', href: '/suite/' });
+}
 // ------------------------------------------------------------------ Les portes (24/12/2026) : le service, puis cinq portes au lieu d'une liste de 17 applis
 // Une porte s'ouvre si l'on a accès à au moins une de ses applis (et si elle n'est pas masquée) ; elle mène à la première.
-const SERVICE = ['caisse', 'cuisine', 'hygiene'];
+const SERVICE = SUITE ? ['hygiene'] : ['caisse', 'cuisine', 'hygiene'];
 export const PORTES = [
   { id: 'chiffres', lettre: '◎', nom: 'Chiffres', sous: 'Où j\'en suis, prévisions', ids: ['tableau', 'copilote'] },
   { id: 'achats', lettre: 'B', nom: 'Achats', sous: 'Factures, prix, fiches techniques, inventaire', ids: ['brigade', 'documents'] },
@@ -88,10 +96,16 @@ export const PORTES = [
   { id: 'clients', lettre: 'L', nom: 'Clients', sous: 'Carte, réseaux, site et boutique, fidélité', ids: ['carte', 'macom', 'site', 'fideles'], groupe: true },
   { id: 'reglages', lettre: '⚙︎', nom: 'Réglages', sous: 'Espace gérant : carte de la caisse, ventes, accès', ids: ['gestion'] },
 ];
+if (SUITE) Object.assign(PORTES.at(-1), { nom: 'Réglages', sous: 'Restaurant, modules, accès de l\'équipe', ids: ['modules'] });
 // Ce que la personne voit : null tant qu'on ne la connaît pas (tout est montré, chaque appli contrôle son accès)
 const estResponsable = x => !x || ['proprietaire', 'admin', 'manager'].includes(x.niveau);
+// Suite vendue : le module de chaque appli (l'équipe sert à tous, elle reste toujours accessible)
+const MODULE = { copilote: 'schedule', primes: 'schedule', brigade: 'brigade', documents: 'documents', carte: 'carte', hygiene: 'hygiene', macom: 'macom' };
+export const modulePaye = (id, x = infosAccueil()) => !SUITE || !MODULE[id] || !Array.isArray(x?.modules) || x.modules.some(m => m.ouvert && (m.code === MODULE[id] || (id === 'documents' && m.code === 'brigade')));
 function appliOuverte(id, x) {
+  if (SUITE && (!APPLIS.some(a => a.id === id) || !modulePaye(id, x))) return false;
   if (!x) return true;
+  if (id === 'modules') return ['proprietaire', 'admin'].includes(x.niveau);
   if (id === 'schedule') return true;
   if (['copilote', 'primes'].includes(id)) return ['proprietaire', 'admin'].includes(x.niveau);
   if (id === 'fideles') return estResponsable(x);
@@ -119,7 +133,7 @@ export function definirMasquees(liste) {
 }
 // Lecture du réglage dans la base avec la session déjà ouverte sur l'appareil (applis de la caisse ou Schedule)
 async function actualiserMasquees() {
-  if (typeof localStorage === 'undefined' || CONFIG?.commercial || !CONFIG?.supabaseUrl) return;
+  if (typeof localStorage === 'undefined' || (CONFIG?.commercial && !SUITE) || !CONFIG?.supabaseUrl) return;
   let jeton = null;
   for (const k of ['caisse-gerant', 'schedule-session', ...Object.keys(localStorage).filter(x => /^sb-.*-auth-token$/.test(x))]) {
     try { const v = JSON.parse(localStorage.getItem(k) || 'null'); if (v?.access_token && (!v.expires_at || v.expires_at * 1000 > Date.now())) { jeton = v.access_token; break; } } catch { /* clé illisible */ }
@@ -127,9 +141,9 @@ async function actualiserMasquees() {
   if (!jeton) return;
   try {
     const h = { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.supabaseKey, Authorization: `Bearer ${jeton}` }, body: '{}' };
-    const [r, r2] = await Promise.all([fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/applis_masquees`, h), fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/accueil_moi`, h)]);
+    const [r, r2, r3] = await Promise.all(['applis_masquees', 'accueil_moi', ...(SUITE ? ['mes_modules'] : [])].map(f => fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/${f}`, h)));
     if (r.ok) definirMasquees(await r.json());
-    if (r2.ok) { const moi = await r2.json(); if (moi) { localStorage.setItem(CLE_ACCUEIL, JSON.stringify({ ...moi, le: Date.now() })); appliquerAccueil(); } }
+    if (r2.ok) { const moi = await r2.json(); if (moi) { if (r3?.ok) moi.modules = await r3.json(); localStorage.setItem(CLE_ACCUEIL, JSON.stringify({ ...moi, le: Date.now() })); appliquerAccueil(); } }
   } catch { /* hors ligne : on garde le réglage de l'appareil */ }
 }
 // ------------------------------------------------------------------ Accueil par rôle et pastilles (supabase/badges_v1.sql)
@@ -169,9 +183,19 @@ function appliquerAccueil() {
   }
   lien.textContent = toutAfficher ? 'Masquer à nouveau' : `Afficher ce qui est masqué (${noms.length})`;
 }
+// Suite vendue : page d'un module qui n'est pas (ou plus) dans l'abonnement → un bandeau le dit ; lire et exporter restent possibles
+function bandeauModule() {
+  const id = Object.keys(MODULE).find(k => !['copilote', 'primes'].includes(k) && location.pathname.startsWith(CAISSE + k + '/'));
+  document.getElementById('bandeau-module')?.remove();
+  if (!SUITE || !id || location.pathname.endsWith('/voir.html') || modulePaye(id)) return;
+  const b = document.createElement('p'); b.id = 'bandeau-module'; b.setAttribute('role', 'status');
+  b.style.cssText = 'margin:0;padding:12px 16px;background:#f3e8cf;color:#1f2a24;font:15px/1.4 system-ui;text-align:center';
+  b.innerHTML = 'Ce module n\'est pas dans ton abonnement : tu peux lire et exporter, pas ajouter. <a href="/suite/#modules" style="color:inherit;font-weight:700">Voir mes modules</a>';
+  document.body.prepend(b);
+}
 if (typeof window !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', appliquerAccueil); else appliquerAccueil();
-  actualiserMasquees();
+  actualiserMasquees().then(() => { if (SUITE) bandeauModule(); });
 }
 
 export function ouvrirMenuApplis(actuelle, ancre, extras = []) {
@@ -180,7 +204,7 @@ export function ouvrirMenuApplis(actuelle, ancre, extras = []) {
   const m = document.createElement('div');
   m.setAttribute('role', 'navigation');
   m.id = 'menu-applis';
-  m.setAttribute('aria-label', 'Applis du Bistrot');
+  m.setAttribute('aria-label', SUITE ? 'Mes modules' : 'Applis du Bistrot');
   const r = ancre?.getBoundingClientRect();
   if (r) { m.style.top = Math.round(r.bottom + 8) + 'px'; m.style.left = Math.max(8, Math.round(r.left)) + 'px'; }
   const kiosque = estKiosque();
@@ -198,7 +222,7 @@ export function ouvrirMenuApplis(actuelle, ancre, extras = []) {
         ? `<p class="ma-titre">${esc(p.nom)}</p>` + p.ids.map(id => ligne(APPLIS.find(a => a.id === id), { cls: 'ma-sous' })).join('') + '<hr>'
         : ligne(p, { ici: p.ids.includes(actuelle) && p.href === APPLIS.find(a => a.id === actuelle)?.href, n: p.n }))).join('')
       + (masquees.has('verbatim') || !appliOuverte('verbatim', moi) ? '' : une('verbatim')) + une('aide');
-  m.innerHTML = '<p class="ma-titre">Le Bistrot</p>' + corps
+  m.innerHTML = `<p class="ma-titre">${esc(NOM_SUITE)}</p>` + corps
     + (cachees.length && !tout ? `<button class="ma-ligne ma-plus" data-tout><i>＋</i><span><b>Masqué (${cachees.length})</b><small>${esc(cachees.map(a => a.nom).join(', '))}</small></span></button>` : '')
     + (extras.length ? '<hr>' + extras.map((x, i) => `<button class="ma-ligne ${x.danger ? 'danger' : ''}" data-x="${i}"><i>${x.icone || '•'}</i><span><b>${esc(x.label)}</b></span></button>`).join('') : '');
   document.body.appendChild(m);
@@ -260,10 +284,10 @@ export function menuParLogo(selecteur, actuelle, extras) {
 // Nom de l'appli, numéro de version, puis À propos · Mentions légales · CGV · Confidentialité (page unique legal.html).
 // Une page pose <footer class="pied-bistrot" data-appli="…"></footer> : il est rempli tout seul.
 // Les écrans redessinés par le code (caisse, cuisine) appellent piedDePage('caisse').
-const NOMS_PIED = { kiosque: 'Tablette du Bistrot', pointeuse: 'Pointeuse', points: 'Mes points', note: 'Ma note', voir: 'La carte', accueil: 'Le Bistrot' };
+const NOMS_PIED = { kiosque: 'Tablette du Bistrot', pointeuse: 'Pointeuse', points: 'Mes points', note: 'Ma note', voir: 'La carte', accueil: NOM_SUITE };
 export const VERSION = CONFIG?.version || '';
 export function piedDePage(appli, { version = VERSION, court = false } = {}) {
-  const nom = NOMS_PIED[appli] || APPLIS.find(a => a.id === appli)?.nom || 'Le Bistrot';
+  const nom = NOMS_PIED[appli] || APPLIS.find(a => a.id === appli)?.nom || NOM_SUITE;
   const q = `?app=${encodeURIComponent(appli)}${version ? '&v=' + encodeURIComponent(version) : ''}`;
   const lien = (ancre, texte) => `<a href="${PAGE_LEGALE}${q}#${ancre}">${texte}</a>`;
   // court : pour un coin d'écran (caisse) : version et un seul lien vers la page des informations légales

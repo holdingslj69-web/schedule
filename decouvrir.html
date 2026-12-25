@@ -65,6 +65,8 @@
     </div>
   </section>
 
+  <section data-modules hidden><h2>Ajoutez les modules dont vous avez besoin</h2><div class="grille"></div></section>
+
   <section>
     <p class="note">📌 <strong>Schedule aide, votre expert-comptable valide.</strong> Les calculs (heures, repos, période d'essai, paie) sont donnés à titre indicatif et les contrats sont des modèles :
       faites-les vérifier par votre expert-comptable, votre cabinet de paie ou un juriste avant de les utiliser.</p>
@@ -86,6 +88,10 @@
     document.querySelectorAll('[data-essai]').forEach(x => { x.textContent = CONFIG.produit.essaiJours; });
     document.querySelectorAll('[data-prix]').forEach(x => { x.textContent = CONFIG.produit.prixMensuel || CONFIG.produit.prix || 'Tarif sur demande'; });
     document.querySelectorAll('[data-prix-an]').forEach(x => { x.textContent = CONFIG.produit.prixAnnuel ? `ou ${CONFIG.produit.prixAnnuel}` : ''; });
+    // Suite vendue : les autres modules, seulement ceux qui ont un prix
+    const autres = (CONFIG.suite?.modules || []).filter(m => m.prix && m.code !== 'schedule');
+    if (autres.length) { const z = document.querySelector('[data-modules]'); z.hidden = false;
+      z.querySelector('.grille').innerHTML = autres.map(m => `<div class="carte"><b>${esc(m.nom)}</b><span>${esc(m.phrase)}<br><strong>${esc(String(m.prix).replace('.', ','))} € HT par mois</strong></span></div>`).join(''); }
     document.querySelectorAll('[data-support]').forEach(x => { x.innerHTML = CONFIG.produit.support ? `<a href="mailto:${esc(CONFIG.produit.support)}">${esc(CONFIG.produit.support)}</a>` : 'l\'adresse de contact des mentions légales'; });
   </script>
 </body>

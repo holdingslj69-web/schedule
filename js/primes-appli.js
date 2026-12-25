@@ -6,7 +6,7 @@ import { $, $$, esc } from './ui.js';
 import { vuePrimesGerant, vuePrimesSalarie, allerOnglet, ONGLETS_GERANT } from './primes.js';
 
 const v = $('#vue');
-if (!CONFIG.commercial) brancherMenuApplis('.brand', 'primes');
+if (!CONFIG.commercial || CONFIG.suite) brancherMenuApplis('.brand', 'primes');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 async function demarrer() {

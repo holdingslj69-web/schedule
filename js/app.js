@@ -219,9 +219,9 @@ export function menuLogo(items) {
   brand.classList.add('cliquable');
   brand.setAttribute('role', 'button');
   brand.setAttribute('tabindex', '0');
-  brand.setAttribute('aria-label', CONFIG.commercial ? 'Menu' : 'Changer d\'appli');
+  brand.setAttribute('aria-label', CONFIG.commercial && !CONFIG.suite ? 'Menu' : 'Changer d\'appli');
   brand.onclick = ev => {
-    if (CONFIG.commercial) return ouvrirMenuSchedule(ev);
+    if (CONFIG.commercial && !CONFIG.suite) return ouvrirMenuSchedule(ev);   // suite vendue : menu commun des modules
     ev.preventDefault(); ev.stopPropagation(); $('#menu-logo')?.remove();
     ouvrirMenuApplis('schedule', brand, []);
   };

@@ -28,4 +28,6 @@ assert.equal((await avis(facture)).status, 200); assert.deepEqual(rpc.at(-1), ['
 erreur = { message: 'panne' }; assert.equal((await avis(facture)).status, 500); erreur = null; ok('Base en panne : Stripe réessaiera');
 abonnementStripe = { id: 'sub_9', metadata: {} }; const n = rpc.length; await avis(facture); assert.equal(rpc.length, n); ok('Abonnement d\'une autre appli : ignoré');
 abonnementStripe = { id: 'sub_1', status: 'active' }; await app({ action: 'arreter', oui: true }); assert.equal(stripe.at(-1)[1].cancel_at_period_end, 'true'); ok('Résiliation : plus aucun prélèvement');
+abos = [{ module: 'schedule', stripe_abonnement: 'sub_1' }, { module: 'hygiene', stripe_abonnement: 'sub_2' }]; const k = stripe.length;
+await app({ action: 'arreter', oui: true, module: 'hygiene' }); assert.ok(stripe.slice(k).every(x => x[0].endsWith('/sub_2'))); ok('Arrêt d\'un module : les autres continuent');
 console.log('=== PAIEMENT PASSÉ ===');

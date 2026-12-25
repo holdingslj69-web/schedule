@@ -1,6 +1,6 @@
 // Suite — fonction serveur « abonnement-stripe » (projet Supabase de la version vendue, jamais celui du Bistrot)
 //   • POST { action: "payer", modules: ["schedule"], rythme: "mois" | "an", retour }  → page de paiement Stripe (abonnement)
-//   • POST { action: "arreter", oui: true | false }  → arrête (ou reprend) le renouvellement, l'accès court jusqu'à la date payée
+//   • POST { action: "arreter", oui: true | false, module? : un seul module, sinon tous }  → arrête (ou reprend) le renouvellement, l'accès court jusqu'à la date payée
 //   • POST venant de Stripe (en-tête Stripe-Signature) → facture payée, abonnement modifié ou terminé
 // À déployer SANS « Verify JWT » (Stripe n'a pas de compte) : l'identité du gérant est vérifiée ici.
 // Secrets saisis par l'éditeur dans Supabase, jamais dans le code :
@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
   try {
     const { data: actuels } = await admin.from("suite_abonnements").select("module, stripe_abonnement, arret_demande, actif_jusqu").eq("owner_id", user.id);
     if (b.action === "arreter") {
-      const ids = [...new Set((actuels || []).map((a) => a.stripe_abonnement).filter(Boolean))];
+      const ids = [...new Set((actuels || []).filter((a) => !b.module || a.module === b.module).map((a) => a.stripe_abonnement).filter(Boolean))];
       for (const id of ids) {
         const s = await stripe("subscriptions/" + id);
         if (s.status !== "canceled") await stripe("subscriptions/" + id, { cancel_at_period_end: b.oui === false ? "false" : "true" });
