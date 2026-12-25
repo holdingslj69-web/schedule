@@ -21,12 +21,12 @@ create table if not exists public.suite_modules (
   constraint suite_modules_prix check (not en_vente or prix_ht is not null)
 );
 insert into public.suite_modules (code, nom, phrase, prix_ht, en_vente, ordre) values
-  ('schedule',  'Schedule',    'Planning, pointeuse et relevés d''heures', 39, true, 10),
-  ('hygiene',   'Hygiène',     'Relevés, nettoyage, livraisons et étiquettes', null, false, 20),
-  ('brigade',   'Brigade',     'Factures, fiches techniques et marges', null, false, 30),
+  ('schedule',  'Schedule',    'Planning, pointeuse et relevés d''heures', 24.99, true, 10),
+  ('hygiene',   'Hygiène',     'Relevés, nettoyage, livraisons et étiquettes', 15, false, 20),
+  ('brigade',   'Brigade',     'Factures, fiches techniques et marges', 15, false, 30),
   ('documents', 'Documents',   'Factures rangées et échéances à payer', null, false, 40),
-  ('carte',     'La Carte',    'Carte du restaurant et QR code', null, false, 50),
-  ('macom',     'Ma Com''',    'Photos, publications et avis', null, false, 60),
+  ('carte',     'La Carte',    'Carte du restaurant et QR code', 15, false, 50),
+  ('macom',     'Ma Com''',    'Photos, publications et avis', 15, false, 60),
   ('fideles',   'Les Fidèles', 'Carte de fidélité et points', null, false, 70)
 on conflict (code) do nothing;      -- prix et mise en vente changés ensuite par l'éditeur : jamais écrasés
 alter table public.suite_modules enable row level security;

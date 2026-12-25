@@ -7,9 +7,9 @@ export const CONFIG = {
   produit: {
     nom: 'Schedule',
     essaiJours: 30,                // doit être égal à abonnement_jours_essai() dans supabase/v21.sql
-    prixMensuel: '39 € HT par mois',
-    prixAnnuel: '390 € HT par an (2 mois offerts)',
-    prix: '39 € HT par mois, ou 390 € HT par an (2 mois offerts), par établissement, salariés illimités',  // texte complet (CGV, abonnement)
+    prixMensuel: '24,99 € HT par mois',
+    prixAnnuel: '249,90 € HT par an (2 mois offerts)',
+    prix: '24,99 € HT par mois, ou 249,90 € HT par an (2 mois offerts), par établissement, salariés illimités',  // texte complet (CGV, abonnement)
     paiementAuto: false,           // true quand la fonction serveur « abonnement-stripe » est branchée : activation toute seule après le paiement
     lienPaiement: '',              // lien de paiement Stripe (Payment Link) créé par l'éditeur dans son tableau de bord Stripe
     support: '',                   // e-mail de support affiché aux clients
