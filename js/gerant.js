@@ -1420,6 +1420,7 @@ function vueReglages(v) {
     <h2>Réglages</h2>
     <div class="card" id="carte-etab"></div>
     <div class="card" id="carte-abo" hidden></div>
+    <div class="card" id="carte-aide" hidden></div>
     <div class="card"><h3>Compte gérant</h3><p class="muted">${esc(S.user.email)}</p>
       <div class="boutons"><button class="btn" id="btn-mdp">Changer mon mot de passe</button><button class="btn" id="btn-logout">Se déconnecter</button></div></div>
     <div class="card" id="carte-alertes"></div>
@@ -1475,6 +1476,7 @@ function vueReglages(v) {
   $('#btn-export', v).addEventListener('click', exporter);
   carteEtablissement($('#carte-etab', v));
   carteAbonnement($('#carte-abo', v));
+  if (CONFIG.commercial) import('./aide-client.js').then(m => m.carteAide($('#carte-aide', v), { niveau: S.niveau })).catch(() => {});
   $('#btn-mdp', v).addEventListener('click', changerMdp);
   chargerPointeuses();
   carteMutuelle($('#carte-mutuelle', v), S.employees).catch(err => { $('#carte-mutuelle', v).textContent = err.message; });
@@ -1850,7 +1852,19 @@ function lienPaiement() {
   if (S.user?.email) u.searchParams.set('prefilled_email', S.user.email);
   return u.toString();
 }
+// Paiement automatique : choix mois ou année, page sécurisée de Stripe, accès ouvert tout seul au retour
+async function abonnerEnLigne() {
+  const { action } = await modal({
+    titre: 'S\'abonner à Schedule',
+    corps: `<p>Choisis ton rythme. Le paiement se fait sur la page sécurisée de Stripe et ton abonnement s'ouvre tout seul.</p>
+      <p class="muted small">Prix hors taxes, la TVA s'ajoute. Renouvellement automatique, arrêt quand tu veux dans Réglages › Abonnement. Tes données restent exportables, abonné ou non.</p>`,
+    actions: [{ label: 'Fermer', value: 'cancel', submit: false }, { spacer: true }, { label: `Au mois · ${CONFIG.produit.prixMensuel}`, value: 'mois' }, { label: `À l'année · ${CONFIG.produit.prixAnnuel}`, value: 'an', cls: 'primary' }],
+  });
+  if (action !== 'mois' && action !== 'an') return;
+  try { location.href = (await db.abonnementStripe({ action: 'payer', modules: ['schedule'], rythme: action, retour: CONFIG.appUrl })).url; } catch (e) { toast(e.message); }
+}
 async function sAbonner() {
+  if (CONFIG.produit.paiementAuto) return abonnerEnLigne();
   const lien = lienPaiement();
   const { action } = await modal({
     titre: 'S\'abonner à Schedule',
@@ -1945,9 +1959,11 @@ function carteAbonnement(el) {
   el.querySelector('#chk-comm')?.addEventListener('change', async e => { try { await db.communications(e.target.checked); toast('Choix enregistré.'); } catch (err) { toast(err.message); } });
   el.querySelector('#btn-resil')?.addEventListener('click', async () => {
     if (!await confirmer('Résilier l\'abonnement ?', 'La résiliation prend effet à la fin de la période en cours. Exporte d\'abord toutes tes données : elles seront supprimées 3 mois après la fin de l\'abonnement.', 'Résilier', true)) return;
-    try { appliquerEtablissement(await db.resiliation(true)); toast('Résiliation enregistrée.'); carteAbonnement(el); } catch (e) { toast(e.message); }
+    try { if (CONFIG.produit.paiementAuto) await db.abonnementStripe({ action: 'arreter', oui: true });   // plus aucun prélèvement
+      appliquerEtablissement(await db.resiliation(true)); toast('Résiliation enregistrée.'); carteAbonnement(el); } catch (e) { toast(e.message); }
   });
   el.querySelector('#btn-resil-non')?.addEventListener('click', async () => {
-    try { appliquerEtablissement(await db.resiliation(false)); toast('Résiliation annulée.'); carteAbonnement(el); } catch (e) { toast(e.message); }
+    try { if (CONFIG.produit.paiementAuto) await db.abonnementStripe({ action: 'arreter', oui: false });
+      appliquerEtablissement(await db.resiliation(false)); toast('Résiliation annulée.'); carteAbonnement(el); } catch (e) { toast(e.message); }
   });
 }

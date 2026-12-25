@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Console</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/bistrot.css">
+  <style>
+    body { margin: 0; }
+    .c-haut { background: var(--f-vert); color: var(--f-creme); padding: .8rem 1rem; display: flex; align-items: center; gap: 1rem; }
+    .c-haut h1 { font-size: 1.3rem; margin: 0; flex: 1; color: inherit; }
+    .c-corps { max-width: 960px; margin: 0 auto; padding: 1rem; }
+    .c-porte { max-width: 380px; margin: 10vh auto 0; }
+    .c-chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .7rem; margin: 0 0 1.2rem; }
+    .c-chiffres div { background: var(--f-carte); border: 1px solid var(--f-ligne); border-radius: 12px; padding: .7rem .9rem; font-size: .88rem; color: var(--f-gris); }
+    .c-chiffres b { display: block; font: 400 1.7rem Georgia, serif; color: var(--f-vert); }
+    .c-ligne { background: var(--f-carte); border: 1px solid var(--f-ligne); border-radius: 12px; padding: .8rem .9rem; margin: 0 0 .6rem; }
+    .c-ligne summary { cursor: pointer; min-height: 28px; }
+    .c-bloquant { border-color: var(--f-ko); }
+    .c-msg { border-top: 1px solid var(--f-ligne); padding-top: .5rem; margin: .5rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .c-brouillon { background: var(--f-or-fond); border-radius: 8px; padding: .6rem; }
+    .c-ligne textarea { width: 100%; box-sizing: border-box; }
+    .c-qr { display: block; width: 190px; height: 190px; margin: .6rem auto; background: #fff; }
+    .c-ligne .boutons { flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header class="c-haut"><h1>Console</h1><button class="btn" id="sortir" hidden>Se déconnecter</button></header>
+  <main class="c-corps" id="vue"></main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <footer class="pied-bistrot" data-appli="Console"></footer>
+  <script type="module" src="js/console.js"></script>
+</body>
+</html>

@@ -80,3 +80,11 @@ Toujours **répondre en français**, simplement. Yannis n'est pas développeur :
 
 ## Petits « ? » (`js/memo.js`, même fichier dans les deux dépôts)
 - `memo('id')` à côté de chaque chiffre important ; textes dans `MEMOS`. **Un calcul qui change = son mémo change aussi.** Tout nouveau chiffre important a son « ? ».
+
+## Suite vendue : modules, paiement, console (v30, version 1.66)
+- Demande de Yannis (25/12/2026) : une suite complète, même base pour tous les modules, Les Fidèles compris ; Schedule vendue en premier. La caisse n'est pas au catalogue (certificat ou attestation à régler).
+- `supabase/v30.sql` : `suite_modules` (prix, en vente ou non), `suite_abonnements`, `module_ok(restaurant, module)` = **seule règle** d'accès à un module payé (à appeler par chaque module avant sa mise en vente ; « interne » = tout ouvert). Tests `tests/95_suite.sql`.
+- Paiement : fonction serveur `supabase/functions/abonnement-stripe` (sans « Verify JWT », secrets saisis par Yannis), activée par `CONFIG.produit.paiementAuto`. Test `tests/abonnement-stripe.mjs` (Stripe imité).
+- Aide : `js/aide-client.js` (Réglages, version vendue). Console : `console.html` + `js/console.js`, compte ajouté par `select editeur_ajouter('…')` dans le SQL Editor, double authentification contrôlée par la base.
+- Dépannage : ouvert par le client (72 h au plus), lecture seule, tracé et visible par lui ; jamais salaires, contrats, bulletins ni codes. Ne jamais contourner. Une réponse préparée par l'IA est un `brouillon`, invisible du client tant que Yannis ne l'envoie pas.
+- Reste à faire : passer Les Fidèles (projet Supabase à part, un seul restaurant, code hors dépôt) sur cette base ; brancher `module_ok` dans les modules du dépôt caisse ; retirer le nom du Bistrot de leurs écrans.

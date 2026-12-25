@@ -63,7 +63,7 @@ Schedule peut être vendu à d'autres établissements. Le Bistrot n'est pas conc
 
 **Pour lancer la vente (à faire par l'éditeur)**
 1. Société d'édition, prix, assurance responsabilité civile professionnelle ; relecture de `legal.html` par un avocat.
-2. Nouveau projet Supabase (région Paris, offre payante conseillée : pas de mise en pause, sauvegardes) : `schema.sql` puis `v2.sql` à `v21.sql` ; fonctions `compte-salarie` et `notifier`.
+2. Nouveau projet Supabase (région Paris, offre payante conseillée : pas de mise en pause, sauvegardes) : `schema.sql` puis `v2.sql` à `v30.sql` ; fonctions `compte-salarie`, `notifier` et `abonnement-stripe`.
    Authentication : inscriptions par e-mail activées, « Site URL » et « Redirect URLs » = adresse de l'appli, envoi des e-mails par un SMTP (ex. Brevo, gratuit jusqu'à 300 e-mails/jour) car l'envoi intégré de Supabase est très limité.
 3. Nouveau site (ex. projet Cloudflare Pages à part, nom de domaine) avec `js/config.js` : `commercial: true`, `supabaseUrl`/`supabaseKey` du nouveau projet, `appUrl`, `produit` (prix, lien de paiement, support), `editeur`.
 4. Lien de paiement Stripe (abonnement mensuel ou annuel) ; à chaque paiement, `editeur_activer(...)`.

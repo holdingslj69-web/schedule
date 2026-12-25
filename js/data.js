@@ -73,6 +73,13 @@ export const db = {
   async accepterDocuments() { check(await sb.rpc('accepter_documents', { p_cgu_version: CONFIG.documents.cgu, p_dpa_version: CONFIG.documents.dpa })); },
   async communications(oui) { check(await sb.rpc('communications_choisir', { p_oui: !!oui })); },
   async resiliation(oui) { return check(await sb.rpc('resiliation_demander', { p_oui: !!oui })); },
+  // ---- Suite : modules, paiement, aide (v30)
+  async modules() { const r = await sb.rpc('mes_modules'); return r.error ? [] : r.data; },
+  async abonnementStripe(corps) { return fonctionServeur('abonnement-stripe', corps, (await this.session())?.access_token); },
+  async aideDemandes() { return check(await sb.rpc('support_mes_demandes')); },
+  async aideOuvrir(d) { return check(await sb.rpc('support_ouvrir', { p_module: d.module || 'schedule', p_sujet: d.sujet, p_message: d.message, p_urgence: d.bloquant ? 'bloquant' : 'normale', p_technique: d.technique || {} })); },
+  async aideRepondre(id, texte) { return check(await sb.rpc('support_repondre', { p_ticket: id, p_message: texte })); },
+  async aideAcces(heures) { return check(await (heures ? sb.rpc('support_acces_ouvrir', { p_heures: heures }) : sb.rpc('support_acces_retirer'))); },
   async exportComplet() { return check(await sb.rpc('etablissement_export')); },
   async motDePasseOublie(email) { check(await sb.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: CONFIG.appUrl })); },
   // Gérant : e-mail + mot de passe. Salarié : identifiant + mot de passe (vérifié par la fonction serveur).

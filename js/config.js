@@ -10,6 +10,7 @@ export const CONFIG = {
     prixMensuel: '39 € HT par mois',
     prixAnnuel: '390 € HT par an (2 mois offerts)',
     prix: '39 € HT par mois, ou 390 € HT par an (2 mois offerts), par établissement, salariés illimités',  // texte complet (CGV, abonnement)
+    paiementAuto: false,           // true quand la fonction serveur « abonnement-stripe » est branchée : activation toute seule après le paiement
     lienPaiement: '',              // lien de paiement Stripe (Payment Link) créé par l'éditeur dans son tableau de bord Stripe
     support: '',                   // e-mail de support affiché aux clients
   },
@@ -20,7 +21,7 @@ export const CONFIG = {
   // Versions des documents acceptés à l'inscription (date de la version en vigueur de legal.html)
   documents: { cgu: '2026-12-15', dpa: '2026-12-15' },
   etablissement: 'Le Bistrot',   // nom par défaut ; chaque établissement règle le sien (Réglages › Mon établissement)
-  version: '1.65',   // affichée dans le pied de page (avec CACHE de sw.js)
+  version: '1.66',   // affichée dans le pied de page (avec CACHE de sw.js)
   appUrl: location.origin + '/schedule/',   // même site que la caisse (Cloudflare, ou GitHub en secours)
   supabaseUrl: 'https://hgxpvmviywaudtrhosdl.supabase.co',
   // Clé publique : faite pour être dans le navigateur, la sécurité est assurée par les règles de la base.
