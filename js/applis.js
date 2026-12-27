@@ -53,7 +53,7 @@ export const APPLIS = [
   { id: 'macom', lettre: 'M', nom: 'Ma Com\'', sous: 'Réseaux sociaux, avis clients, idées', href: CAISSE + 'macom/' },
   { id: 'verbatim', lettre: 'V', nom: 'Verbatim', sous: 'Comptes rendus de réunion', href: CAISSE + 'verbatim/' },
   { id: 'site', lettre: 'W', nom: 'Mon site', sous: 'Site internet, réservations, boutique', href: CAISSE + 'site/admin.html' },
-  { id: 'fideles', lettre: 'F', nom: 'Les Fidèles du Bistrot', sous: 'Fidélité et abonnement café', href: 'https://fideles-du-seze.pages.dev/' },
+  { id: 'fideles', lettre: 'F', nom: 'Les Fidèles du Bistrot', sous: 'Fidélité et abonnement café', href: CAISSE + 'fideles/' },
   { id: 'aide', lettre: '?', nom: 'Mode d\'emploi', sous: 'Pose ta question, signale un problème', href: CAISSE + 'aide/' },
 ];
 
