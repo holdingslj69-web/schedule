@@ -20,6 +20,6 @@ ok('Changement d\'heure : pas de faux retard', () => {
   for (const [d, z] of [['2026-03-29', '+02:00'], ['2026-10-25', '+01:00']]) assert.deepEqual(K.retardsJour('a', d, [{ employee_id: 'a', day: d, start: '10:00', end: '15:00' }], [{ employee_id: 'a', day: d, start_at: `${d}T10:02:00${z}` }]), []);
   assert.equal(K.retardsJour('a', '2026-10-25', [{ employee_id: 'a', day: '2026-10-25', start: '10:00', end: '15:00' }], [{ employee_id: 'a', day: '2026-10-25', start_at: '2026-10-25T10:20:00+01:00' }])[0].minutes, 20);
 });
-ok('Repas : minimum garanti du mois', () => { assert.equal(K.valeurRepas(4.25, '2026-12-01'), 4.35); assert.equal(K.valeurRepas(4.25, '2026-03-01'), 4.25); assert.equal(K.valeurRepas(5, '2026-12-01'), 5); });
+ok('Repas : minimum garanti du mois', () => { assert.equal(K.valeurRepas(4.25, '2026-12-01'), 4.39); assert.equal(K.valeurRepas(4.25, '2026-11-01'), 4.35); assert.equal(K.valeurRepas(4.25, '2026-03-01'), 4.25); assert.equal(K.valeurRepas(5, '2026-12-01'), 5); });
 ok('Salaire mensuel : 39 h à 13 €', () => pres(P.detailSalaire(39, 13).total, 151.67 * 13 + 17.33 * 13 * 1.1, .01));
 console.log('=== CALCULS DU COÛT PASSÉS ===');

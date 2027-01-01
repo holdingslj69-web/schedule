@@ -5,7 +5,7 @@ import { aVerifier, $, $$, esc, toast, modal } from './ui.js';
 import { today } from './dates.js';
 import { essaiLegal, finDuree, lireDuree, texteDuree, dateLongue } from './essai.js';
 import { ouvrirContrats, rappelEssai } from './contrats.js';
-import { POSITIONS, libelleQualif, positionDe, tauxMinimum, NIVEAUX_HCR, ECHELONS, DIPLOMES, MINIMA_DATE, repereDe, dansFourchette, euroH, EMPLOIS_REPERES } from './hcr.js';
+import { POSITIONS, libelleQualif, positionDe, tauxMinimum, NIVEAUX_HCR, ECHELONS, DIPLOMES, MINIMA_DATE, repereDe, dansFourchette, euroH, EMPLOIS_REPERES, SMIC_HORAIRE, SMIC_DATE } from './hcr.js';
 
 export const CONTRATS_REG = {
   CDI: 'CDI', CDD: 'CDD', CDD_usage: 'CDD d\'usage (extra)', apprentissage: 'Contrat d\'apprentissage',
@@ -35,7 +35,7 @@ function aideQualif(emploi, val) {
     <details><summary>Comment choisir ?</summary>
       <ul>${Object.entries(NIVEAUX_HCR).map(([k, x]) => `<li><strong>Niveau ${k} (${x.cat})</strong> : ${x.def}</li>`).join('')}</ul>
       <p>${ECHELONS}</p><p>${DIPLOMES}</p>
-      <p>Le classement dépend des missions réellement exercées, pas de l'intitulé. Minima de la convention au ${MINIMA_DATE} ; le salaire ne peut jamais être inférieur au SMIC.</p>
+      <p>Le classement dépend des missions réellement exercées, pas de l'intitulé. Minima de la convention au ${MINIMA_DATE} ; le salaire ne peut jamais être inférieur au SMIC (${euroH(SMIC_HORAIRE)} depuis le ${SMIC_DATE}) : le niveau I de la grille étant plus bas, le minimum affiché est le SMIC.</p>
     </details>`;
 }
 // Cas de recours au CDD (art. L1242-2) : le motif doit ensuite être précisé

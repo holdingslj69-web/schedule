@@ -22,7 +22,7 @@ import { memo } from './memo.js';
 import { apercuImpression } from './miseEnPage.js';
 import { imagePlanning } from './planningImage.js';
 import { ouvrirDossier } from './dossier.js';
-import { REGLES_VERIFIEES, MINIMA_DATE, repereDe, tauxMinimum, libelleQualif } from './hcr.js';
+import { REGLES_VERIFIEES, MINIMA_DATE, repereDe, tauxMinimum, libelleQualif, sousSmic } from './hcr.js';
 import { BASES_HORAIRES, detailSalaire, tauxDepuisBrut, contingent, tableauSalaire, euros as eur, cotisationMutuelle, paieMois } from './salaire.js';
 import { carteMutuelle } from './mutuelle.js';
 import { coffreAdmin, coffreEmploye, assistantTese, imprimerTese } from './coffre.js';
@@ -948,8 +948,8 @@ async function ouvrirEmp(e) {
         const min = tauxMinimum(rep?.min || 'I-1');
         const bas = t && t + 0.005 < min;
         $('#info-taux', f).innerHTML = !t ? '' : `${extra ? 'Plus 10 % d\'indemnité de congés payés à chaque mission. ' : ''}${bas
-          ? `<span class="erreur">Taux sous le minimum de la convention HCR : ${eur(min)} de l'heure au moins (${rep ? `${esc(rep.nom)}, ` : ''}${libelleQualif(rep?.min || 'I-1')}, minima au ${MINIMA_DATE}).</span>`
-          : `Minimum de la convention pour ce poste : ${eur(min)} de l'heure (${libelleQualif(rep?.min || 'I-1')}) ✓`}`;
+          ? `<span class="erreur">Taux sous le minimum de la convention HCR : ${eur(min)} de l'heure au moins (${rep ? `${esc(rep.nom)}, ` : ''}${libelleQualif(rep?.min || 'I-1')}, minima au ${MINIMA_DATE}${sousSmic(rep?.min || 'I-1') ? ', relevé au SMIC' : ''}).</span>`
+          : `Minimum de la convention pour ce poste : ${eur(min)} de l'heure (${libelleQualif(rep?.min || 'I-1')}${sousSmic(rep?.min || 'I-1') ? ', relevé au SMIC' : ''}) ✓`}`;
         const c = contingent(h);
         $('#detail-salaire', f).innerHTML = extra || !d.lignes.length ? '' : `${aVerifier('paie')}${tableauSalaire(d, t, esc, { net: true, mut: cotisationMutuelle(mutuelle, mutSal.find(x => x.employee_id === e?.id) || { statut: 'isole' }) })}
           ${h > 35 ? `<p class="muted small">Les ${h - 35} heures supplémentaires par semaine sont écrites dans le contrat (forfait en heures), avec leur majoration : environ ${Math.round(c.annuel)} heures par an.</p>` : ''}
@@ -1429,7 +1429,7 @@ function vueReglages(v) {
       <label>Taux de charges patronales estimé (%)<input type="number" id="taux-charges" min="0" max="80" step="0.5" value="${Number(S.reglages.taux_charges)}"></label>
       <p class="muted small">Sert à estimer le coût employeur (salaire brut + charges). Avec la réduction générale de cotisations, il est plus faible près du SMIC et plus élevé au-dessus : demande le taux réel moyen à ton cabinet de paie. Les salaires ne sont visibles que par toi, jamais par l'équipe.</p>
       <label>Valeur d'un repas (avantage en nature HCR, €)<input type="number" id="valeur-repas" min="0" max="20" step="0.01" value="${valeurRepas(S.reglages.valeur_repas, today())}"></label>
-      <p class="muted small">En HCR, un repas fourni est évalué à 1 minimum garanti (4,35 € depuis le 1er juin 2026, 4,25 € avant). La valeur légale du mois est appliquée toute seule. Apprentis : 75 %.</p>
+      <p class="muted small">En HCR, un repas fourni est évalué à 1 minimum garanti (4,39 € depuis le 1er décembre 2026, 4,35 € de juin à novembre 2026). La valeur légale du mois est appliquée toute seule. Apprentis : 75 %.</p>
       <h3 style="margin-top:1rem">Point mort (CA à réaliser)</h3>
       ${S.copilote?.regle ? '<p class="note">Tes charges sont réglées dans le <a href="copilote.html">Copilote › Réglages</a> : le planning utilise les mêmes chiffres.</p>' : ''}
       <div ${S.copilote?.regle ? 'hidden' : ''}>      <div class="row">

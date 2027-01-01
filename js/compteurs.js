@@ -5,8 +5,8 @@ import { semaineSalarie } from './cout.js';
 
 // Jour ouvrable : du lundi au samedi, hors 1er mai (comme le compteur de congés payés)
 export const ouvrable = d => fromISO(d).getDay() !== 0 && d.slice(5) !== '05-01';
-// Un repas fourni en HCR = 1 minimum garanti (arrêté du 22 mai 2026 : 4,35 € depuis le 1er juin 2026). À compléter à chaque hausse.
-const MINIMUM_GARANTI = [['2026-06-01', 4.35], ['2026-01-01', 4.25], ['0000', 4.22]];
+// Un repas fourni en HCR = 1 minimum garanti (décret n° 2026-1082 du 25 novembre 2026 : 4,39 € depuis le 1er décembre 2026). À compléter à chaque hausse.
+const MINIMUM_GARANTI = [['2026-12-01', 4.39], ['2026-06-01', 4.35], ['2026-01-01', 4.25], ['0000', 4.22]];
 // Valeur saisie dans les Réglages, sauf si c'est une ancienne valeur légale : on prend alors celle du mois
 export function valeurRepas(reglage, jour) {
   const x = Number(reglage), legal = MINIMUM_GARANTI.find(([d]) => jour >= d)[1];
@@ -77,7 +77,7 @@ const debutJour = iso => fromISO(iso).getTime() / 60000;
 const chevauche = (iv, a, b) => Math.max(0, Math.min(iv.end, b) - Math.max(iv.start, a));
 
 // ---------------------------------------------------------------- Calcul complet pour une période
-export function compteurs(e, { from, to, shifts, pointages, absences, valeurRepas = 4.35, aujourdhui, seuilRetard = 15 }) {
+export function compteurs(e, { from, to, shifts, pointages, absences, valeurRepas = 4.39, aujourdhui, seuilRetard = 15 }) {
   const jusquA = aujourdhui < to ? aujourdhui : to;
   const res = { minutes: 0, hs: 0, hs10: 0, hs20: 0, hs50: 0, compl: 0, nuit: 0, repasMidi: 0, repasSoir: 0, feries: [], absences: {}, retards: [], minutesRetard: 0 };
 

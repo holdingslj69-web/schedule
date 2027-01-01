@@ -118,7 +118,7 @@ export const db = {
 
   async reglages() {
     const r = check(await sb.from('reglages').select('*').maybeSingle());
-    const defauts = { seuil_retard: 15, taux_charges: 30, valeur_repas: 4.35, charges_fixes: 0, taux_matiere: 30, taux_variables: 5, tva_moyenne: 10, types_salaries: ['conges', 'repos', 'soiree', 'sans_solde', 'formation', 'autre'] };
+    const defauts = { seuil_retard: 15, taux_charges: 30, valeur_repas: 4.39, charges_fixes: 0, taux_matiere: 30, taux_variables: 5, tva_moyenne: 10, types_salaries: ['conges', 'repos', 'soiree', 'sans_solde', 'formation', 'autre'] };
     return { ...defauts, ...(r || {}) };
   },
   async saveReglages(r) { return check(await sb.from('reglages').upsert({ ...r, updated_at: new Date().toISOString() }).select().single()); },

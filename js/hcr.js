@@ -5,7 +5,11 @@
 
 export const MINIMA_DATE = '1er novembre 2026';
 // Date de la dernière vérification des règles (loi, convention HCR, minima, SMIC, avantage repas) : mise à jour chaque mois
-export const REGLES_VERIFIEES = '2026-12-02';
+export const REGLES_VERIFIEES = '2027-01-01';
+// SMIC horaire brut (décret n° 2026-1082 du 25 novembre 2026, depuis le 1er décembre 2026 ; pas de hausse au 1er janvier 2027).
+// Le niveau I de la grille (12,31 à 12,47 €) est sous le SMIC : le minimum à payer est alors le SMIC.
+export const SMIC_HORAIRE = 12.51;
+export const SMIC_DATE = '1er décembre 2026';
 const TAUX = {
   'I-1': 12.31, 'I-2': 12.37, 'I-3': 12.47, 'II-1': 12.58, 'II-2': 12.80, 'II-3': 13.43,
   'III-1': 13.59, 'III-2': 13.81, 'III-3': 14.28, 'IV-1': 14.69, 'IV-2': 15.07, 'IV-3': 15.71,
@@ -17,7 +21,8 @@ export const positionDe = texte => {
   const m = /niveau\s+(I{1,3}|IV|V)\s*(?:,|-)?\s*(?:échelon|ech\.?|éch\.?)?\s*([123])/i.exec(texte || '');
   return m ? `${m[1].toUpperCase()}-${m[2]}` : null;
 };
-export const tauxMinimum = p => TAUX[p] ?? null;
+export const tauxMinimum = p => TAUX[p] == null ? null : Math.max(TAUX[p], SMIC_HORAIRE);
+export const sousSmic = p => TAUX[p] != null && TAUX[p] < SMIC_HORAIRE;
 
 // Ce que recouvre chaque niveau (critères de l'avenant n° 30, résumés)
 export const NIVEAUX_HCR = {
